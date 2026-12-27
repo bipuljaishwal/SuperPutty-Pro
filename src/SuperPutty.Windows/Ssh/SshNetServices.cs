@@ -19,6 +19,50 @@ using SuperPutty.Core.Telemetry;
 
 namespace SuperPutty.Windows.Ssh
 {
+    internal static class SshConnectionFactory
+    {
+        public static ConnectionInfo Build(
+            string host,
+            int port,
+            string username,
+            string? privateKeyPath = null,
+            string? password = null,
+            string? privateKeyPassphrase = null)
+        {
+            if (string.IsNullOrWhiteSpace(host))
+                throw new ArgumentException("SSH host is required.", nameof(host));
+            if (port < 1 || port > 65535)
+                throw new ArgumentOutOfRangeException(nameof(port), "Port must be between 1 and 65535.");
+            if (string.IsNullOrWhiteSpace(username))
+                throw new ArgumentException("SSH username is required.", nameof(username));
+
+            var methods = new List<AuthenticationMethod>();
+            if (!string.IsNullOrWhiteSpace(privateKeyPath))
+            {
+                if (!File.Exists(privateKeyPath))
+                    throw new FileNotFoundException("Private key file was not found.", privateKeyPath);
+
+                PrivateKeyFile keyFile = string.IsNullOrEmpty(privateKeyPassphrase)
+                    ? new PrivateKeyFile(privateKeyPath)
+                    : new PrivateKeyFile(privateKeyPath, privateKeyPassphrase);
+                methods.Add(new PrivateKeyAuthenticationMethod(username, keyFile));
+            }
+            if (!string.IsNullOrEmpty(password))
+            {
+                methods.Add(new PasswordAuthenticationMethod(username, password));
+            }
+            if (methods.Count == 0)
+            {
+                throw new InvalidOperationException("Provide a private key file, password, or Vault secret to connect.");
+            }
+
+            return new ConnectionInfo(host.Trim(), port, username.Trim(), methods.ToArray())
+            {
+                Timeout = TimeSpan.FromSeconds(15)
+            };
+        }
+    }
+
     public sealed class SshNetSftpSession : ISftpClientSession
     {
         private readonly SftpClient _client;
@@ -26,6 +70,18 @@ namespace SuperPutty.Windows.Ssh
         public SshNetSftpSession(ConnectionInfo connectionInfo)
         {
             _client = new SftpClient(connectionInfo ?? throw new ArgumentNullException(nameof(connectionInfo)));
+        }
+
+        public static SshNetSftpSession Create(
+            string host,
+            int port,
+            string username,
+            string? privateKeyPath = null,
+            string? password = null,
+            string? privateKeyPassphrase = null)
+        {
+            return new SshNetSftpSession(
+                SshConnectionFactory.Build(host, port, username, privateKeyPath, password, privateKeyPassphrase));
         }
 
         public bool IsConnected => _client.IsConnected;
@@ -112,38 +168,8 @@ namespace SuperPutty.Windows.Ssh
             string? password = null,
             string? privateKeyPassphrase = null)
         {
-            if (string.IsNullOrWhiteSpace(host))
-                throw new ArgumentException("SSH host is required.", nameof(host));
-            if (port < 1 || port > 65535)
-                throw new ArgumentOutOfRangeException(nameof(port), "Port must be between 1 and 65535.");
-            if (string.IsNullOrWhiteSpace(username))
-                throw new ArgumentException("SSH username is required.", nameof(username));
-
-            var methods = new List<AuthenticationMethod>();
-            if (!string.IsNullOrWhiteSpace(privateKeyPath))
-            {
-                if (!File.Exists(privateKeyPath))
-                    throw new FileNotFoundException("Private key file was not found.", privateKeyPath);
-
-                PrivateKeyFile keyFile = string.IsNullOrEmpty(privateKeyPassphrase)
-                    ? new PrivateKeyFile(privateKeyPath)
-                    : new PrivateKeyFile(privateKeyPath, privateKeyPassphrase);
-                methods.Add(new PrivateKeyAuthenticationMethod(username, keyFile));
-            }
-            if (!string.IsNullOrEmpty(password))
-            {
-                methods.Add(new PasswordAuthenticationMethod(username, password));
-            }
-            if (methods.Count == 0)
-            {
-                throw new InvalidOperationException("Provide a private key file or password to connect.");
-            }
-
-            var info = new ConnectionInfo(host.Trim(), port, username.Trim(), methods.ToArray())
-            {
-                Timeout = TimeSpan.FromSeconds(15)
-            };
-            return new SshNetTunnelManager(info);
+            return new SshNetTunnelManager(
+                SshConnectionFactory.Build(host, port, username, privateKeyPath, password, privateKeyPassphrase));
         }
 
         public async Task ConnectAsync(CancellationToken cancellationToken = default)
@@ -249,6 +275,18 @@ namespace SuperPutty.Windows.Ssh
         public SshNetTelemetryCollector(ConnectionInfo connectionInfo)
         {
             _client = new SshClient(connectionInfo ?? throw new ArgumentNullException(nameof(connectionInfo)));
+        }
+
+        public static SshNetTelemetryCollector Create(
+            string host,
+            int port,
+            string username,
+            string? privateKeyPath = null,
+            string? password = null,
+            string? privateKeyPassphrase = null)
+        {
+            return new SshNetTelemetryCollector(
+                SshConnectionFactory.Build(host, port, username, privateKeyPath, password, privateKeyPassphrase));
         }
 
         public async Task<TelemetrySnapshot?> CollectAsync(CancellationToken cancellationToken = default)

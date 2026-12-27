@@ -63,7 +63,13 @@ namespace SuperPuttyUnitTests
                 using CredentialSecret fetched = vault.GetSecret("prod/db");
                 Assert.IsNotNull(fetched);
                 Assert.AreEqual("SuperDbSecret#1", fetched.CopyAsUtf8String());
+                Assert.AreEqual("SuperDbSecret#1", vault.GetSecretString("prod/db"));
                 Assert.AreEqual("[REDACTED CredentialSecret]", fetched.ToString());
+
+                var entries = vault.ListEntries();
+                Assert.AreEqual(2, entries.Count);
+                Assert.AreEqual("prod/db", entries[0].ReferenceId);
+                Assert.AreEqual("staging/app", entries[1].ReferenceId);
 
                 byte[] exportedKey = vault.ExportMasterKeyCopy();
                 vault.Lock();

@@ -1,3 +1,4 @@
+#nullable enable
 /*
  * Copyright (c) 2009 - 2023 Jim Radford https://www.jimradford.com/
  * Copyright (c) 2026 Bipul Jaishwal (SuperPutty Pro)
@@ -11,6 +12,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using SuperPutty.Core.Abstractions;
 using SuperPutty.Core.Models;
+using SuperPutty.Security.Vault;
 using SuperPutty.Utils;
 using SuperPutty.Windows.Ssh;
 
@@ -27,6 +29,7 @@ namespace SuperPutty.Gui
         private readonly TextBox _sshUserBox;
         private readonly TextBox _sshKeyBox;
         private readonly TextBox _sshPasswordBox;
+        private readonly ComboBox _vaultBox;
         private readonly Button _btnConnect;
         private readonly Label _lblConnStatus;
 
@@ -37,6 +40,7 @@ namespace SuperPutty.Gui
         private readonly NumericUpDown _targetPortBox;
         private readonly List<TunnelDefinition> _definitions = new List<TunnelDefinition>();
 
+        private AesGcmArgon2Vault? _vault;
         private ISshTunnelManager? _tunnelManager;
         private bool _ownsManager;
 
@@ -67,6 +71,7 @@ namespace SuperPutty.Gui
             btnBrowseKey.Click += (s, e) => BrowseKeyFile();
 
             _sshPasswordBox = new TextBox { Width = 110, UseSystemPasswordChar = true, PlaceholderText = "Password / key pass" };
+            _vaultBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
             _btnConnect = new Button { Text = "Connect", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = p.Accent, ForeColor = p.AccentText };
             _btnConnect.FlatAppearance.BorderSize = 0;
             _btnConnect.Click += async (s, e) => await ToggleConnectionAsync();
@@ -86,6 +91,7 @@ namespace SuperPutty.Gui
             connBar.Controls.Add(_sshKeyBox);
             connBar.Controls.Add(btnBrowseKey);
             connBar.Controls.Add(_sshPasswordBox);
+            connBar.Controls.Add(_vaultBox);
             connBar.Controls.Add(_btnConnect);
             connBar.Controls.Add(_lblConnStatus);
 
@@ -163,6 +169,37 @@ namespace SuperPutty.Gui
             this.Controls.Add(_listView);
             this.Controls.Add(topBar);
             this.Controls.Add(connBar);
+
+            RefreshVaultEntries();
+        }
+
+        public void AttachVault(AesGcmArgon2Vault vault)
+        {
+            _vault = vault;
+            RefreshVaultEntries();
+        }
+
+        public void RefreshVaultEntries()
+        {
+            if (IsDisposed) return;
+            string? selected = _vaultBox.SelectedIndex > 0 ? _vaultBox.SelectedItem?.ToString() : null;
+            _vaultBox.Items.Clear();
+            _vaultBox.Items.Add("(No Vault entry)");
+            if (_vault != null && _vault.IsUnlocked)
+            {
+                foreach (VaultEntrySummary entry in _vault.ListEntries())
+                {
+                    _vaultBox.Items.Add(entry.ReferenceId);
+                }
+            }
+            if (selected != null && _vaultBox.Items.Contains(selected))
+            {
+                _vaultBox.SelectedItem = selected;
+            }
+            else
+            {
+                _vaultBox.SelectedIndex = 0;
+            }
         }
 
         public void PrefillConnection(string? host, int port, string? username)
@@ -226,6 +263,15 @@ namespace SuperPutty.Gui
             string user = _sshUserBox.Text.Trim();
             string? keyPath = string.IsNullOrWhiteSpace(_sshKeyBox.Text) ? null : _sshKeyBox.Text.Trim();
             string? secret = string.IsNullOrEmpty(_sshPasswordBox.Text) ? null : _sshPasswordBox.Text;
+
+            if (string.IsNullOrEmpty(secret) && _vault != null && _vault.IsUnlocked && _vaultBox.SelectedIndex > 0)
+            {
+                string? refId = _vaultBox.SelectedItem?.ToString();
+                if (!string.IsNullOrEmpty(refId))
+                {
+                    secret = _vault.GetSecretString(refId);
+                }
+            }
 
             if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(user))
             {

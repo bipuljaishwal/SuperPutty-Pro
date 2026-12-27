@@ -39,6 +39,11 @@ namespace SuperPutty.Security.Vault
         public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
     }
 
+    public sealed record VaultEntrySummary(
+        string ReferenceId,
+        CredentialKind Kind,
+        DateTimeOffset UpdatedUtc);
+
     /// <summary>
     /// Zero-trust local credential vault encrypted with AES-256-GCM and Argon2id key derivation.
     /// Every entry uses a unique 96-bit nonce, 128-bit authentication tag, and AAD bound to schemaVersion + entryId.
@@ -304,6 +309,40 @@ namespace SuperPutty.Security.Vault
                 }
                 return removed;
             }
+        }
+
+        /// <summary>
+        /// Lists stored vault entry metadata (ID, kind, last updated) without decrypting secrets.
+        /// </summary>
+        public IReadOnlyList<VaultEntrySummary> ListEntries()
+        {
+            lock (_sync)
+            {
+                EnsureUnlocked();
+                var list = new List<VaultEntrySummary>(_vault!.Entries.Count);
+                foreach (var kvp in _vault.Entries)
+                {
+                    CredentialKind kind = Enum.TryParse(kvp.Value.Kind, ignoreCase: true, out CredentialKind parsed)
+                        ? parsed
+                        : CredentialKind.Password;
+                    list.Add(new VaultEntrySummary(kvp.Key, kind, kvp.Value.UpdatedUtc));
+                }
+                list.Sort((a, b) => string.Compare(a.ReferenceId, b.ReferenceId, StringComparison.OrdinalIgnoreCase));
+                return list;
+            }
+        }
+
+        /// <summary>
+        /// Decrypts a stored secret as a UTF-8 string and zeroes the temporary byte buffer immediately.
+        /// </summary>
+        public string? GetSecretString(string referenceId)
+        {
+            using CredentialSecret? secret = GetSecret(referenceId);
+            if (secret == null)
+            {
+                return null;
+            }
+            return secret.CopyAsUtf8String();
         }
 
         public void Lock()

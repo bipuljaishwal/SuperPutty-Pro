@@ -420,7 +420,35 @@ namespace SuperPutty
                 ShortcutKeyDisplayString = "Ctrl+K"
             };
             this.viewToolStripMenuItem.DropDownItems.Add(commandPaletteMenuItem);
+
+            telemetryMenuItem = new ToolStripMenuItem("Remote Telemetry Bar")
+            {
+                CheckOnClick = false
+            };
+            telemetryMenuItem.Click += (s, e) => ToggleTelemetryBar();
+            this.viewToolStripMenuItem.DropDownItems.Add(telemetryMenuItem);
             this.viewToolStripMenuItem.DropDownItems.Add(themeMenuRoot);
+
+            // Wire all SuperPutty Pro panels and sync/plugin workflows under Tools menu.
+            this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripSeparator());
+            this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("Credential &Vault...", null, (s, e) => OpenVaultManager()));
+            this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("SSH &Tunnel Manager...", null, (s, e) => OpenTunnelManager()));
+            this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("&SFTP Browser...", null, (s, e) => OpenSftpPanel()));
+            this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("&Dynamic Inventory...", null, (s, e) => OpenDynamicInventory()));
+            this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("&AI Helper (Disabled by Default)...", null, (s, e) => OpenAiAssistant()));
+
+            this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripSeparator());
+            var sshSyncMenu = new ToolStripMenuItem("OpenSSH Config (~/.ssh/config)");
+            sshSyncMenu.DropDownItems.Add(new ToolStripMenuItem("Import from ~/.ssh/config", null, (s, e) => ImportFromOpenSshConfig()));
+            sshSyncMenu.DropDownItems.Add(new ToolStripMenuItem("Export SSH Sessions to ~/.ssh/config", null, (s, e) => ExportToOpenSshConfig()));
+            this.toolsToolStripMenuItem.DropDownItems.Add(sshSyncMenu);
+
+            var teamSyncMenu = new ToolStripMenuItem("Team Sync (JSON)");
+            teamSyncMenu.DropDownItems.Add(new ToolStripMenuItem("Export team-inventory.json...", null, (s, e) => ExportTeamInventory()));
+            teamSyncMenu.DropDownItems.Add(new ToolStripMenuItem("Import team-inventory.json...", null, (s, e) => ImportTeamInventory()));
+            this.toolsToolStripMenuItem.DropDownItems.Add(teamSyncMenu);
+
+            this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("&Plugins (TOFU Trust)...", null, (s, e) => OpenPluginsDialog()));
         }
 
         private CommandPaletteForm activePalette;
@@ -538,10 +566,66 @@ namespace SuperPutty
             items.Add(new CommandPaletteItem
             {
                 Category = "VAULT",
-                Title = "Unlock Local Credential Vault",
-                Subtitle = "AES-256-GCM + Argon2id with optional Windows Hello quick-unlock",
+                Title = "Open Credential Vault Manager",
+                Subtitle = "Create, unlock (Windows Hello / Argon2id), add, copy, and delete secrets",
+                PriorityBonus = 96,
+                Execute = () => OpenVaultManager()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "SFTP",
+                Title = "Open SFTP Browser",
+                Subtitle = "Dual-pane upload/download with SHA-256 verification & remote edit",
                 PriorityBonus = 94,
-                Execute = () => _ = OpenVaultUnlockAsync()
+                Execute = () => OpenSftpPanel()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "ACTION",
+                Title = "Toggle Remote Telemetry Bar",
+                Subtitle = "Show/hide bottom CPU, RAM, disk, and uptime bar",
+                PriorityBonus = 93,
+                Execute = () => ToggleTelemetryBar()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "SYNC",
+                Title = "Import OpenSSH Config (~/.ssh/config)",
+                Subtitle = "Import host aliases, IdentityFile, and ProxyJump rules",
+                PriorityBonus = 89,
+                Execute = () => ImportFromOpenSshConfig()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "SYNC",
+                Title = "Export OpenSSH Config (~/.ssh/config)",
+                Subtitle = "Atomically update ~/.ssh/config while preserving comments",
+                PriorityBonus = 88,
+                Execute = () => ExportToOpenSshConfig()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "SYNC",
+                Title = "Export Team Inventory (team-inventory.json)",
+                Subtitle = "Deterministic, secret-free JSON export for Git sharing",
+                PriorityBonus = 87,
+                Execute = () => ExportTeamInventory()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "SYNC",
+                Title = "Import Team Inventory (team-inventory.json)",
+                Subtitle = "Import shared sessions safely (strips any CLI passwords)",
+                PriorityBonus = 86,
+                Execute = () => ImportTeamInventory()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "PLUGINS",
+                Title = "Manage Plugins (TOFU SHA-256 Trust)",
+                Subtitle = "Disabled by default — inspect and pin /plugins assemblies",
+                PriorityBonus = 85,
+                Execute = () => OpenPluginsDialog()
             });
             items.Add(new CommandPaletteItem
             {
@@ -649,6 +733,321 @@ namespace SuperPutty
         private TunnelManagerPanel tunnelManagerPanel;
         private DynamicInventoryPanel dynamicInventoryPanel;
         private AiAssistantPanel aiAssistantPanel;
+        private CredentialVaultPanel credentialVaultPanel;
+        private SftpDockWindow sftpDockWindow;
+        private TelemetryBarControl telemetryBar;
+        private ToolStripMenuItem telemetryMenuItem;
+        private SuperPutty.Security.Vault.AesGcmArgon2Vault activeVault;
+        private System.Windows.Forms.Timer telemetryTimer;
+        private SuperPutty.Windows.Ssh.SshNetTelemetryCollector telemetryCollector;
+
+        private string GetProDataDirectory()
+        {
+            return !string.IsNullOrWhiteSpace(SuperPuTTY.Settings.SettingsFolder)
+                ? SuperPuTTY.Settings.SettingsFolder
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SuperPuttyPro");
+        }
+
+        private SuperPutty.Security.Vault.AesGcmArgon2Vault GetActiveVault()
+        {
+            if (activeVault == null)
+            {
+                string vaultPath = Path.Combine(GetProDataDirectory(), "vault.spvault.json");
+                activeVault = new SuperPutty.Security.Vault.AesGcmArgon2Vault(vaultPath);
+            }
+            return activeVault;
+        }
+
+        private void NotifyVaultStateChanged()
+        {
+            if (tunnelManagerPanel != null && !tunnelManagerPanel.IsDisposed)
+            {
+                tunnelManagerPanel.RefreshVaultEntries();
+            }
+            if (sftpDockWindow != null && !sftpDockWindow.IsDisposed)
+            {
+                sftpDockWindow.RefreshVaultEntries();
+            }
+        }
+
+        private void OpenVaultManager()
+        {
+            var vault = GetActiveVault();
+            if (credentialVaultPanel == null || credentialVaultPanel.IsDisposed)
+            {
+                credentialVaultPanel = new CredentialVaultPanel(vault, OpenVaultUnlockAsync);
+                credentialVaultPanel.VaultStateChanged += (s, e) => NotifyVaultStateChanged();
+            }
+            credentialVaultPanel.RefreshUi();
+            credentialVaultPanel.Show(this.DockPanel, DockState.DockBottom);
+        }
+
+        private void OpenSftpPanel()
+        {
+            if (sftpDockWindow == null || sftpDockWindow.IsDisposed)
+            {
+                sftpDockWindow = new SftpDockWindow();
+            }
+            sftpDockWindow.AttachVault(GetActiveVault());
+            if (this.DockPanel.ActiveDocument is ctlPuttyPanel active && active.Session != null)
+            {
+                sftpDockWindow.PrefillConnection(active.Session.Host, active.Session.Port, active.Session.Username);
+            }
+            sftpDockWindow.Show(this.DockPanel, DockState.DockRight);
+        }
+
+        private void ToggleTelemetryBar()
+        {
+            if (telemetryBar == null || telemetryBar.IsDisposed)
+            {
+                telemetryBar = new TelemetryBarControl { Visible = false };
+                this.toolStripContainer1.ContentPanel.Controls.Add(telemetryBar);
+                telemetryBar.BringToFront();
+                this.DockPanel.BringToFront();
+            }
+
+            bool show = !telemetryBar.Visible;
+            telemetryBar.Visible = show;
+            if (telemetryMenuItem != null)
+            {
+                telemetryMenuItem.Checked = show;
+            }
+
+            if (show)
+            {
+                telemetryBar.UpdateSnapshot(null);
+                SuperPuTTY.ReportStatus("Telemetry bar enabled (connect via active SSH session or Vault secret when available).");
+                StartTelemetryPollingIfConfigured();
+            }
+            else
+            {
+                StopTelemetryPolling();
+                SuperPuTTY.ReportStatus("Telemetry bar hidden.");
+            }
+        }
+
+        private void StartTelemetryPollingIfConfigured()
+        {
+            StopTelemetryPolling();
+            if (!(this.DockPanel.ActiveDocument is ctlPuttyPanel active) || active.Session == null ||
+                string.IsNullOrWhiteSpace(active.Session.Host))
+            {
+                return;
+            }
+
+            var vault = GetActiveVault();
+            string secret = null;
+            if (vault.IsUnlocked)
+            {
+                secret = vault.GetSecretString(active.Session.SessionId)
+                      ?? vault.GetSecretString(active.Session.SessionName);
+            }
+
+            if (string.IsNullOrEmpty(secret))
+            {
+                SuperPuTTY.ReportStatus($"Telemetry bar visible — save a Vault secret named '{active.Session.SessionName}' to poll {active.Session.Host}.");
+                return;
+            }
+
+            try
+            {
+                string user = string.IsNullOrWhiteSpace(active.Session.Username) ? Environment.UserName : active.Session.Username;
+                telemetryCollector = SuperPutty.Windows.Ssh.SshNetTelemetryCollector.Create(
+                    active.Session.Host, active.Session.Port, user, password: secret);
+
+                telemetryTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+                telemetryTimer.Tick += async (s, e) =>
+                {
+                    if (telemetryCollector == null || telemetryBar == null || telemetryBar.IsDisposed || !telemetryBar.Visible)
+                    {
+                        return;
+                    }
+                    var snap = await telemetryCollector.CollectAsync();
+                    telemetryBar.UpdateSnapshot(snap);
+                };
+                telemetryTimer.Start();
+            }
+            catch (Exception ex)
+            {
+                SuperPuTTY.ReportStatus("Telemetry connect skipped: " + SensitiveDataRedactor.Redact(ex.Message));
+            }
+        }
+
+        private void StopTelemetryPolling()
+        {
+            if (telemetryTimer != null)
+            {
+                telemetryTimer.Stop();
+                telemetryTimer.Dispose();
+                telemetryTimer = null;
+            }
+            if (telemetryCollector != null)
+            {
+                telemetryCollector.Dispose();
+                telemetryCollector = null;
+            }
+        }
+
+        private void ImportFromOpenSshConfig()
+        {
+            try
+            {
+                string path = SuperPutty.Core.Sync.OpenSshConfigDocument.DefaultConfigPath;
+                if (!File.Exists(path))
+                {
+                    using (var dlg = new OpenFileDialog { Title = "Select OpenSSH config", Filter = "SSH config (*)|*" })
+                    {
+                        if (ShowModalSafely(() => dlg.ShowDialog(this)) != DialogResult.OK) return;
+                        path = dlg.FileName;
+                    }
+                }
+
+                var doc = SuperPutty.Core.Sync.OpenSshConfigDocument.ParseFile(path);
+                var records = doc.ToSessionRecords("OpenSSH");
+                int added = 0;
+                foreach (var r in records)
+                {
+                    if (SuperPuTTY.GetSessionById(r.SessionId) != null) continue;
+                    var sd = new SessionData
+                    {
+                        SessionId = r.SessionId,
+                        SessionName = r.SessionName,
+                        Host = r.Host,
+                        Port = r.Port,
+                        Proto = ConnectionProtocol.SSH,
+                        Username = r.Username,
+                        Tags = "ssh-config"
+                    };
+                    SuperPuTTY.AddSession(sd);
+                    added++;
+                }
+                SuperPuTTY.SaveSessions();
+                MessageBox.Show(this, $"Imported {added} new host(s) from:\n{path}\n({records.Count} total aliases found).",
+                    "OpenSSH Config Sync", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "OpenSSH import failed: " + SensitiveDataRedactor.Redact(ex.Message),
+                    "OpenSSH Config Sync", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void ExportToOpenSshConfig()
+        {
+            try
+            {
+                string path = SuperPutty.Core.Sync.OpenSshConfigDocument.DefaultConfigPath;
+                var doc = SuperPutty.Core.Sync.OpenSshConfigDocument.ParseFile(path);
+                int exported = 0;
+                foreach (SessionData s in SuperPuTTY.Sessions)
+                {
+                    if (s.Proto != ConnectionProtocol.SSH || string.IsNullOrWhiteSpace(s.Host)) continue;
+                    string alias = string.IsNullOrWhiteSpace(s.SessionName) ? s.Host : s.SessionName.Replace(" ", "-");
+                    doc.UpsertHost(alias, s.Host, s.Port > 0 ? s.Port : 22, s.Username);
+                    exported++;
+                }
+                doc.SaveAtomically(path);
+                MessageBox.Show(this, $"Updated {exported} SSH host(s) in:\n{path}\n(Comments and existing directives preserved; backup saved as .bak.)",
+                    "OpenSSH Config Sync", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "OpenSSH export failed: " + SensitiveDataRedactor.Redact(ex.Message),
+                    "OpenSSH Config Sync", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void ExportTeamInventory()
+        {
+            using (var dlg = new SaveFileDialog
+            {
+                Title = "Export Secret-Free Team Inventory",
+                Filter = "Team Inventory JSON (*.json)|*.json",
+                FileName = "team-inventory.json"
+            })
+            {
+                if (ShowModalSafely(() => dlg.ShowDialog(this)) != DialogResult.OK) return;
+                try
+                {
+                    var records = SuperPuTTY.Sessions.Select(s => new SuperPutty.Core.Models.SessionRecord(
+                        SessionId: s.SessionId,
+                        SessionName: s.SessionName,
+                        Host: s.Host,
+                        Port: s.Port,
+                        Protocol: s.Proto.ToString(),
+                        Username: s.Username,
+                        Environment: SuperPutty.Core.Security.SafetyGuardService.InferEnvironment(s.Tags, s.SessionId),
+                        Tags: (s.Tags ?? string.Empty).Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Select(t => t.Trim()).ToArray(),
+                        PreferredBackend: SuperPutty.Core.Models.TerminalBackendKind.PuttySetParent,
+                        SshAuth: new SuperPutty.Core.Models.SshAuthOptions(),
+                        Tunnels: Array.Empty<SuperPutty.Core.Models.TunnelDefinition>(),
+                        ExtraArgs: s.ExtraArgs));
+
+                    var inventory = SuperPutty.Core.Sync.TeamInventorySyncService.ExportSanitizedTeamInventory(records);
+                    SuperPutty.Core.Sync.TeamInventorySyncService.SaveTeamInventory(inventory, dlg.FileName);
+                    MessageBox.Show(this, $"Exported {inventory.Sessions.Count} secret-free session(s) to:\n{dlg.FileName}",
+                        "Team Inventory Export", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Export failed: " + SensitiveDataRedactor.Redact(ex.Message),
+                        "Team Inventory Export", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+        }
+
+        private void ImportTeamInventory()
+        {
+            using (var dlg = new OpenFileDialog
+            {
+                Title = "Import Team Inventory",
+                Filter = "Team Inventory JSON (*.json)|*.json"
+            })
+            {
+                if (ShowModalSafely(() => dlg.ShowDialog(this)) != DialogResult.OK) return;
+                try
+                {
+                    var inventory = SuperPutty.Core.Sync.TeamInventorySyncService.LoadTeamInventory(dlg.FileName);
+                    int added = 0;
+                    foreach (var entry in inventory.Sessions)
+                    {
+                        if (SuperPuTTY.GetSessionById(entry.SessionId) != null) continue;
+                        Enum.TryParse(entry.Protocol, true, out ConnectionProtocol proto);
+                        var sd = new SessionData
+                        {
+                            SessionId = entry.SessionId,
+                            SessionName = entry.SessionName,
+                            Host = entry.Host,
+                            Port = entry.Port,
+                            Proto = proto,
+                            Username = entry.Username,
+                            Tags = entry.Tags != null ? string.Join(", ", entry.Tags) : string.Empty,
+                            ExtraArgs = entry.ExtraArgs
+                        };
+                        SuperPuTTY.AddSession(sd);
+                        added++;
+                    }
+                    SuperPuTTY.SaveSessions();
+                    MessageBox.Show(this, $"Imported {added} new session(s) from:\n{dlg.FileName}",
+                        "Team Inventory Import", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Import failed: " + SensitiveDataRedactor.Redact(ex.Message),
+                        "Team Inventory Import", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+        }
+
+        private void OpenPluginsDialog()
+        {
+            string pluginsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "plugins");
+            string bindingsPath = Path.Combine(GetProDataDirectory(), "local-bindings.json");
+            using (var dlg = new PluginsDialog(pluginsDir, bindingsPath))
+            {
+                ShowModalSafely(dlg);
+            }
+        }
 
         private void OpenDynamicInventory()
         {
@@ -726,6 +1125,7 @@ namespace SuperPutty
             {
                 tunnelManagerPanel = new TunnelManagerPanel();
             }
+            tunnelManagerPanel.AttachVault(GetActiveVault());
             if (this.DockPanel.ActiveDocument is ctlPuttyPanel active && active.Session != null)
             {
                 tunnelManagerPanel.PrefillConnection(active.Session.Host, active.Session.Port, active.Session.Username);
@@ -733,15 +1133,12 @@ namespace SuperPutty
             tunnelManagerPanel.Show(this.DockPanel, DockState.DockBottom);
         }
 
-        private async System.Threading.Tasks.Task OpenVaultUnlockAsync()
+        private async System.Threading.Tasks.Task<bool> OpenVaultUnlockAsync()
         {
-            string baseDir = !string.IsNullOrWhiteSpace(SuperPuTTY.Settings.SettingsFolder)
-                ? SuperPuTTY.Settings.SettingsFolder
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SuperPuttyPro");
-            string vaultPath = Path.Combine(baseDir, "vault.spvault.json");
+            string baseDir = GetProDataDirectory();
             string helloKeyPath = Path.Combine(baseDir, "vault.hello.dpapi");
 
-            var vault = new SuperPutty.Security.Vault.AesGcmArgon2Vault(vaultPath);
+            var vault = GetActiveVault();
             var hello = new SuperPutty.Windows.Hello.WindowsHelloVaultUnlock(helloKeyPath);
             bool helloAvailable = await hello.IsWindowsHelloAvailableAsync();
 
@@ -755,7 +1152,8 @@ namespace SuperPutty
                         if (vault.UnlockWithMasterKey(unsealed))
                         {
                             SuperPuTTY.ReportStatus("Credential vault unlocked via Windows Hello.");
-                            return;
+                            NotifyVaultStateChanged();
+                            return true;
                         }
                     }
                     finally
@@ -769,7 +1167,7 @@ namespace SuperPutty
             {
                 if (ShowModalSafely(dlg) != DialogResult.OK || string.IsNullOrEmpty(dlg.Passphrase))
                 {
-                    return;
+                    return false;
                 }
 
                 bool ok;
@@ -786,7 +1184,7 @@ namespace SuperPutty
                 if (!ok)
                 {
                     MessageBox.Show(this, "Invalid master passphrase.", "Vault Unlock Failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
+                    return false;
                 }
 
                 if (dlg.EnableWindowsHelloQuickUnlock && helloAvailable)
@@ -803,6 +1201,8 @@ namespace SuperPutty
                 }
 
                 SuperPuTTY.ReportStatus("Credential vault unlocked.");
+                NotifyVaultStateChanged();
+                return true;
             }
         }
 
@@ -930,6 +1330,12 @@ namespace SuperPutty
                 SuperPuTTY.Settings.Save();
             }
 
+            StopTelemetryPolling();
+            if (activeVault != null)
+            {
+                activeVault.Dispose();
+                activeVault = null;
+            }
             this.focusHelper.Dispose();
 
             base.OnFormClosed(e);
