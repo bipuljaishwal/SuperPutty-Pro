@@ -142,7 +142,7 @@ namespace SuperPutty
             this.toolTip.SetToolTip(comboVaultRef,
                 "Optional Vault Reference ID (non-sensitive name only). Used by SSH Tunnel Manager, SFTP, and Telemetry. Never stores plaintext passwords.");
             this.toolTip.SetToolTip(this.textBoxExtraArgs,
-                "Note: -pw is blocked in SuperPutty Pro for security. Use SSH keys / Pageant or pick a Vault Secret below.");
+                "Note: -pw is blocked by default for security (enable in Options -> GUI -> Security only if needed). Prefer SSH keys / Pageant or a Vault Secret.");
             this.Controls.Add(lblVault);
             this.Controls.Add(comboVaultRef);
 

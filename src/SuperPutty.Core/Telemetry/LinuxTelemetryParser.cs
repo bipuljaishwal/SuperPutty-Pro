@@ -20,11 +20,26 @@ namespace SuperPutty.Core.Telemetry
     /// </summary>
     public static class LinuxTelemetryParser
     {
+        /// <summary>
+        /// Multi-line POSIX shell script suitable for piping to <c>sh</c> over stdin (avoids Windows CreateProcess quoting bugs with plink.exe).
+        /// Uses /proc/loadavg and /proc/meminfo so it works across Ubuntu, Debian, RHEL, Oracle Linux, Alpine, and BusyBox.
+        /// </summary>
+        public const string ProbeScript =
+            "LC_ALL=C\n" +
+            "awk '{print \"CPU: \" $1}' /proc/loadavg 2>/dev/null\n" +
+            "awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} /^MemFree:/{f=$2} END{if(t>0){u=t-(a>0?a:f); printf \"MEM: %.0f %.0f\\n\", u*1024, t*1024}}' /proc/meminfo 2>/dev/null\n" +
+            "df -P / 2>/dev/null | awk 'NR==2{print \"DISK: \" $5}'\n" +
+            "(uptime -p 2>/dev/null || uptime 2>/dev/null) | sed 's/^/UP: /'\n";
+
+        /// <summary>
+        /// Single-line equivalent for SSH.NET exec channels.
+        /// </summary>
         public const string ProbeCommand =
-            "sh -c 'echo \"CPU: $(awk \"{print \\$1}\" /proc/loadavg 2>/dev/null)\"; " +
-            "free -b 2>/dev/null | awk \"NR==2{print \\\"MEM: \\\" \\$3 \\\" \\\" \\$2}\"; " +
-            "df -P / 2>/dev/null | awk \"NR==2{print \\\"DISK: \\\" \\$5}\"; " +
-            "uptime -p 2>/dev/null | awk \"{print \\\"UP: \\\" \\$0}\"'";
+            "LC_ALL=C; " +
+            "awk '{print \"CPU: \" $1}' /proc/loadavg 2>/dev/null; " +
+            "awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} /^MemFree:/{f=$2} END{if(t>0){u=t-(a>0?a:f); printf \"MEM: %.0f %.0f\\n\", u*1024, t*1024}}' /proc/meminfo 2>/dev/null; " +
+            "df -P / 2>/dev/null | awk 'NR==2{print \"DISK: \" $5}'; " +
+            "(uptime -p 2>/dev/null || uptime 2>/dev/null) | sed 's/^/UP: /'";
 
         public static TelemetrySnapshot Parse(string output)
         {
@@ -69,7 +84,8 @@ namespace SuperPutty.Core.Telemetry
                     }
                     else if (line.StartsWith("UP:", StringComparison.OrdinalIgnoreCase))
                     {
-                        uptime = line.Substring(3).Trim();
+                        string val = line.Substring(3).Trim();
+                        uptime = string.IsNullOrWhiteSpace(val) ? null : val;
                     }
                 }
             }

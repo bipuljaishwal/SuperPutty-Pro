@@ -217,11 +217,18 @@ namespace SuperPuttyUnitTests
 
             const string sample = "CPU: 0.42\nMEM: 2147483648 8589934592\nDISK: 67%\nUP: up 5 days, 3 hours\n";
             TelemetrySnapshot snap = LinuxTelemetryParser.Parse(sample);
+            Assert.IsTrue(snap.HasAnyMetric);
             Assert.AreEqual(0.42, snap.CpuPercent.Value, 0.001);
             Assert.AreEqual(2147483648L, snap.MemoryUsedBytes.Value);
             Assert.AreEqual(8589934592L, snap.MemoryTotalBytes.Value);
             Assert.AreEqual(67.0, snap.DiskUsedPercent.Value, 0.001);
             Assert.AreEqual("up 5 days, 3 hours", snap.UptimeDisplay);
+
+            TelemetrySnapshot empty = LinuxTelemetryParser.Parse("CPU:\nMEM:\nDISK:\nUP:   \n");
+            Assert.IsFalse(empty.HasAnyMetric);
+            Assert.IsNull(empty.UptimeDisplay);
+            Assert.IsFalse(LinuxTelemetryParser.ProbeScript.Contains("sh -c"));
+            Assert.IsFalse(LinuxTelemetryParser.ProbeCommand.Contains("sh -c"));
         }
     }
 }

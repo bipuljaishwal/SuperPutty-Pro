@@ -124,23 +124,60 @@ namespace SuperPuttyUnitTests
         [Test]
         public void PuttyStartInfo_NeverEmitsPasswordCliFlag()
         {
-            var session = new SessionData
+            bool orig = PuttyStartInfo.AllowPlainTextPasswordArg;
+            try
             {
-                SessionId = "Test/Server1",
-                SessionName = "Server1",
-                Host = "example.com",
-                Port = 22,
-                Proto = ConnectionProtocol.SSH,
-                Username = "alice",
-                Password = "PlainTextPassword",
-                ExtraArgs = "-pw InlineSecret -v"
-            };
+                PuttyStartInfo.AllowPlainTextPasswordArg = false;
+                var session = new SessionData
+                {
+                    SessionId = "Test/Server1",
+                    SessionName = "Server1",
+                    Host = "example.com",
+                    Port = 22,
+                    Proto = ConnectionProtocol.SSH,
+                    Username = "alice",
+                    Password = "PlainTextPassword",
+                    ExtraArgs = "-pw InlineSecret -v"
+                };
 
-            var startInfo = new PuttyStartInfo(session);
-            Assert.IsFalse(startInfo.Args.Contains("-pw"));
-            Assert.IsFalse(startInfo.Args.Contains("PlainTextPassword"));
-            Assert.IsFalse(startInfo.Args.Contains("InlineSecret"));
-            StringAssert.Contains("-v", startInfo.Args);
+                var startInfo = new PuttyStartInfo(session);
+                Assert.IsFalse(startInfo.Args.Contains("-pw"));
+                Assert.IsFalse(startInfo.Args.Contains("PlainTextPassword"));
+                Assert.IsFalse(startInfo.Args.Contains("InlineSecret"));
+                StringAssert.Contains("-v", startInfo.Args);
+            }
+            finally
+            {
+                PuttyStartInfo.AllowPlainTextPasswordArg = orig;
+            }
+        }
+
+        [Test]
+        public void PuttyStartInfo_RespectsOptInAllowPlainTextPuttyPasswordArg()
+        {
+            bool orig = PuttyStartInfo.AllowPlainTextPasswordArg;
+            try
+            {
+                PuttyStartInfo.AllowPlainTextPasswordArg = true;
+                var session = new SessionData
+                {
+                    SessionId = "Test/Server2",
+                    SessionName = "Server2",
+                    Host = "example.com",
+                    Port = 22,
+                    Proto = ConnectionProtocol.SSH,
+                    Username = "alice",
+                    ExtraArgs = "-pw InlineSecret -v"
+                };
+
+                var startInfo = new PuttyStartInfo(session);
+                StringAssert.Contains("-pw InlineSecret", startInfo.Args);
+                StringAssert.Contains("-v", startInfo.Args);
+            }
+            finally
+            {
+                PuttyStartInfo.AllowPlainTextPasswordArg = orig;
+            }
         }
 
         [Test]

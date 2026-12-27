@@ -57,12 +57,44 @@ namespace SuperPutty.Gui
         private const string ThemeRegPath = @"Software\BJ\SuperPuttyPro\Settings";
         private const string LegacyThemeRegPath = @"Software\BJ\SuperPuTTY\Settings";
         private const string ThemeRegValue = "UiTheme";
+        private const string TerminalBgRegValue = "TerminalBgColor";
+        private const string TerminalFgRegValue = "TerminalFgColor";
 
         private static ModernThemeMode currentMode = LoadSavedTheme();
         private static ModernPalette currentPalette = BuildPalette(ResolveEffectiveMode(currentMode));
+        private static Color? terminalBackgroundOverride = LoadSavedColor(TerminalBgRegValue);
+        private static Color? terminalForegroundOverride = LoadSavedColor(TerminalFgRegValue);
         private static bool systemEventsSubscribed;
 
         public static event EventHandler ThemeChanged;
+
+        public static Color? TerminalBackgroundOverride => terminalBackgroundOverride;
+        public static Color? TerminalForegroundOverride => terminalForegroundOverride;
+
+        public static Color EffectiveTerminalBackground =>
+            terminalBackgroundOverride ?? (currentPalette.IsDark ? Color.FromArgb(20, 24, 30) : Color.FromArgb(248, 250, 252));
+
+        public static Color EffectiveTerminalForeground =>
+            terminalForegroundOverride ?? currentPalette.TextPrimary;
+
+        public static void SetTerminalColors(Color? background, Color? foreground, bool persist = true)
+        {
+            if (terminalBackgroundOverride == background && terminalForegroundOverride == foreground)
+            {
+                return;
+            }
+
+            terminalBackgroundOverride = background;
+            terminalForegroundOverride = foreground;
+
+            if (persist)
+            {
+                SaveColor(TerminalBgRegValue, background);
+                SaveColor(TerminalFgRegValue, foreground);
+            }
+
+            ThemeChanged?.Invoke(null, EventArgs.Empty);
+        }
 
         public static ModernThemeMode CurrentMode
         {
@@ -363,6 +395,47 @@ namespace SuperPutty.Gui
             catch
             {
                 // Ignore persistence errors.
+            }
+        }
+
+        private static Color? LoadSavedColor(string valueName)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(ThemeRegPath))
+                {
+                    string raw = key?.GetValue(valueName) as string;
+                    if (!string.IsNullOrWhiteSpace(raw))
+                    {
+                        return ColorTranslator.FromHtml(raw.Trim());
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return null;
+        }
+
+        private static void SaveColor(string valueName, Color? color)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(ThemeRegPath))
+                {
+                    if (key == null) return;
+                    if (color.HasValue)
+                    {
+                        key.SetValue(valueName, ColorTranslator.ToHtml(color.Value), RegistryValueKind.String);
+                    }
+                    else
+                    {
+                        key.DeleteValue(valueName, throwOnMissingValue: false);
+                    }
+                }
+            }
+            catch
+            {
             }
         }
 

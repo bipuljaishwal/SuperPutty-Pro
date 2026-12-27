@@ -52,15 +52,15 @@ namespace SuperPutty.Gui
             _webView = new WebView2
             {
                 Dock = DockStyle.Fill,
-                DefaultBackgroundColor = p.IsDark ? Color.FromArgb(20, 24, 30) : Color.FromArgb(248, 250, 252)
+                DefaultBackgroundColor = ModernTheme.EffectiveTerminalBackground
             };
 
             _fallbackLabel = new Label
             {
                 Dock = DockStyle.Fill,
                 Visible = false,
-                ForeColor = p.TextPrimary,
-                BackColor = p.WindowBg,
+                ForeColor = ModernTheme.EffectiveTerminalForeground,
+                BackColor = ModernTheme.EffectiveTerminalBackground,
                 TextAlign = ContentAlignment.MiddleCenter,
                 Text = "WebView2 Runtime is required to render ConPTY tabs.\nInstall Microsoft Edge WebView2 Evergreen Runtime and reopen this tab."
             };
@@ -71,8 +71,35 @@ namespace SuperPutty.Gui
 
             _terminalSession.OutputReceived += OnTerminalOutput;
             _terminalSession.Exited += OnTerminalExited;
+            ModernTheme.ThemeChanged += OnModernThemeChanged;
 
             this.Load += async (s, e) => await InitializeAsync();
+        }
+
+        private void OnModernThemeChanged(object? sender, EventArgs e)
+        {
+            if (this.IsDisposed) return;
+            if (this.InvokeRequired)
+            {
+                this.BeginInvoke(new Action(() => OnModernThemeChanged(sender, e)));
+                return;
+            }
+
+            Color bg = ModernTheme.EffectiveTerminalBackground;
+            Color fg = ModernTheme.EffectiveTerminalForeground;
+            _webView.DefaultBackgroundColor = bg;
+            _fallbackLabel.BackColor = bg;
+            _fallbackLabel.ForeColor = fg;
+            if (_webViewReady && _webView.CoreWebView2 != null)
+            {
+                string json = JsonSerializer.Serialize(new
+                {
+                    type = "theme",
+                    bg = ColorTranslator.ToHtml(bg),
+                    fg = ColorTranslator.ToHtml(fg)
+                });
+                _webView.CoreWebView2.PostWebMessageAsJson(json);
+            }
         }
 
         public ITerminalSession TerminalSession => _terminalSession;
@@ -166,8 +193,8 @@ namespace SuperPutty.Gui
 
         private static string BuildLocalTerminalHtml(ModernPalette p)
         {
-            string bg = ColorTranslator.ToHtml(p.IsDark ? Color.FromArgb(20, 24, 30) : Color.FromArgb(248, 250, 252));
-            string fg = ColorTranslator.ToHtml(p.TextPrimary);
+            string bg = ColorTranslator.ToHtml(ModernTheme.EffectiveTerminalBackground);
+            string fg = ColorTranslator.ToHtml(ModernTheme.EffectiveTerminalForeground);
             return $@"<!doctype html>
 <html>
 <head>
@@ -186,6 +213,10 @@ namespace SuperPutty.Gui
       if (ev.data && ev.data.type === 'output') {{
         term.textContent += stripAnsi(ev.data.data);
         term.scrollTop = term.scrollHeight;
+      }} else if (ev.data && ev.data.type === 'theme') {{
+        document.documentElement.style.background = ev.data.bg;
+        document.body.style.background = ev.data.bg;
+        document.body.style.color = ev.data.fg;
       }}
     }});
     term.addEventListener('keydown', e => {{
@@ -216,6 +247,7 @@ namespace SuperPutty.Gui
 
         protected override async void OnFormClosing(FormClosingEventArgs e)
         {
+            ModernTheme.ThemeChanged -= OnModernThemeChanged;
             await _terminalSession.DisposeAsync();
             base.OnFormClosing(e);
         }

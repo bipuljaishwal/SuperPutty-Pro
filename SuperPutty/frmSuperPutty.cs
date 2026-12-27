@@ -880,37 +880,77 @@ namespace SuperPutty
             return null;
         }
 
-        private async System.Threading.Tasks.Task<SuperPutty.Core.Models.TelemetrySnapshot> ProbeViaPlinkAsync(string plinkExe, string puttyProfile)
+        private async System.Threading.Tasks.Task<(SuperPutty.Core.Models.TelemetrySnapshot Snapshot, string ErrorHint)> ProbeViaPlinkAsync(string plinkExe, string puttyProfile)
         {
-            return await System.Threading.Tasks.Task.Run(() =>
+            return await System.Threading.Tasks.Task.Run(async () =>
             {
                 try
                 {
-                    using var proc = new Process
+                    var psi = new ProcessStartInfo
                     {
-                        StartInfo = new ProcessStartInfo
-                        {
-                            FileName = plinkExe,
-                            Arguments = $"-batch -load \"{puttyProfile}\" \"{SuperPutty.Core.Telemetry.LinuxTelemetryParser.ProbeCommand}\"",
-                            RedirectStandardOutput = true,
-                            RedirectStandardError = true,
-                            UseShellExecute = false,
-                            CreateNoWindow = true
-                        }
+                        FileName = plinkExe,
+                        RedirectStandardInput = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        StandardOutputEncoding = Encoding.UTF8,
+                        StandardErrorEncoding = Encoding.UTF8
                     };
-                    if (!proc.Start()) return null;
-                    string output = proc.StandardOutput.ReadToEnd();
-                    if (!proc.WaitForExit(5000))
+                    // Use ArgumentList + stdin script to eliminate Windows quote-escaping bugs.
+                    psi.ArgumentList.Add("-batch");
+                    psi.ArgumentList.Add("-load");
+                    psi.ArgumentList.Add(puttyProfile);
+                    psi.ArgumentList.Add("sh");
+
+                    using var proc = new Process { StartInfo = psi };
+                    if (!proc.Start())
+                    {
+                        return ((SuperPutty.Core.Models.TelemetrySnapshot)null, "failed to launch plink.exe");
+                    }
+
+                    // Write probe script with Unix LF endings and close stdin immediately.
+                    using (var sw = new StreamWriter(proc.StandardInput.BaseStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)))
+                    {
+                        sw.NewLine = "\n";
+                        await sw.WriteAsync(SuperPutty.Core.Telemetry.LinuxTelemetryParser.ProbeScript).ConfigureAwait(false);
+                        await sw.FlushAsync().ConfigureAwait(false);
+                    }
+
+                    // Read stdout and stderr concurrently to avoid pipe buffer deadlocks.
+                    System.Threading.Tasks.Task<string> outTask = proc.StandardOutput.ReadToEndAsync();
+                    System.Threading.Tasks.Task<string> errTask = proc.StandardError.ReadToEndAsync();
+
+                    bool exited = await System.Threading.Tasks.Task.Run(() => proc.WaitForExit(6000)).ConfigureAwait(false);
+                    if (!exited)
                     {
                         try { proc.Kill(entireProcessTree: true); } catch { }
-                        return null;
+                        return ((SuperPutty.Core.Models.TelemetrySnapshot)null, "timed out");
                     }
-                    if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(output)) return null;
-                    return SuperPutty.Core.Telemetry.LinuxTelemetryParser.Parse(output);
+
+                    string output = await outTask.ConfigureAwait(false);
+                    string error = await errTask.ConfigureAwait(false);
+
+                    if (proc.ExitCode != 0)
+                    {
+                        string hint = !string.IsNullOrWhiteSpace(error)
+                            ? SensitiveDataRedactor.Redact(error.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)[0].Trim())
+                            : $"exit code {proc.ExitCode}";
+                        if (hint.Length > 80) hint = hint.Substring(0, 77) + "...";
+                        return ((SuperPutty.Core.Models.TelemetrySnapshot)null, hint);
+                    }
+
+                    SuperPutty.Core.Models.TelemetrySnapshot parsed = SuperPutty.Core.Telemetry.LinuxTelemetryParser.Parse(output);
+                    if (parsed == null || !parsed.HasAnyMetric)
+                    {
+                        return ((SuperPutty.Core.Models.TelemetrySnapshot)null, "no metrics returned");
+                    }
+
+                    return (parsed, null);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    return null;
+                    return ((SuperPutty.Core.Models.TelemetrySnapshot)null, SensitiveDataRedactor.Redact(ex.Message));
                 }
             });
         }
@@ -1020,18 +1060,32 @@ namespace SuperPutty
                 telemetryPollInFlight = true;
                 try
                 {
-                    SuperPutty.Core.Models.TelemetrySnapshot snap = canUsePlink
-                        ? await ProbeViaPlinkAsync(plinkExe, resolved.PuttyProfile)
-                        : (telemetryCollector != null ? await telemetryCollector.CollectAsync() : null);
+                    SuperPutty.Core.Models.TelemetrySnapshot snap;
+                    string errorHint = null;
+                    if (canUsePlink)
+                    {
+                        var probe = await ProbeViaPlinkAsync(plinkExe, resolved.PuttyProfile);
+                        snap = probe.Snapshot;
+                        errorHint = probe.ErrorHint;
+                    }
+                    else
+                    {
+                        snap = telemetryCollector != null ? await telemetryCollector.CollectAsync() : null;
+                        if (snap != null && !snap.HasAnyMetric)
+                        {
+                            snap = null;
+                            errorHint = "no metrics returned";
+                        }
+                    }
 
-                    if (snap != null)
+                    if (snap != null && snap.HasAnyMetric)
                     {
                         telemetryBar.UpdateSnapshot(snap);
                         telemetryBar.SetSourceText($"{sourceLabel} live");
                     }
                     else
                     {
-                        telemetryBar.SetSourceText($"{sourceLabel} no response");
+                        telemetryBar.SetSourceText($"{sourceLabel} {errorHint ?? "no response"}");
                     }
                 }
                 finally
@@ -1399,6 +1453,17 @@ namespace SuperPutty
 
             ModernTheme.ApplyTheme(this);
             ApplyModernToolbarIcons();
+            foreach (IDockContent doc in this.DockPanel.Documents)
+            {
+                if (doc is ctlPuttyPanel pp && !pp.IsDisposed)
+                {
+                    pp.BackColor = ModernTheme.EffectiveTerminalBackground;
+                    if (pp.AppPanel != null && !pp.AppPanel.IsDisposed)
+                    {
+                        pp.AppPanel.BackColor = ModernTheme.EffectiveTerminalBackground;
+                    }
+                }
+            }
             this.Invalidate(true);
         }
 

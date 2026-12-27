@@ -46,6 +46,47 @@ namespace SuperPutty.Data
             return names;
         }
 
+        /// <summary>
+        /// Writes PuTTY/KiTTY Colour2 (Default Background) and Colour0 (Default Foreground) in "R,G,B" format.
+        /// Passing null for either color resets that slot to PuTTY's standard default (black bg / light-gray fg).
+        /// Returns the number of registry profiles updated.
+        /// </summary>
+        public static int ApplyColorsToPuttyProfiles(System.Drawing.Color? background, System.Drawing.Color? foreground, bool allProfiles)
+        {
+            string rootPath = SuperPuTTY.IsKiTTY
+                ? @"Software\9bis.com\KiTTY\Sessions"
+                : @"Software\SimonTatham\PuTTY\Sessions";
+
+            string bgVal = background.HasValue
+                ? $"{background.Value.R},{background.Value.G},{background.Value.B}"
+                : "0,0,0";
+            string fgVal = foreground.HasValue
+                ? $"{foreground.Value.R},{foreground.Value.G},{foreground.Value.B}"
+                : "187,187,187";
+
+            int updated = 0;
+            using (RegistryKey root = Registry.CurrentUser.CreateSubKey(rootPath))
+            {
+                if (root == null) return 0;
+
+                string[] targets = allProfiles
+                    ? root.GetSubKeyNames()
+                    : new[] { HttpUtility.UrlEncode(SessionDefaultSettings).Replace("+", "%20") };
+
+                foreach (string subName in targets)
+                {
+                    using (RegistryKey sk = allProfiles ? root.OpenSubKey(subName, writable: true) : root.CreateSubKey(subName))
+                    {
+                        if (sk == null) continue;
+                        sk.SetValue("Colour2", bgVal, RegistryValueKind.String);
+                        sk.SetValue("Colour0", fgVal, RegistryValueKind.String);
+                        updated++;
+                    }
+                }
+            }
+            return updated;
+        }
+
         public static List<SessionData> GetAllSessionsFromPuTTY()
         {
             List<SessionData> sessions = new List<SessionData>();

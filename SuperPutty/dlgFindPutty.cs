@@ -42,13 +42,22 @@ namespace SuperPutty
         private string OrigDefaultLayoutName { get; set; }
 
         private BindingList<KeyboardShortcut> Shortcuts { get; set; }
+        private bool suppressPwWarning;
+        private Color? pendingTerminalBg;
+        private Color? pendingTerminalFg;
+        private Panel swatchTerminalBg;
+        private Panel swatchTerminalFg;
+        private Label lblTerminalBgHex;
+        private Label lblTerminalFgHex;
 
         public dlgFindPutty()
         {
             this.Font = new System.Drawing.Font("Segoe UI", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
 
             InitializeComponent();
+            InitTerminalColorsGroup();
             SuperPutty.Gui.ModernTheme.ApplyTheme(this);
+            RefreshColorSwatches();
 
             FixDpiScalingIssues();
 
@@ -199,9 +208,12 @@ namespace SuperPutty
             this.checkSessionTreeFoldersFirst.Checked = SuperPuTTY.Settings.SessiontreeShowFoldersFirst;
             this.checkBoxPersistTsHistory.Checked = SuperPuTTY.Settings.PersistCommandBarHistory;
             this.numericUpDown1.Value = SuperPuTTY.Settings.SaveCommandHistoryDays;
-            this.checkBoxAllowPuttyPWArg.Checked = false;
-            this.checkBoxAllowPuttyPWArg.Enabled = false;
-            this.checkBoxAllowPuttyPWArg.Text = "Allow -pw password arg (disabled for security — use SSH keys/Pageant)";
+            this.suppressPwWarning = true;
+            this.checkBoxAllowPuttyPWArg.Enabled = true;
+            this.checkBoxAllowPuttyPWArg.Checked = SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg;
+            this.checkBoxAllowPuttyPWArg.Text = "Allow -pw password arg (insecure — prefer keys)";
+            this.checkBoxAllowPuttyPWArg.CheckedChanged += CheckBoxAllowPuttyPWArg_CheckedChanged;
+            this.suppressPwWarning = false;
             this.textBoxPuttyDefaultParameters.Text = SuperPuTTY.Settings.PuttyDefaultParameters;
 
             if (SuperPuTTY.IsFirstRun)
@@ -400,8 +412,9 @@ namespace SuperPutty
                 SuperPuTTY.Settings.SessiontreeShowFoldersFirst = this.checkSessionTreeFoldersFirst.Checked;
                 SuperPuTTY.Settings.PersistCommandBarHistory = this.checkBoxPersistTsHistory.Checked;
                 SuperPuTTY.Settings.SaveCommandHistoryDays = (int)this.numericUpDown1.Value;
-                SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg = false;
+                SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg = this.checkBoxAllowPuttyPWArg.Checked;
                 SuperPuTTY.Settings.PuttyDefaultParameters = this.textBoxPuttyDefaultParameters.Text;
+                ModernTheme.SetTerminalColors(pendingTerminalBg, pendingTerminalFg, persist: true);
 
                 // save shortcuts
                 KeyboardShortcut[] shortcuts = new KeyboardShortcut[this.Shortcuts.Count];
@@ -607,6 +620,154 @@ namespace SuperPutty
                 this.Shortcuts.ResetItem(this.Shortcuts.IndexOf(ks));
                 Log.InfoFormat("Cleared shortcut: {0}", ks);
             }
+        }
+
+        private void CheckBoxAllowPuttyPWArg_CheckedChanged(object sender, EventArgs e)
+        {
+            if (suppressPwWarning || !this.checkBoxAllowPuttyPWArg.Checked)
+            {
+                return;
+            }
+
+            DialogResult confirm = MessageBox.Show(
+                this,
+                "Enabling -pw allows plaintext passwords to be passed on the PuTTY command line (and stored in Sessions.XML if saved in Extra Arguments).\n\n" +
+                "Other local processes can inspect command-line arguments. Logs inside SuperPutty Pro will remain redacted.\n\n" +
+                "Enable -pw password arguments anyway?",
+                "Security Warning — Allow -pw",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2);
+
+            if (confirm != DialogResult.Yes)
+            {
+                suppressPwWarning = true;
+                this.checkBoxAllowPuttyPWArg.Checked = false;
+                suppressPwWarning = false;
+            }
+        }
+
+        private void InitTerminalColorsGroup()
+        {
+            pendingTerminalBg = ModernTheme.TerminalBackgroundOverride;
+            pendingTerminalFg = ModernTheme.TerminalForegroundOverride;
+
+            // Grow dialog slightly so Terminal Colors fits cleanly below Security/Misc with zero overlap.
+            this.ClientSize = new Size(this.ClientSize.Width, this.ClientSize.Height + 68);
+
+            var groupColors = new GroupBox
+            {
+                Text = "Terminal Colors",
+                Location = new Point(3, 374),
+                Size = new Size(607, 58),
+                TabIndex = 45,
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            };
+
+            var lblBg = new Label { AutoSize = true, Text = "Background:", Location = new Point(12, 25) };
+            swatchTerminalBg = new Panel
+            {
+                Location = new Point(82, 22),
+                Size = new Size(24, 22),
+                BorderStyle = BorderStyle.FixedSingle,
+                Cursor = Cursors.Hand
+            };
+            lblTerminalBgHex = new Label { AutoSize = true, Location = new Point(110, 26) };
+            var btnPickBg = new Button { Text = "Pick...", Location = new Point(162, 21), Size = new Size(48, 24) };
+            var btnResetBg = new Button { Text = "Reset", Location = new Point(213, 21), Size = new Size(46, 24) };
+
+            var lblFg = new Label { AutoSize = true, Text = "Text:", Location = new Point(270, 25) };
+            swatchTerminalFg = new Panel
+            {
+                Location = new Point(302, 22),
+                Size = new Size(24, 22),
+                BorderStyle = BorderStyle.FixedSingle,
+                Cursor = Cursors.Hand
+            };
+            lblTerminalFgHex = new Label { AutoSize = true, Location = new Point(330, 26) };
+            var btnPickFg = new Button { Text = "Pick...", Location = new Point(382, 21), Size = new Size(48, 24) };
+            var btnResetFg = new Button { Text = "Reset", Location = new Point(433, 21), Size = new Size(46, 24) };
+
+            var btnApplyPutty = new Button { Text = "Apply to PuTTY...", Location = new Point(488, 21), Size = new Size(109, 24) };
+
+            EventHandler pickBg = (s, e) =>
+            {
+                using var cd = new ColorDialog { FullOpen = true, Color = pendingTerminalBg ?? ModernTheme.EffectiveTerminalBackground };
+                if (cd.ShowDialog(this) == DialogResult.OK)
+                {
+                    pendingTerminalBg = cd.Color;
+                    RefreshColorSwatches();
+                }
+            };
+            EventHandler pickFg = (s, e) =>
+            {
+                using var cd = new ColorDialog { FullOpen = true, Color = pendingTerminalFg ?? ModernTheme.EffectiveTerminalForeground };
+                if (cd.ShowDialog(this) == DialogResult.OK)
+                {
+                    pendingTerminalFg = cd.Color;
+                    RefreshColorSwatches();
+                }
+            };
+
+            swatchTerminalBg.Click += pickBg;
+            btnPickBg.Click += pickBg;
+            btnResetBg.Click += (s, e) => { pendingTerminalBg = null; RefreshColorSwatches(); };
+
+            swatchTerminalFg.Click += pickFg;
+            btnPickFg.Click += pickFg;
+            btnResetFg.Click += (s, e) => { pendingTerminalFg = null; RefreshColorSwatches(); };
+
+            btnApplyPutty.Click += (s, e) =>
+            {
+                DialogResult choice = MessageBox.Show(
+                    this,
+                    "Apply these Background / Text colors to PuTTY's saved registry profiles (Colour2 / Colour0)?\n\n" +
+                    "• Yes = Apply to ALL saved PuTTY profiles\n" +
+                    "• No = Apply to 'Default Settings' only\n" +
+                    "• Cancel = Do not modify PuTTY profiles\n\n" +
+                    "Note: New or reconnected PuTTY tabs will display the updated colors.",
+                    "Apply Terminal Colors to PuTTY",
+                    MessageBoxButtons.YesNoCancel,
+                    MessageBoxIcon.Question);
+
+                if (choice == DialogResult.Cancel) return;
+
+                try
+                {
+                    bool all = choice == DialogResult.Yes;
+                    int count = PuttyDataHelper.ApplyColorsToPuttyProfiles(pendingTerminalBg, pendingTerminalFg, all);
+                    ModernTheme.SetTerminalColors(pendingTerminalBg, pendingTerminalFg, persist: true);
+                    MessageBox.Show(this, $"Updated {count} PuTTY profile(s).\nReconnect or open a new PuTTY tab to see the new colors.",
+                        "Terminal Colors Applied", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Could not update PuTTY profiles:\n" + ex.Message,
+                        "Terminal Colors Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            };
+
+            this.toolTip.SetToolTip(btnApplyPutty, "Writes Colour2 (Background) and Colour0 (Foreground) to PuTTY/KiTTY registry profiles for new or reconnected tabs.");
+            groupColors.Controls.AddRange(new Control[]
+            {
+                lblBg, swatchTerminalBg, lblTerminalBgHex, btnPickBg, btnResetBg,
+                lblFg, swatchTerminalFg, lblTerminalFgHex, btnPickFg, btnResetFg,
+                btnApplyPutty
+            });
+
+            this.tabPageGUI.Controls.Add(groupColors);
+            RefreshColorSwatches();
+        }
+
+        private void RefreshColorSwatches()
+        {
+            if (swatchTerminalBg == null) return;
+            Color bg = pendingTerminalBg ?? ModernTheme.EffectiveTerminalBackground;
+            Color fg = pendingTerminalFg ?? ModernTheme.EffectiveTerminalForeground;
+            swatchTerminalBg.BackColor = bg;
+            swatchTerminalFg.BackColor = fg;
+            lblTerminalBgHex.Text = pendingTerminalBg.HasValue ? ColorTranslator.ToHtml(bg) : "Theme";
+            lblTerminalFgHex.Text = pendingTerminalFg.HasValue ? ColorTranslator.ToHtml(fg) : "Theme";
         }
 
         static string ToShortString(Font font)

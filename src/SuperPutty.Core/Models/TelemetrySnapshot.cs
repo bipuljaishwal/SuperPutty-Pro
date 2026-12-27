@@ -14,5 +14,12 @@ namespace SuperPutty.Core.Models
         long? MemoryUsedBytes,
         long? MemoryTotalBytes,
         double? DiskUsedPercent,
-        string? UptimeDisplay);
+        string? UptimeDisplay)
+    {
+        public bool HasAnyMetric =>
+            CpuPercent.HasValue ||
+            (MemoryUsedBytes.HasValue && MemoryTotalBytes.HasValue && MemoryTotalBytes.Value > 0) ||
+            DiskUsedPercent.HasValue ||
+            !string.IsNullOrWhiteSpace(UptimeDisplay);
+    }
 }

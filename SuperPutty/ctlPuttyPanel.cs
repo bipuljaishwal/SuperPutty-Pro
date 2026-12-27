@@ -110,6 +110,8 @@ namespace SuperPutty
         {
             this.AppPanel = new ApplicationPanel(this.Session.Proto);
             this.SuspendLayout();            
+            this.BackColor = ModernTheme.EffectiveTerminalBackground;
+            this.AppPanel.BackColor = ModernTheme.EffectiveTerminalBackground;
             this.AppPanel.Dock = System.Windows.Forms.DockStyle.Fill;
             this.AppPanel.ApplicationName = this.m_puttyStartInfo.Executable;
             this.AppPanel.ApplicationParameters = this.m_puttyStartInfo.Args;
