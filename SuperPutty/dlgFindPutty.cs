@@ -414,9 +414,26 @@ namespace SuperPutty
                 SuperPuTTY.Settings.SessiontreeShowFoldersFirst = this.checkSessionTreeFoldersFirst.Checked;
                 SuperPuTTY.Settings.PersistCommandBarHistory = this.checkBoxPersistTsHistory.Checked;
                 SuperPuTTY.Settings.SaveCommandHistoryDays = (int)this.numericUpDown1.Value;
+                bool terminalColorsChanged =
+                    pendingTerminalBg != ModernTheme.TerminalBackgroundOverride ||
+                    pendingTerminalFg != ModernTheme.TerminalForegroundOverride;
+
                 SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg = this.checkBoxAllowPuttyPWArg.Checked;
                 SuperPuTTY.Settings.PuttyDefaultParameters = this.textBoxPuttyDefaultParameters.Text;
                 ModernTheme.SetTerminalColors(pendingTerminalBg, pendingTerminalFg, persist: true);
+
+                if (terminalColorsChanged)
+                {
+                    try
+                    {
+                        int updated = PuttyDataHelper.ApplyColorsToPuttyProfiles(pendingTerminalBg, pendingTerminalFg, allProfiles: true);
+                        SuperPuTTY.ReportStatus($"Terminal colors updated across {updated} PuTTY profile(s) — reconnect or open a new tab to apply.");
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Warn("Failed to sync terminal colors to PuTTY profiles.", ex);
+                    }
+                }
 
                 // save shortcuts
                 KeyboardShortcut[] shortcuts = new KeyboardShortcut[this.Shortcuts.Count];

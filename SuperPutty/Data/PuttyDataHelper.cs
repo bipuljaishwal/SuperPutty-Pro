@@ -79,6 +79,7 @@ namespace SuperPutty.Data
                     {
                         if (sk == null) continue;
                         sk.SetValue("Colour2", bgVal, RegistryValueKind.String);
+                        sk.SetValue("Colour3", bgVal, RegistryValueKind.String);
                         sk.SetValue("Colour0", fgVal, RegistryValueKind.String);
                         updated++;
                     }
