@@ -126,7 +126,7 @@ namespace SuperPutty.Gui
 
             public DockPaneStripBase CreateDockPaneStrip(DockPane pane)
             {
-                if (pane != null && pane.IsDocument)
+                if (pane != null && pane.DockState == DockState.Document)
                 {
                     return new HiddenDocumentPaneStrip(pane);
                 }
