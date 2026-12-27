@@ -47,6 +47,7 @@ namespace SuperPutty
         {
             Session = session;
             InitializeComponent();
+            SuperPutty.Gui.ModernTheme.ApplyTheme(this);
 
             // get putty saved settings from the registry to populate
             // the dropdown

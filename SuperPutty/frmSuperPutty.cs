@@ -91,14 +91,20 @@ namespace SuperPutty
 
             InitializeComponent();
 
-            var theme = new VS2005Theme();
-            this.DockPanel.Theme = theme;
+            this.DockPanel.Theme = ModernTheme.CreateDockPanelTheme();
 
             FixDpiScalingIssues();
 
-            // force toolbar locations...designer likes to flip them around
-            this.tsConnect.Location = new System.Drawing.Point(0, 24);
-            this.tsCommands.Location = new System.Drawing.Point(0, 49);
+            // force toolbar locations with airy spacing for modern menus & toolbars
+            this.tsConnect.Location = new System.Drawing.Point(0, 28);
+            this.tsCommands.Location = new System.Drawing.Point(0, 56);
+
+            // Apply modern theme & add View -> Theme submenu
+            this.InitializeThemeMenu();
+            ModernTheme.ApplyTheme(this);
+            ModernTheme.ThemeChanged += ModernTheme_ThemeChanged;
+            this.HandleCreated += (s, e) => ModernTheme.ApplyDwmWindowStyle(this, ModernTheme.Palette.IsDark);
+            this.FormClosed += (s, e) => ModernTheme.ThemeChanged -= ModernTheme_ThemeChanged;
 
             if (this.DesignMode) return;
 
@@ -190,6 +196,49 @@ namespace SuperPutty
 
             this.tsCommands.ImageList = SuperPuTTY.ImagesWithStop;
             this.toolStripButtonChooseIconGroup.ImageKey = "stop";
+        }
+
+        private ToolStripMenuItem themeMenuRoot;
+
+        private void InitializeThemeMenu()
+        {
+            themeMenuRoot = new ToolStripMenuItem("Theme");
+            foreach (ModernThemeMode mode in Enum.GetValues(typeof(ModernThemeMode)))
+            {
+                ModernThemeMode capturedMode = mode;
+                ToolStripMenuItem item = new ToolStripMenuItem(ModernTheme.GetDisplayName(mode));
+                item.Tag = mode;
+                item.Checked = (ModernTheme.CurrentMode == mode);
+                item.Click += (s, e) =>
+                {
+                    ModernTheme.SetTheme(capturedMode, persist: true);
+                    SuperPuTTY.ReportStatus("Theme switched to " + ModernTheme.GetDisplayName(capturedMode) + " (restart to refresh docked tab strips)");
+                };
+                themeMenuRoot.DropDownItems.Add(item);
+            }
+
+            this.viewToolStripMenuItem.DropDownItems.Add(new ToolStripSeparator());
+            this.viewToolStripMenuItem.DropDownItems.Add(themeMenuRoot);
+        }
+
+        private void ModernTheme_ThemeChanged(object sender, EventArgs e)
+        {
+            if (this.IsDisposed) return;
+
+            if (themeMenuRoot != null)
+            {
+                foreach (ToolStripItem item in themeMenuRoot.DropDownItems)
+                {
+                    ToolStripMenuItem mi = item as ToolStripMenuItem;
+                    if (mi != null && mi.Tag is ModernThemeMode)
+                    {
+                        mi.Checked = ((ModernThemeMode)mi.Tag == ModernTheme.CurrentMode);
+                    }
+                }
+            }
+
+            ModernTheme.ApplyTheme(this);
+            this.Invalidate(true);
         }
 
         private void FixDpiScalingIssues()

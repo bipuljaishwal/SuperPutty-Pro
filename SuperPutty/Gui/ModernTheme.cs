@@ -1,0 +1,913 @@
+/*
+ * Copyright (c) 2026 Bipul Jaishwal
+ * Licensed under the MIT License (see License.txt).
+ */
+
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using Microsoft.Win32;
+using WeifenLuo.WinFormsUI.Docking;
+
+namespace SuperPutty.Gui
+{
+    public enum ModernThemeMode
+    {
+        SoftLight = 0,
+        ModernDark = 1,
+        SlateBlue = 2
+    }
+
+    public sealed class ModernPalette
+    {
+        public ModernThemeMode Mode { get; set; }
+        public bool IsDark { get; set; }
+        public Color WindowBg { get; set; }
+        public Color SurfaceBg { get; set; }
+        public Color SurfaceAltBg { get; set; }
+        public Color ChromeBg { get; set; }
+        public Color InputBg { get; set; }
+        public Color HoverBg { get; set; }
+        public Color PressedBg { get; set; }
+        public Color SelectedBg { get; set; }
+        public Color Border { get; set; }
+        public Color BorderSoft { get; set; }
+        public Color TextPrimary { get; set; }
+        public Color TextSecondary { get; set; }
+        public Color TextMuted { get; set; }
+        public Color Accent { get; set; }
+        public Color AccentHover { get; set; }
+        public Color AccentText { get; set; }
+        public Color HighlightMatch { get; set; }
+        public Color StatusBg { get; set; }
+        public Color StatusText { get; set; }
+    }
+
+    /// <summary>
+    /// Centralized modern theming engine for SuperPutty Pro.
+    /// Provides soft, clear, high-legibility styling without altering existing controls or behavior.
+    /// </summary>
+    public static class ModernTheme
+    {
+        private const string ThemeRegPath = @"Software\BJ\SuperPuTTY\Settings";
+        private const string ThemeRegValue = "UiTheme";
+
+        private static ModernThemeMode currentMode = LoadSavedTheme();
+        private static ModernPalette currentPalette = BuildPalette(currentMode);
+
+        public static event EventHandler ThemeChanged;
+
+        public static ModernThemeMode CurrentMode
+        {
+            get { return currentMode; }
+        }
+
+        public static ModernPalette Palette
+        {
+            get { return currentPalette; }
+        }
+
+        public static void SetTheme(ModernThemeMode mode, bool persist = true)
+        {
+            if (currentMode == mode)
+            {
+                return;
+            }
+
+            currentMode = mode;
+            currentPalette = BuildPalette(mode);
+
+            if (persist)
+            {
+                SaveTheme(mode);
+            }
+
+            EventHandler handler = ThemeChanged;
+            if (handler != null)
+            {
+                handler(null, EventArgs.Empty);
+            }
+        }
+
+        public static ThemeBase CreateDockPanelTheme()
+        {
+            switch (currentMode)
+            {
+                case ModernThemeMode.ModernDark:
+                    return new VS2015DarkTheme();
+                case ModernThemeMode.SlateBlue:
+                    return new VS2015BlueTheme();
+                default:
+                    return new VS2015LightTheme();
+            }
+        }
+
+        public static string GetDisplayName(ModernThemeMode mode)
+        {
+            switch (mode)
+            {
+                case ModernThemeMode.ModernDark:
+                    return "Modern Dark";
+                case ModernThemeMode.SlateBlue:
+                    return "Slate Blue";
+                default:
+                    return "Soft Light";
+            }
+        }
+
+        private static ModernThemeMode LoadSavedTheme()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(ThemeRegPath))
+                {
+                    if (key != null)
+                    {
+                        object val = key.GetValue(ThemeRegValue);
+                        if (val != null)
+                        {
+                            ModernThemeMode parsed;
+                            if (Enum.TryParse(val.ToString(), true, out parsed))
+                            {
+                                return parsed;
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Fall back to default theme if registry is unavailable.
+            }
+            return ModernThemeMode.SoftLight;
+        }
+
+        private static void SaveTheme(ModernThemeMode mode)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(ThemeRegPath))
+                {
+                    if (key != null)
+                    {
+                        key.SetValue(ThemeRegValue, mode.ToString(), RegistryValueKind.String);
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore persistence errors.
+            }
+        }
+
+        private static ModernPalette BuildPalette(ModernThemeMode mode)
+        {
+            switch (mode)
+            {
+                case ModernThemeMode.ModernDark:
+                    return new ModernPalette
+                    {
+                        Mode = mode,
+                        IsDark = true,
+                        WindowBg = Color.FromArgb(24, 29, 36),
+                        SurfaceBg = Color.FromArgb(30, 36, 45),
+                        SurfaceAltBg = Color.FromArgb(37, 44, 55),
+                        ChromeBg = Color.FromArgb(22, 27, 34),
+                        InputBg = Color.FromArgb(18, 22, 28),
+                        HoverBg = Color.FromArgb(46, 56, 70),
+                        PressedBg = Color.FromArgb(56, 68, 86),
+                        SelectedBg = Color.FromArgb(37, 78, 128),
+                        Border = Color.FromArgb(55, 65, 81),
+                        BorderSoft = Color.FromArgb(42, 50, 62),
+                        TextPrimary = Color.FromArgb(230, 237, 243),
+                        TextSecondary = Color.FromArgb(166, 178, 193),
+                        TextMuted = Color.FromArgb(118, 131, 148),
+                        Accent = Color.FromArgb(74, 144, 226),
+                        AccentHover = Color.FromArgb(98, 162, 236),
+                        AccentText = Color.White,
+                        HighlightMatch = Color.FromArgb(115, 74, 144, 226),
+                        StatusBg = Color.FromArgb(20, 25, 32),
+                        StatusText = Color.FromArgb(180, 194, 210)
+                    };
+
+                case ModernThemeMode.SlateBlue:
+                    return new ModernPalette
+                    {
+                        Mode = mode,
+                        IsDark = false,
+                        WindowBg = Color.FromArgb(235, 240, 247),
+                        SurfaceBg = Color.FromArgb(248, 250, 253),
+                        SurfaceAltBg = Color.FromArgb(226, 234, 244),
+                        ChromeBg = Color.FromArgb(44, 62, 88),
+                        InputBg = Color.White,
+                        HoverBg = Color.FromArgb(215, 227, 244),
+                        PressedBg = Color.FromArgb(196, 214, 238),
+                        SelectedBg = Color.FromArgb(205, 223, 247),
+                        Border = Color.FromArgb(191, 204, 220),
+                        BorderSoft = Color.FromArgb(216, 225, 236),
+                        TextPrimary = Color.FromArgb(26, 36, 51),
+                        TextSecondary = Color.FromArgb(76, 92, 114),
+                        TextMuted = Color.FromArgb(119, 134, 154),
+                        Accent = Color.FromArgb(37, 99, 235),
+                        AccentHover = Color.FromArgb(29, 78, 216),
+                        AccentText = Color.White,
+                        HighlightMatch = Color.FromArgb(90, 37, 99, 235),
+                        StatusBg = Color.FromArgb(44, 62, 88),
+                        StatusText = Color.FromArgb(226, 235, 248)
+                    };
+
+                default: // SoftLight
+                    return new ModernPalette
+                    {
+                        Mode = mode,
+                        IsDark = false,
+                        WindowBg = Color.FromArgb(244, 246, 249),
+                        SurfaceBg = Color.White,
+                        SurfaceAltBg = Color.FromArgb(237, 241, 246),
+                        ChromeBg = Color.FromArgb(248, 250, 252),
+                        InputBg = Color.White,
+                        HoverBg = Color.FromArgb(228, 236, 247),
+                        PressedBg = Color.FromArgb(212, 226, 244),
+                        SelectedBg = Color.FromArgb(220, 234, 252),
+                        Border = Color.FromArgb(214, 222, 232),
+                        BorderSoft = Color.FromArgb(230, 235, 241),
+                        TextPrimary = Color.FromArgb(28, 37, 48),
+                        TextSecondary = Color.FromArgb(88, 100, 117),
+                        TextMuted = Color.FromArgb(132, 144, 160),
+                        Accent = Color.FromArgb(37, 99, 235),
+                        AccentHover = Color.FromArgb(29, 78, 216),
+                        AccentText = Color.White,
+                        HighlightMatch = Color.FromArgb(85, 37, 99, 235),
+                        StatusBg = Color.FromArgb(240, 243, 248),
+                        StatusText = Color.FromArgb(74, 86, 104)
+                    };
+            }
+        }
+
+        public static void ApplyTheme(Form form)
+        {
+            if (form == null || form.IsDisposed)
+            {
+                return;
+            }
+
+            ModernPalette p = currentPalette;
+            ApplyDwmWindowStyle(form, p.IsDark);
+
+            // Upgrade dated base font to Segoe UI if applicable.
+            if (ShouldUpgradeFont(form.Font))
+            {
+                form.Font = UpgradeFont(form.Font, 9.0f);
+            }
+
+            form.BackColor = p.WindowBg;
+            form.ForeColor = p.TextPrimary;
+
+            ApplyThemeToControls(form.Controls, p, isRootForm: true);
+        }
+
+        public static void ApplyThemeToControls(Control.ControlCollection controls, ModernPalette p, bool isRootForm)
+        {
+            if (controls == null)
+            {
+                return;
+            }
+
+            foreach (Control ctrl in controls)
+            {
+                if (ctrl == null || ctrl.IsDisposed)
+                {
+                    continue;
+                }
+
+                // Never interfere with embedded PuTTY terminal windows or DockPanel internals.
+                if (ctrl is ApplicationPanel || ctrl is DockPanel)
+                {
+                    continue;
+                }
+
+                ApplyThemeToSingleControl(ctrl, p);
+
+                if (ctrl.HasChildren && !(ctrl is ToolStrip))
+                {
+                    ApplyThemeToControls(ctrl.Controls, p, isRootForm: false);
+                }
+            }
+        }
+
+        private static void ApplyThemeToSingleControl(Control ctrl, ModernPalette p)
+        {
+            // Upgrade legacy fonts while keeping monospace fonts intact.
+            if (ShouldUpgradeFont(ctrl.Font))
+            {
+                ctrl.Font = UpgradeFont(ctrl.Font, ctrl.Font.SizeInPoints < 8.5f ? 9.0f : ctrl.Font.SizeInPoints);
+            }
+
+            ToolStripContainer tsc = ctrl as ToolStripContainer;
+            if (tsc != null)
+            {
+                tsc.BackColor = p.WindowBg;
+                tsc.TopToolStripPanel.BackColor = p.ChromeBg;
+                tsc.BottomToolStripPanel.BackColor = p.WindowBg;
+                tsc.LeftToolStripPanel.BackColor = p.WindowBg;
+                tsc.RightToolStripPanel.BackColor = p.WindowBg;
+                tsc.ContentPanel.BackColor = p.WindowBg;
+                return;
+            }
+
+            StatusStrip status = ctrl as StatusStrip;
+            if (status != null)
+            {
+                status.Renderer = new ModernToolStripRenderer(p, isChrome: false, isStatusBar: true);
+                status.BackColor = p.StatusBg;
+                status.ForeColor = p.StatusText;
+                status.SizingGrip = false;
+                status.Padding = new Padding(8, 3, 8, 3);
+                foreach (ToolStripItem item in status.Items)
+                {
+                    item.ForeColor = p.StatusText;
+                    if (ShouldUpgradeFont(item.Font))
+                    {
+                        item.Font = UpgradeFont(item.Font, 8.75f);
+                    }
+                }
+                return;
+            }
+
+            MenuStrip menu = ctrl as MenuStrip;
+            if (menu != null)
+            {
+                bool chromeDark = (p.Mode == ModernThemeMode.SlateBlue) || p.IsDark;
+                Color menuText = chromeDark ? Color.FromArgb(236, 242, 249) : p.TextPrimary;
+                menu.Renderer = new ModernToolStripRenderer(p, isChrome: true, isStatusBar: false);
+                menu.BackColor = p.ChromeBg;
+                menu.ForeColor = menuText;
+                menu.Padding = new Padding(6, 4, 6, 4);
+                StyleToolStripItems(menu.Items, p, menuText);
+                return;
+            }
+
+            ToolStrip strip = ctrl as ToolStrip;
+            if (strip != null)
+            {
+                bool chromeDark = (p.Mode == ModernThemeMode.SlateBlue) || p.IsDark;
+                Color stripText = chromeDark ? Color.FromArgb(232, 239, 248) : p.TextPrimary;
+                strip.Renderer = new ModernToolStripRenderer(p, isChrome: true, isStatusBar: false);
+                strip.BackColor = p.ChromeBg;
+                strip.ForeColor = stripText;
+                strip.GripStyle = ToolStripGripStyle.Hidden;
+                strip.Padding = new Padding(6, 4, 6, 4);
+                StyleToolStripItems(strip.Items, p, stripText);
+                return;
+            }
+
+            Button btn = ctrl as Button;
+            if (btn != null)
+            {
+                StyleButton(btn, p);
+                return;
+            }
+
+            TextBox tb = ctrl as TextBox;
+            if (tb != null)
+            {
+                tb.BackColor = p.InputBg;
+                tb.ForeColor = p.TextPrimary;
+                tb.BorderStyle = BorderStyle.FixedSingle;
+                return;
+            }
+
+            RichTextBox rtb = ctrl as RichTextBox;
+            if (rtb != null)
+            {
+                rtb.BackColor = p.InputBg;
+                rtb.ForeColor = p.TextPrimary;
+                rtb.BorderStyle = BorderStyle.FixedSingle;
+                return;
+            }
+
+            ComboBox cb = ctrl as ComboBox;
+            if (cb != null)
+            {
+                cb.BackColor = p.InputBg;
+                cb.ForeColor = p.TextPrimary;
+                cb.FlatStyle = FlatStyle.Flat;
+                return;
+            }
+
+            TreeView tv = ctrl as TreeView;
+            if (tv != null)
+            {
+                tv.BackColor = p.SurfaceBg;
+                tv.ForeColor = p.TextPrimary;
+                tv.BorderStyle = BorderStyle.None;
+                tv.FullRowSelect = true;
+                tv.ShowLines = false;
+                if (tv.ItemHeight < 24)
+                {
+                    tv.ItemHeight = 24;
+                }
+                tv.LineColor = p.BorderSoft;
+                return;
+            }
+
+            ListView lv = ctrl as ListView;
+            if (lv != null)
+            {
+                lv.BackColor = p.SurfaceBg;
+                lv.ForeColor = p.TextPrimary;
+                lv.BorderStyle = BorderStyle.None;
+                lv.FullRowSelect = true;
+                return;
+            }
+
+            DataGridView dgv = ctrl as DataGridView;
+            if (dgv != null)
+            {
+                StyleDataGridView(dgv, p);
+                return;
+            }
+
+            ListBox lb = ctrl as ListBox;
+            if (lb != null)
+            {
+                lb.BackColor = p.SurfaceBg;
+                lb.ForeColor = p.TextPrimary;
+                lb.BorderStyle = BorderStyle.FixedSingle;
+                return;
+            }
+
+            GroupBox gb = ctrl as GroupBox;
+            if (gb != null)
+            {
+                gb.BackColor = p.WindowBg;
+                gb.ForeColor = p.TextPrimary;
+                return;
+            }
+
+            TabPage tp = ctrl as TabPage;
+            if (tp != null)
+            {
+                tp.BackColor = p.SurfaceBg;
+                tp.ForeColor = p.TextPrimary;
+                return;
+            }
+
+            PropertyGrid pg = ctrl as PropertyGrid;
+            if (pg != null)
+            {
+                pg.BackColor = p.SurfaceBg;
+                pg.ViewBackColor = p.SurfaceBg;
+                pg.ViewForeColor = p.TextPrimary;
+                pg.LineColor = p.BorderSoft;
+                pg.CategoryForeColor = p.TextPrimary;
+                pg.CategorySplitterColor = p.Border;
+                pg.HelpBackColor = p.SurfaceAltBg;
+                pg.HelpForeColor = p.TextSecondary;
+                pg.CommandsBackColor = p.SurfaceAltBg;
+                pg.CommandsForeColor = p.TextPrimary;
+                return;
+            }
+
+            LinkLabel link = ctrl as LinkLabel;
+            if (link != null)
+            {
+                link.LinkColor = p.Accent;
+                link.ActiveLinkColor = p.AccentHover;
+                link.VisitedLinkColor = p.Accent;
+                link.ForeColor = p.TextPrimary;
+                return;
+            }
+
+            Label lbl = ctrl as Label;
+            if (lbl != null)
+            {
+                lbl.ForeColor = p.TextPrimary;
+                return;
+            }
+
+            CheckBox chk = ctrl as CheckBox;
+            if (chk != null)
+            {
+                chk.ForeColor = p.TextPrimary;
+                return;
+            }
+
+            RadioButton rb = ctrl as RadioButton;
+            if (rb != null)
+            {
+                rb.ForeColor = p.TextPrimary;
+                return;
+            }
+
+            SplitContainer sc = ctrl as SplitContainer;
+            if (sc != null)
+            {
+                sc.BackColor = p.BorderSoft;
+                sc.Panel1.BackColor = p.SurfaceBg;
+                sc.Panel2.BackColor = p.SurfaceBg;
+                return;
+            }
+
+            if (ctrl is Panel || ctrl is TableLayoutPanel || ctrl is FlowLayoutPanel)
+            {
+                ctrl.BackColor = p.WindowBg;
+                ctrl.ForeColor = p.TextPrimary;
+            }
+        }
+
+        private static void StyleToolStripItems(ToolStripItemCollection items, ModernPalette p, Color fgColor)
+        {
+            foreach (ToolStripItem item in items)
+            {
+                if (ShouldUpgradeFont(item.Font))
+                {
+                    item.Font = UpgradeFont(item.Font, 9.0f);
+                }
+
+                ToolStripTextBox tst = item as ToolStripTextBox;
+                if (tst != null)
+                {
+                    tst.BackColor = p.InputBg;
+                    tst.ForeColor = p.TextPrimary;
+                    tst.BorderStyle = BorderStyle.FixedSingle;
+                    tst.Margin = new Padding(3, 2, 3, 2);
+                    continue;
+                }
+
+                ToolStripComboBox tscb = item as ToolStripComboBox;
+                if (tscb != null)
+                {
+                    tscb.BackColor = p.InputBg;
+                    tscb.ForeColor = p.TextPrimary;
+                    tscb.FlatStyle = FlatStyle.Flat;
+                    tscb.Margin = new Padding(3, 2, 3, 2);
+                    continue;
+                }
+
+                item.ForeColor = fgColor;
+
+                ToolStripDropDownItem dd = item as ToolStripDropDownItem;
+                if (dd != null && dd.HasDropDownItems)
+                {
+                    dd.DropDown.BackColor = p.SurfaceBg;
+                    dd.DropDown.ForeColor = p.TextPrimary;
+                    StyleToolStripItems(dd.DropDownItems, p, p.TextPrimary);
+                }
+            }
+        }
+
+        private static void StyleButton(Button btn, ModernPalette p)
+        {
+            bool isPrimary = IsPrimaryButton(btn);
+            btn.FlatStyle = FlatStyle.Flat;
+            btn.Cursor = Cursors.Hand;
+
+            if (isPrimary)
+            {
+                btn.BackColor = p.Accent;
+                btn.ForeColor = p.AccentText;
+                btn.FlatAppearance.BorderSize = 0;
+                btn.FlatAppearance.MouseOverBackColor = p.AccentHover;
+                btn.FlatAppearance.MouseDownBackColor = p.Accent;
+            }
+            else
+            {
+                btn.BackColor = p.SurfaceBg;
+                btn.ForeColor = p.TextPrimary;
+                btn.FlatAppearance.BorderSize = 1;
+                btn.FlatAppearance.BorderColor = p.Border;
+                btn.FlatAppearance.MouseOverBackColor = p.HoverBg;
+                btn.FlatAppearance.MouseDownBackColor = p.PressedBg;
+            }
+        }
+
+        private static bool IsPrimaryButton(Button btn)
+        {
+            if (btn.DialogResult == DialogResult.OK || btn.DialogResult == DialogResult.Yes)
+            {
+                return true;
+            }
+            string txt = (btn.Text ?? string.Empty).Replace("&", string.Empty).Trim().ToLowerInvariant();
+            return txt == "ok" || txt == "save" || txt == "connect" || txt == "apply" ||
+                   txt == "accept" || txt == "launch" || txt == "send" || txt == "run";
+        }
+
+        private static void StyleDataGridView(DataGridView dgv, ModernPalette p)
+        {
+            dgv.BackgroundColor = p.SurfaceBg;
+            dgv.GridColor = p.BorderSoft;
+            dgv.BorderStyle = BorderStyle.None;
+            dgv.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+            dgv.EnableHeadersVisualStyles = false;
+            dgv.RowHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            dgv.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+
+            dgv.ColumnHeadersDefaultCellStyle.BackColor = p.SurfaceAltBg;
+            dgv.ColumnHeadersDefaultCellStyle.ForeColor = p.TextSecondary;
+            dgv.ColumnHeadersDefaultCellStyle.SelectionBackColor = p.SurfaceAltBg;
+            dgv.ColumnHeadersDefaultCellStyle.SelectionForeColor = p.TextSecondary;
+            dgv.ColumnHeadersDefaultCellStyle.Padding = new Padding(6, 4, 6, 4);
+
+            dgv.DefaultCellStyle.BackColor = p.SurfaceBg;
+            dgv.DefaultCellStyle.ForeColor = p.TextPrimary;
+            dgv.DefaultCellStyle.SelectionBackColor = p.SelectedBg;
+            dgv.DefaultCellStyle.SelectionForeColor = p.TextPrimary;
+            dgv.DefaultCellStyle.Padding = new Padding(6, 3, 6, 3);
+
+            dgv.AlternatingRowsDefaultCellStyle.BackColor = p.IsDark
+                ? Color.FromArgb(34, 41, 51)
+                : Color.FromArgb(249, 250, 252);
+        }
+
+        private static bool ShouldUpgradeFont(Font font)
+        {
+            if (font == null)
+            {
+                return false;
+            }
+            string name = font.FontFamily.Name;
+            return string.Equals(name, "Microsoft Sans Serif", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(name, "MS Sans Serif", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(name, "Tahoma", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(name, "Arial", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static Font UpgradeFont(Font original, float sizeInPoints)
+        {
+            try
+            {
+                return new Font("Segoe UI", sizeInPoints, original.Style, GraphicsUnit.Point);
+            }
+            catch
+            {
+                return original;
+            }
+        }
+
+        #region Windows 10/11 DWM Title Bar Styling
+
+        private const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
+        private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMWCP_ROUND = 2;
+
+        [DllImport("dwmapi.dll", PreserveSig = true)]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        public static void ApplyDwmWindowStyle(Form form, bool darkTitleBar)
+        {
+            if (form == null || !form.IsHandleCreated)
+            {
+                return;
+            }
+
+            try
+            {
+                int useDark = darkTitleBar ? 1 : 0;
+                int hr = DwmSetWindowAttribute(form.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int));
+                if (hr != 0)
+                {
+                    DwmSetWindowAttribute(form.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref useDark, sizeof(int));
+                }
+
+                int cornerPref = DWMWCP_ROUND;
+                DwmSetWindowAttribute(form.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
+            }
+            catch
+            {
+                // Older Windows versions ignore DWM attributes safely.
+            }
+        }
+
+        #endregion
+    }
+
+    /// <summary>
+    /// Flat, soft, rounded-hover ToolStrip/MenuStrip/StatusStrip renderer for SuperPutty Pro.
+    /// </summary>
+    public sealed class ModernToolStripRenderer : ToolStripProfessionalRenderer
+    {
+        private readonly ModernPalette palette;
+        private readonly bool isChrome;
+        private readonly bool isStatusBar;
+
+        public ModernToolStripRenderer(ModernPalette palette, bool isChrome, bool isStatusBar)
+            : base(new ModernColorTable(palette, isChrome))
+        {
+            this.palette = palette;
+            this.isChrome = isChrome;
+            this.isStatusBar = isStatusBar;
+            RoundedEdges = false;
+        }
+
+        protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+        {
+            Color bg = isStatusBar ? palette.StatusBg : (isChrome && !(e.ToolStrip is ToolStripDropDown) ? palette.ChromeBg : palette.SurfaceBg);
+            using (SolidBrush brush = new SolidBrush(bg))
+            {
+                e.Graphics.FillRectangle(brush, e.AffectedBounds);
+            }
+        }
+
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+        {
+            if (e.ToolStrip is ToolStripDropDown)
+            {
+                using (Pen pen = new Pen(palette.Border, 1f))
+                {
+                    Rectangle r = new Rectangle(0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+                    e.Graphics.DrawRectangle(pen, r);
+                }
+            }
+            else if (isStatusBar)
+            {
+                using (Pen pen = new Pen(palette.BorderSoft, 1f))
+                {
+                    e.Graphics.DrawLine(pen, 0, 0, e.ToolStrip.Width, 0);
+                }
+            }
+            else
+            {
+                using (Pen pen = new Pen(palette.Mode == ModernThemeMode.SlateBlue ? Color.FromArgb(35, 50, 72) : palette.BorderSoft, 1f))
+                {
+                    e.Graphics.DrawLine(pen, 0, e.ToolStrip.Height - 1, e.ToolStrip.Width, e.ToolStrip.Height - 1);
+                }
+            }
+        }
+
+        protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
+        {
+            DrawItemHighlight(e, e.Item.Selected, e.Item.Pressed);
+        }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            if (!e.Item.Enabled)
+            {
+                return;
+            }
+            DrawItemHighlight(e, e.Item.Selected, e.Item.Pressed);
+        }
+
+        protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e)
+        {
+            DrawItemHighlight(e, e.Item.Selected, e.Item.Pressed);
+        }
+
+        protected override void OnRenderSplitButtonBackground(ToolStripItemRenderEventArgs e)
+        {
+            DrawItemHighlight(e, e.Item.Selected, e.Item.Pressed);
+        }
+
+        private void DrawItemHighlight(ToolStripItemRenderEventArgs e, bool selected, bool pressed)
+        {
+            if (!selected && !pressed)
+            {
+                return;
+            }
+
+            bool onDarkChrome = isChrome && !(e.ToolStrip is ToolStripDropDown) &&
+                                (palette.IsDark || palette.Mode == ModernThemeMode.SlateBlue);
+            Color fill;
+            if (onDarkChrome)
+            {
+                fill = pressed ? Color.FromArgb(65, 255, 255, 255) : Color.FromArgb(38, 255, 255, 255);
+            }
+            else
+            {
+                fill = pressed ? palette.PressedBg : palette.HoverBg;
+            }
+
+            Rectangle rect = new Rectangle(2, 2, e.Item.Width - 4, e.Item.Height - 4);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath path = CreateRoundedRect(rect, 4))
+            using (SolidBrush brush = new SolidBrush(fill))
+            {
+                e.Graphics.FillPath(brush, path);
+            }
+        }
+
+        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+        {
+            Color lineColor = (isChrome && !(e.ToolStrip is ToolStripDropDown) && palette.Mode == ModernThemeMode.SlateBlue)
+                ? Color.FromArgb(72, 96, 128)
+                : palette.BorderSoft;
+            using (Pen pen = new Pen(lineColor, 1f))
+            {
+                if (e.Vertical)
+                {
+                    int x = e.Item.Width / 2;
+                    e.Graphics.DrawLine(pen, x, 5, x, e.Item.Height - 5);
+                }
+                else
+                {
+                    int y = e.Item.Height / 2;
+                    e.Graphics.DrawLine(pen, 28, y, e.Item.Width - 8, y);
+                }
+            }
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            if (isStatusBar)
+            {
+                e.TextColor = palette.StatusText;
+            }
+            else if (e.ToolStrip is ToolStripDropDown)
+            {
+                e.TextColor = e.Item.Enabled ? palette.TextPrimary : palette.TextMuted;
+            }
+            else if (isChrome && (palette.IsDark || palette.Mode == ModernThemeMode.SlateBlue))
+            {
+                e.TextColor = e.Item.Enabled ? Color.FromArgb(236, 242, 249) : Color.FromArgb(140, 155, 175);
+            }
+            else
+            {
+                e.TextColor = e.Item.Enabled ? palette.TextPrimary : palette.TextMuted;
+            }
+
+            base.OnRenderItemText(e);
+        }
+
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            e.ArrowColor = (e.ToolStrip is ToolStripDropDown || (!palette.IsDark && palette.Mode != ModernThemeMode.SlateBlue))
+                ? palette.TextSecondary
+                : Color.FromArgb(220, 230, 244);
+            base.OnRenderArrow(e);
+        }
+
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+        {
+            Rectangle box = new Rectangle(e.ImageRectangle.X, e.ImageRectangle.Y, e.ImageRectangle.Width, e.ImageRectangle.Height);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath path = CreateRoundedRect(box, 3))
+            using (SolidBrush brush = new SolidBrush(Color.FromArgb(40, palette.Accent)))
+            using (Pen borderPen = new Pen(palette.Accent, 1f))
+            {
+                e.Graphics.FillPath(brush, path);
+                e.Graphics.DrawPath(borderPen, path);
+            }
+
+            using (Pen checkPen = new Pen(palette.Accent, 1.8f))
+            {
+                checkPen.StartCap = LineCap.Round;
+                checkPen.EndCap = LineCap.Round;
+                e.Graphics.DrawLine(checkPen, box.X + 3, box.Y + box.Height / 2, box.X + box.Width / 2 - 1, box.Bottom - 4);
+                e.Graphics.DrawLine(checkPen, box.X + box.Width / 2 - 1, box.Bottom - 4, box.Right - 3, box.Y + 4);
+            }
+        }
+
+        private static GraphicsPath CreateRoundedRect(Rectangle bounds, int radius)
+        {
+            int d = radius * 2;
+            GraphicsPath path = new GraphicsPath();
+            path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+            path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+            path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+    }
+
+    internal sealed class ModernColorTable : ProfessionalColorTable
+    {
+        private readonly ModernPalette p;
+        private readonly bool isChrome;
+
+        public ModernColorTable(ModernPalette palette, bool isChrome)
+        {
+            this.p = palette;
+            this.isChrome = isChrome;
+            UseSystemColors = false;
+        }
+
+        public override Color MenuBorder { get { return p.Border; } }
+        public override Color MenuStripGradientBegin { get { return isChrome ? p.ChromeBg : p.SurfaceBg; } }
+        public override Color MenuStripGradientEnd { get { return isChrome ? p.ChromeBg : p.SurfaceBg; } }
+        public override Color ToolStripGradientBegin { get { return isChrome ? p.ChromeBg : p.SurfaceBg; } }
+        public override Color ToolStripGradientMiddle { get { return isChrome ? p.ChromeBg : p.SurfaceBg; } }
+        public override Color ToolStripGradientEnd { get { return isChrome ? p.ChromeBg : p.SurfaceBg; } }
+        public override Color ToolStripDropDownBackground { get { return p.SurfaceBg; } }
+        public override Color ImageMarginGradientBegin { get { return p.SurfaceBg; } }
+        public override Color ImageMarginGradientMiddle { get { return p.SurfaceBg; } }
+        public override Color ImageMarginGradientEnd { get { return p.SurfaceBg; } }
+        public override Color MenuItemSelected { get { return p.HoverBg; } }
+        public override Color MenuItemBorder { get { return Color.Transparent; } }
+        public override Color MenuItemSelectedGradientBegin { get { return p.HoverBg; } }
+        public override Color MenuItemSelectedGradientEnd { get { return p.HoverBg; } }
+        public override Color MenuItemPressedGradientBegin { get { return p.PressedBg; } }
+        public override Color MenuItemPressedGradientEnd { get { return p.PressedBg; } }
+        public override Color SeparatorDark { get { return p.BorderSoft; } }
+        public override Color SeparatorLight { get { return Color.Transparent; } }
+        public override Color StatusStripGradientBegin { get { return p.StatusBg; } }
+        public override Color StatusStripGradientEnd { get { return p.StatusBg; } }
+        public override Color OverflowButtonGradientBegin { get { return p.ChromeBg; } }
+        public override Color OverflowButtonGradientMiddle { get { return p.ChromeBg; } }
+        public override Color OverflowButtonGradientEnd { get { return p.ChromeBg; } }
+    }
+}

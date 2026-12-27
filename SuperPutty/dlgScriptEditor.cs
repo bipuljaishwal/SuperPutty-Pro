@@ -44,6 +44,7 @@ namespace SuperPutty
         public dlgScriptEditor()
         {
             InitializeComponent();
+            SuperPutty.Gui.ModernTheme.ApplyTheme(this);
             this.ActiveControl = textBoxSript;         
         }
 

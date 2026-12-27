@@ -892,7 +892,7 @@ namespace SuperPutty
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.KeyPreview = true;
             this.Name = "frmSuperPutty";
-            this.Text = "SuperPuTTY";
+            this.Text = "SuperPutty Pro";
             this.Activated += new System.EventHandler(this.frmSuperPutty_Activated);
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.frmSuperPutty_FormClosing);
             this.Load += new System.EventHandler(this.frmSuperPutty_Load);

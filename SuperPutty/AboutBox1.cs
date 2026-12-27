@@ -14,6 +14,7 @@ namespace SuperPutty
         public AboutBox1()
         {
             InitializeComponent();
+            SuperPutty.Gui.ModernTheme.ApplyTheme(this);
             this.Text = String.Format("About {0}", AssemblyTitle);
             this.labelProductName.Text = AssemblyProduct;
             this.labelVersion.Text = String.Format("Version {0}", AssemblyVersion);

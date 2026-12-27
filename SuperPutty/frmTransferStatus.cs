@@ -9,6 +9,7 @@ namespace SuperPutty
         public frmTransferStatus()
         {
             InitializeComponent();
+            SuperPutty.Gui.ModernTheme.ApplyTheme(this);
         }
 
         /// <summary>

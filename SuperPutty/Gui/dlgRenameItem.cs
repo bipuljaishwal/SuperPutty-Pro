@@ -11,6 +11,7 @@ namespace SuperPutty.Gui
         public dlgRenameItem()
         {
             InitializeComponent();
+            ModernTheme.ApplyTheme(this);
         }
 
         public string ItemName {

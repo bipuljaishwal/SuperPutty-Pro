@@ -16,6 +16,7 @@ namespace SuperPutty.Gui
         public QuickSelector()
         {
             InitializeComponent();
+            ModernTheme.ApplyTheme(this);
         }
 
         void DoClose()
@@ -189,7 +190,7 @@ namespace SuperPutty.Gui
             }
         }
 
-        Brush highLighter = new SolidBrush(Color.FromArgb(120, 255, 255, 0));
+        Brush highLighter = new SolidBrush(ModernTheme.Palette.HighlightMatch);
 
         private void dataGridViewData_CellPainting(object sender, DataGridViewCellPaintingEventArgs e)
         {

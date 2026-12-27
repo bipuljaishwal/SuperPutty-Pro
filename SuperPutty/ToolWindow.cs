@@ -19,6 +19,8 @@
  * THE SOFTWARE.
  */
 
+using System;
+using SuperPutty.Gui;
 using WeifenLuo.WinFormsUI.Docking;
 
 namespace SuperPutty
@@ -28,7 +30,26 @@ namespace SuperPutty
         public ToolWindow()
         {
             InitializeComponent();
-            
+            ModernTheme.ThemeChanged += OnModernThemeChanged;
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            ModernTheme.ApplyTheme(this);
+        }
+
+        private void OnModernThemeChanged(object sender, EventArgs e)
+        {
+            if (this.IsDisposed) return;
+            ModernTheme.ApplyTheme(this);
+            this.Invalidate(true);
+        }
+
+        protected override void OnFormClosed(System.Windows.Forms.FormClosedEventArgs e)
+        {
+            ModernTheme.ThemeChanged -= OnModernThemeChanged;
+            base.OnFormClosed(e);
         }
     }
 }
