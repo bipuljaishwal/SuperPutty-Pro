@@ -95,15 +95,62 @@ namespace SuperPutty.Gui
 
         public static ThemeBase CreateDockPanelTheme()
         {
+            ThemeBase theme;
             switch (currentMode)
             {
                 case ModernThemeMode.ModernDark:
-                    return new VS2015DarkTheme();
+                    theme = new VS2015DarkTheme();
+                    break;
                 case ModernThemeMode.SlateBlue:
-                    return new VS2015BlueTheme();
+                    theme = new VS2015BlueTheme();
+                    break;
                 default:
-                    return new VS2015LightTheme();
+                    theme = new VS2015LightTheme();
+                    break;
             }
+
+            // Replace ONLY the Document tab strip with a zero-height strip so the
+            // Windows Terminal-style TerminalTabBar is the single, clean tab bar.
+            theme.Extender.DockPaneStripFactory = new ModernDocumentStripFactory(theme.Extender.DockPaneStripFactory);
+            return theme;
+        }
+
+        private sealed class ModernDocumentStripFactory : DockPanelExtender.IDockPaneStripFactory
+        {
+            private readonly DockPanelExtender.IDockPaneStripFactory innerFactory;
+
+            public ModernDocumentStripFactory(DockPanelExtender.IDockPaneStripFactory innerFactory)
+            {
+                this.innerFactory = innerFactory;
+            }
+
+            public DockPaneStripBase CreateDockPaneStrip(DockPane pane)
+            {
+                if (pane != null && pane.IsDocument)
+                {
+                    return new HiddenDocumentPaneStrip(pane);
+                }
+                return innerFactory.CreateDockPaneStrip(pane);
+            }
+        }
+
+        private sealed class HiddenDocumentPaneStrip : DockPaneStripBase
+        {
+            public HiddenDocumentPaneStrip(DockPane pane) : base(pane)
+            {
+                this.Height = 0;
+                this.Visible = false;
+            }
+
+            protected override int MeasureHeight()
+            {
+                return 0;
+            }
+
+            protected override void EnsureTabVisible(IDockContent content) { }
+            protected override int HitTest(Point point) { return -1; }
+            protected override System.Drawing.Drawing2D.GraphicsPath GetOutline(int index) { return new System.Drawing.Drawing2D.GraphicsPath(); }
+            protected override void OnRefreshChanges() { }
         }
 
         public static string GetDisplayName(ModernThemeMode mode)
@@ -684,7 +731,7 @@ namespace SuperPutty.Gui
         {
             bool isPrimary = IsPrimaryButton(btn);
             btn.FlatStyle = FlatStyle.Flat;
-            btn.Cursor = Cursors.Hand;
+            btn.Cursor = Cursors.Default;
 
             if (isPrimary)
             {
@@ -729,22 +776,43 @@ namespace SuperPutty.Gui
             dgv.EnableHeadersVisualStyles = false;
             dgv.RowHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
             dgv.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            dgv.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+            dgv.ColumnHeadersHeight = 36;
+            dgv.RowTemplate.Height = Math.Max(dgv.RowTemplate.Height, 32);
 
             dgv.ColumnHeadersDefaultCellStyle.BackColor = p.SurfaceAltBg;
             dgv.ColumnHeadersDefaultCellStyle.ForeColor = p.TextSecondary;
             dgv.ColumnHeadersDefaultCellStyle.SelectionBackColor = p.SurfaceAltBg;
             dgv.ColumnHeadersDefaultCellStyle.SelectionForeColor = p.TextSecondary;
             dgv.ColumnHeadersDefaultCellStyle.Padding = new Padding(6, 4, 6, 4);
+            dgv.ColumnHeadersDefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleLeft;
 
             dgv.DefaultCellStyle.BackColor = p.SurfaceBg;
             dgv.DefaultCellStyle.ForeColor = p.TextPrimary;
             dgv.DefaultCellStyle.SelectionBackColor = p.SelectedBg;
             dgv.DefaultCellStyle.SelectionForeColor = p.TextPrimary;
-            dgv.DefaultCellStyle.Padding = new Padding(6, 3, 6, 3);
+            dgv.DefaultCellStyle.Padding = new Padding(6, 2, 6, 2);
 
             dgv.AlternatingRowsDefaultCellStyle.BackColor = p.IsDark
                 ? Color.FromArgb(34, 41, 51)
                 : Color.FromArgb(249, 250, 252);
+
+            // Ensure button columns (e.g. Edit / Clear in Shortcuts) never clip vertically
+            foreach (DataGridViewColumn col in dgv.Columns)
+            {
+                if (col is DataGridViewButtonColumn)
+                {
+                    col.DefaultCellStyle.Padding = new Padding(2, 3, 2, 3);
+                    col.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+                }
+            }
+            foreach (DataGridViewRow row in dgv.Rows)
+            {
+                if (row.Height < 32)
+                {
+                    row.Height = 32;
+                }
+            }
         }
 
         private static bool ShouldUpgradeFont(Font font)

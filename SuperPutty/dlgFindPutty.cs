@@ -228,7 +228,16 @@ namespace SuperPutty
             {
                 this.Shortcuts.Add(ks);
             }
+            this.dataGridViewShortcuts.RowTemplate.Height = 34;
+            this.dataGridViewShortcuts.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+            this.dataGridViewShortcuts.ColumnHeadersHeight = 36;
             this.dataGridViewShortcuts.DataSource = this.Shortcuts;
+            foreach (DataGridViewRow row in this.dataGridViewShortcuts.Rows)
+            {
+                row.Height = 34;
+            }
+            this.colEdit.DefaultCellStyle.Padding = new Padding(2, 3, 2, 3);
+            this.colClear.DefaultCellStyle.Padding = new Padding(2, 3, 2, 3);
         }
 
         private void FixDpiScalingIssues()

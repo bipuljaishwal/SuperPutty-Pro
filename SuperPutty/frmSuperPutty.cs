@@ -95,12 +95,8 @@ namespace SuperPutty
 
             FixDpiScalingIssues();
 
-            // Order top bars cleanly: Menu (top) -> Connect -> Commands
-            this.toolStripContainer1.TopToolStripPanel.SuspendLayout();
-            this.menuStrip1.Location = new System.Drawing.Point(0, 0);
-            this.tsConnect.Location = new System.Drawing.Point(0, 26);
-            this.tsCommands.Location = new System.Drawing.Point(0, 58);
-            this.toolStripContainer1.TopToolStripPanel.ResumeLayout();
+            // Enforce exact row order: Menu (Row 0) -> Connect (Row 1) -> Commands (Row 2)
+            this.EnforceToolbarRowOrder();
 
             // Apply modern theme & add View -> Theme submenu
             this.InitializeThemeMenu();
@@ -195,12 +191,8 @@ namespace SuperPutty
             this.ApplySettings();
             this.ApplySettingsToToolbars();
 
-            // Re-enforce clean top-to-bottom toolbar order (Menu -> Connect -> Commands)
-            this.toolStripContainer1.TopToolStripPanel.SuspendLayout();
-            this.menuStrip1.Location = new System.Drawing.Point(0, 0);
-            this.tsConnect.Location = new System.Drawing.Point(0, this.menuStrip1.Bottom);
-            this.tsCommands.Location = new System.Drawing.Point(0, this.tsConnect.Bottom);
-            this.toolStripContainer1.TopToolStripPanel.ResumeLayout();
+            // Re-enforce exact row order after ApplySettingsToToolbars
+            this.EnforceToolbarRowOrder();
 
             this.DockPanel.ContentAdded += DockPanel_ContentAdded;
             this.DockPanel.ContentRemoved += DockPanel_ContentRemoved;
@@ -267,6 +259,16 @@ namespace SuperPutty
             this.tsConnect.Items.Insert(0, btnModernSessionManager);
 
             ApplyModernToolbarIcons();
+        }
+
+        private void EnforceToolbarRowOrder()
+        {
+            ToolStripPanel top = this.toolStripContainer1.TopToolStripPanel;
+            top.SuspendLayout();
+            top.Join(this.menuStrip1, 0);
+            top.Join(this.tsConnect, 1);
+            top.Join(this.tsCommands, 2);
+            top.ResumeLayout(true);
         }
 
         private void ApplyModernToolbarIcons()

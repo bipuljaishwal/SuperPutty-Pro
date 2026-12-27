@@ -50,7 +50,7 @@ namespace SuperPutty.Gui
         public TerminalTabBar(DockPanel dockPanel)
         {
             this.dockPanel = dockPanel;
-            this.Height = 38;
+            this.Height = 40;
             this.Dock = DockStyle.Top;
             this.DoubleBuffered = true;
             this.Cursor = Cursors.Default;
@@ -385,7 +385,7 @@ namespace SuperPutty.Gui
                 }
             }
 
-            Cursor = (hoverTabIndex >= 0 || hoverPlus || hoverDrop) ? Cursors.Hand : Cursors.Default;
+            Cursor = Cursors.Default;
 
             if (oldTab != hoverTabIndex || oldClose != hoverCloseIndex || oldPlus != hoverPlus || oldDrop != hoverDrop)
             {

@@ -102,8 +102,8 @@ namespace SuperPutty.Gui
             Panel toolbar = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 46,
-                Padding = new Padding(16, 6, 16, 6),
+                Height = 52,
+                Padding = new Padding(16, 9, 16, 9),
                 BackColor = p.WindowBg
             };
 
@@ -111,7 +111,8 @@ namespace SuperPutty.Gui
             {
                 Dock = DockStyle.Fill,
                 FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false
+                WrapContents = false,
+                AutoSize = false
             };
 
             Button btnConnect = MakeButton("Connect", true, ModernIcons.CreateConnectIcon(28, p.AccentText));
@@ -127,7 +128,6 @@ namespace SuperPutty.Gui
             btnDelete.Click += (s, e) => DeleteSelected();
 
             Button btnImport = MakeButton("Import from PuTTY", false, ModernIcons.CreateImportIcon(28, p.Accent));
-            btnImport.Width = 160;
             btnImport.Click += (s, e) => ImportFromPutty();
 
             buttons.Controls.Add(btnConnect);
@@ -137,7 +137,14 @@ namespace SuperPutty.Gui
             buttons.Controls.Add(btnImport);
             toolbar.Controls.Add(buttons);
 
-            // Sessions Grid
+            // Sessions Grid wrapper (generous margin so headers/rows are never clipped)
+            Panel gridHost = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(16, 2, 16, 8),
+                BackColor = p.WindowBg
+            };
+
             gridSessions = new DataGridView
             {
                 Dock = DockStyle.Fill,
@@ -149,7 +156,9 @@ namespace SuperPutty.Gui
                 RowHeadersVisible = false,
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                RowTemplate = { Height = 30 }
+                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
+                ColumnHeadersHeight = 38,
+                RowTemplate = { Height = 34 }
             };
             gridSessions.Columns.Add(new DataGridViewTextBoxColumn { Name = "SessionName", HeaderText = "Name", FillWeight = 24 });
             gridSessions.Columns.Add(new DataGridViewTextBoxColumn { Name = "SessionId", HeaderText = "Folder / ID", FillWeight = 24 });
@@ -162,6 +171,7 @@ namespace SuperPutty.Gui
             {
                 if (e.RowIndex >= 0) ConnectSelected();
             };
+            gridHost.Controls.Add(gridSessions);
 
             // Bottom Close Bar
             Panel footer = new Panel
@@ -194,7 +204,7 @@ namespace SuperPutty.Gui
             footer.Controls.Add(hint);
             footer.Controls.Add(btnClose);
 
-            this.Controls.Add(gridSessions);
+            this.Controls.Add(gridHost);
             this.Controls.Add(toolbar);
             this.Controls.Add(header);
             this.Controls.Add(footer);
@@ -207,14 +217,17 @@ namespace SuperPutty.Gui
             Button b = new Button
             {
                 Text = "  " + text,
-                Width = Math.Max(98, 52 + text.Length * 7),
-                Height = 32,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(88, 34),
+                Height = 34,
+                Padding = new Padding(10, 0, 12, 0),
                 Margin = new Padding(0, 0, 8, 0),
                 TextImageRelation = TextImageRelation.ImageBeforeText,
                 ImageAlign = ContentAlignment.MiddleLeft,
                 TextAlign = ContentAlignment.MiddleCenter,
                 Image = new Bitmap(icon, new Size(14, 14)),
-                DialogResult = primary ? DialogResult.None : DialogResult.None
+                Cursor = Cursors.Default
             };
             if (primary)
             {

@@ -574,7 +574,7 @@ public partial class MainWindow : Window
 
         using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\SuperPuTTY");
         key.SetValue("DisplayName", "SuperPutty Pro");
-        key.SetValue("DisplayVersion", "1.6.1.0");
+        key.SetValue("DisplayVersion", "1.6.2.0");
         key.SetValue("Publisher", "Bipul Jaishwal");
         key.SetValue("InstallLocation", targetDir);
         key.SetValue("DisplayIcon", Path.Combine(targetDir, "SuperPutty.exe"));
