@@ -1619,6 +1619,7 @@ namespace SuperPutty
             this.UpdateShortcutsFromSettings();
             this.Opacity = SuperPuTTY.Settings.Opacity;
             this.DockPanel.ShowDocumentIcon = SuperPuTTY.Settings.ShowDocumentIcons;
+            ChildProcessJob.SetKillOnClose(SuperPuTTY.Settings.KillChildProcessesOnExit);
         }
 
         #endregion

@@ -233,5 +233,28 @@ namespace SuperPuttyUnitTests
                 }
             }
         }
+
+        [Test]
+        public void ChildProcessJob_TogglesKillOnCloseAndRespectsDisabledSetting()
+        {
+            Assert.IsTrue(ChildProcessJob.SetKillOnClose(false));
+            Assert.IsFalse(ChildProcessJob.IsKillOnCloseEnabled);
+
+            using (var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = "/c exit 0",
+                CreateNoWindow = true,
+                UseShellExecute = false
+            }))
+            {
+                Assert.IsNotNull(proc);
+                Assert.IsFalse(ChildProcessJob.Attach(proc));
+                proc.WaitForExit(3000);
+            }
+
+            Assert.IsTrue(ChildProcessJob.SetKillOnClose(true));
+            Assert.IsTrue(ChildProcessJob.IsKillOnCloseEnabled);
+        }
     }
 }

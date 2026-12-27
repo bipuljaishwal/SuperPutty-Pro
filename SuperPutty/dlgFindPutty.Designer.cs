@@ -51,6 +51,7 @@
             this.checkConstrainPuttyDocking = new System.Windows.Forms.CheckBox();
             this.checkSingleInstanceMode = new System.Windows.Forms.CheckBox();
             this.checkExitConfirmation = new System.Windows.Forms.CheckBox();
+            this.checkKillChildProcessesOnExit = new System.Windows.Forms.CheckBox();
             this.checkExpandTree = new System.Windows.Forms.CheckBox();
             this.checkMinimizeToTray = new System.Windows.Forms.CheckBox();
             this.textBoxMinttyLocation = new System.Windows.Forms.TextBox();
@@ -361,6 +362,17 @@
             this.checkExitConfirmation.Text = "Exit Confirmation";
             this.toolTip.SetToolTip(this.checkExitConfirmation, "Ask for confirmation before closing SuperPutty");
             this.checkExitConfirmation.UseVisualStyleBackColor = true;
+            // 
+            // checkKillChildProcessesOnExit
+            // 
+            this.checkKillChildProcessesOnExit.AutoSize = true;
+            this.checkKillChildProcessesOnExit.Location = new System.Drawing.Point(15, 89);
+            this.checkKillChildProcessesOnExit.Name = "checkKillChildProcessesOnExit";
+            this.checkKillChildProcessesOnExit.Size = new System.Drawing.Size(372, 17);
+            this.checkKillChildProcessesOnExit.TabIndex = 28;
+            this.checkKillChildProcessesOnExit.Text = "Close child processes (putty.exe) when SuperPutty Pro exits or crashes";
+            this.toolTip.SetToolTip(this.checkKillChildProcessesOnExit, "Prevents orphaned background putty.exe processes from holding tunnel ports after a crash or force-close");
+            this.checkKillChildProcessesOnExit.UseVisualStyleBackColor = true;
             // 
             // checkExpandTree
             // 
@@ -1194,7 +1206,7 @@
             | System.Windows.Forms.AnchorStyles.Right)));
             this.groupBox5.Controls.Add(this.comboBoxActivatorType);
             this.groupBox5.Controls.Add(this.label6);
-            this.groupBox5.Location = new System.Drawing.Point(3, 102);
+            this.groupBox5.Location = new System.Drawing.Point(3, 128);
             this.groupBox5.Name = "groupBox5";
             this.groupBox5.Size = new System.Drawing.Size(610, 142);
             this.groupBox5.TabIndex = 29;
@@ -1220,11 +1232,12 @@
             this.groupBox4.Controls.Add(this.checkEnableKeyboardShortcuts);
             this.groupBox4.Controls.Add(this.checkEnableControlTabSwitching);
             this.groupBox4.Controls.Add(this.checkSingleInstanceMode);
+            this.groupBox4.Controls.Add(this.checkKillChildProcessesOnExit);
             this.groupBox4.Controls.Add(this.checkExitConfirmation);
             this.groupBox4.Controls.Add(this.checkRestoreWindow);
             this.groupBox4.Location = new System.Drawing.Point(3, 3);
             this.groupBox4.Name = "groupBox4";
-            this.groupBox4.Size = new System.Drawing.Size(610, 92);
+            this.groupBox4.Size = new System.Drawing.Size(610, 118);
             this.groupBox4.TabIndex = 28;
             this.groupBox4.TabStop = false;
             this.groupBox4.Text = "Application Behavior";
@@ -1326,6 +1339,7 @@
         private System.Windows.Forms.CheckBox checkConstrainPuttyDocking;
         private System.Windows.Forms.CheckBox checkSingleInstanceMode;
         private System.Windows.Forms.CheckBox checkExitConfirmation;
+        private System.Windows.Forms.CheckBox checkKillChildProcessesOnExit;
         private System.Windows.Forms.CheckBox checkExpandTree;
         private System.Windows.Forms.CheckBox checkMinimizeToTray;
         private System.Windows.Forms.TextBox textBoxMinttyLocation;

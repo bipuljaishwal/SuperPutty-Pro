@@ -177,6 +177,7 @@ namespace SuperPutty
             this.checkConstrainPuttyDocking.Checked = SuperPuTTY.Settings.RestrictContentToDocumentTabs;
             this.checkRestoreWindow.Checked = SuperPuTTY.Settings.RestoreWindowLocation;
             this.checkExitConfirmation.Checked = SuperPuTTY.Settings.ExitConfirmation;
+            this.checkKillChildProcessesOnExit.Checked = SuperPuTTY.Settings.KillChildProcessesOnExit;
             this.checkExpandTree.Checked = SuperPuTTY.Settings.ExpandSessionsTreeOnStartup;
             this.checkMinimizeToTray.Checked = SuperPuTTY.Settings.MinimizeToTray;
             this.checkSessionsTreeShowLines.Checked = SuperPuTTY.Settings.SessionsTreeShowLines;
@@ -375,6 +376,7 @@ namespace SuperPutty
                 SuperPuTTY.Settings.MultipleTabCloseConfirmation= this.checkConfirmTabClose.Checked;
                 SuperPuTTY.Settings.RestoreWindowLocation = this.checkRestoreWindow.Checked;
                 SuperPuTTY.Settings.ExitConfirmation = this.checkExitConfirmation.Checked;
+                SuperPuTTY.Settings.KillChildProcessesOnExit = this.checkKillChildProcessesOnExit.Checked;
                 SuperPuTTY.Settings.ExpandSessionsTreeOnStartup = this.checkExpandTree.Checked;
                 SuperPuTTY.Settings.EnableControlTabSwitching = this.checkEnableControlTabSwitching.Checked;
                 SuperPuTTY.Settings.EnableKeyboadShortcuts = this.checkEnableKeyboardShortcuts.Checked;

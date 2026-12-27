@@ -499,6 +499,10 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
                     };
 
                     m_Process.Start();
+                    if (SuperPuTTY.Settings.KillChildProcessesOnExit)
+                    {
+                        ChildProcessJob.Attach(m_Process);
+                    }
 
                     m_Process = this.WaitForTargetProcess(m_Process);
                     if (this.IsWindowAppliesForInherit(m_Process.MainWindowHandle))

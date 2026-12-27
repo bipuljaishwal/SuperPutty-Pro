@@ -841,5 +841,18 @@ namespace SuperPutty.Properties {
                 this["FilterSessionsOnChange"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Configuration.SettingsProviderAttribute(typeof(SuperPutty.Utils.PortableSettingsProvider))]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool KillChildProcessesOnExit {
+            get {
+                return ((bool)(this["KillChildProcessesOnExit"]));
+            }
+            set {
+                this["KillChildProcessesOnExit"] = value;
+            }
+        }
     }
 }
