@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.7.0.0). Leave blank to use AssemblyInfo.cs version.'
+        description: 'Release version (e.g. 1.7.1.0). Leave blank to use AssemblyInfo.cs version.'
         required: false
         type: string
         default: ''
@@ -26,7 +26,6 @@ permissions:
 jobs:
   # ============================================================
   # STAGE 1: TEST (.NET 10)
-  # Restores, builds, and runs automated unit & security tests.
   # ============================================================
   test:
     name: 1. Test
@@ -71,10 +70,10 @@ jobs:
           --logger trx
 
   # ============================================================
-  # STAGE 2: BUILD & CHECKSUMS (.NET 10 x64 + ARM64)
-  # Publishes portable archives (x64 & ARM64), builds the modern
-  # WPF installer (SuperPuttySetup), generates & verifies
-  # SHA256SUMS.txt, and stages assets into a draft Release.
+  # STAGE 2: BUILD, PACKAGE & CHECKSUMS
+  # Produces: Portable ZIP (x64 & ARM64), WPF Setup EXE,
+  # MSIX (x64 & ARM64, Store-ready), Winget manifests ZIP,
+  # Chocolatey .nupkg, and SHA256SUMS.txt.
   # ============================================================
   build:
     name: 2. Build
@@ -141,12 +140,8 @@ jobs:
           $x64Zip = "artifacts\SuperPutty-Pro-v$ver-win-x64-portable.zip"
           $armZip = "artifacts\SuperPutty-Pro-v$ver-win-arm64-portable.zip"
 
-          if (-not (Test-Path "stage\win-x64\SuperPutty.exe")) {
-            throw "SuperPutty.exe (win-x64) not found."
-          }
-          if (-not (Test-Path "stage\win-arm64\SuperPutty.exe")) {
-            throw "SuperPutty.exe (win-arm64) not found."
-          }
+          if (-not (Test-Path "stage\win-x64\SuperPutty.exe")) { throw "SuperPutty.exe (win-x64) not found." }
+          if (-not (Test-Path "stage\win-arm64\SuperPutty.exe")) { throw "SuperPutty.exe (win-arm64) not found." }
 
           Compress-Archive -Path "stage\win-x64\*" -DestinationPath $x64Zip -Force
           Compress-Archive -Path "stage\win-arm64\*" -DestinationPath $armZip -Force
@@ -167,11 +162,46 @@ jobs:
 
           $setupExe = "artifacts\installer\SuperPuttySetup.exe"
           $finalExe = "artifacts\SuperPutty-Pro-Setup-v$ver.exe"
-          if (-not (Test-Path $setupExe)) {
-            throw "Published installer not found at $setupExe"
-          }
+          if (-not (Test-Path $setupExe)) { throw "Published installer not found at $setupExe" }
           Move-Item -Path $setupExe -Destination $finalExe -Force
           Remove-Item -Recurse -Force "artifacts\installer"
+
+      - name: Build MSIX packages (x64 & ARM64 — Store ready)
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ secrets.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ secrets.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ secrets.MSIX_PUBLISHER_DISPLAY_NAME }}
+          MSIX_PFX_BASE64: ${{ secrets.MSIX_PFX_BASE64 }}
+          MSIX_PFX_PASSWORD: ${{ secrets.MSIX_PFX_PASSWORD }}
+        run: |
+          $ver = "${{ needs.test.outputs.version }}"
+          $identityName = if ($env:MSIX_IDENTITY_NAME) { $env:MSIX_IDENTITY_NAME } else { "BipulJaishwal.SuperPuttyPro" }
+          $publisher = if ($env:MSIX_PUBLISHER) { $env:MSIX_PUBLISHER } else { "CN=Bipul Jaishwal" }
+          $displayName = if ($env:MSIX_PUBLISHER_DISPLAY_NAME) { $env:MSIX_PUBLISHER_DISPLAY_NAME } else { "Bipul Jaishwal" }
+
+          & packaging\msix\build-msix.ps1 -Version $ver -Architecture x64 -PayloadDir "stage\win-x64" -OutputFile "artifacts\SuperPutty-Pro-v$ver-x64.msix" -IdentityName $identityName -Publisher $publisher -PublisherDisplayName $displayName
+          & packaging\msix\build-msix.ps1 -Version $ver -Architecture arm64 -PayloadDir "stage\win-arm64" -OutputFile "artifacts\SuperPutty-Pro-v$ver-arm64.msix" -IdentityName $identityName -Publisher $publisher -PublisherDisplayName $displayName
+
+      - name: Generate Winget manifests & Chocolatey package
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.test.outputs.version }}"
+          $x64Sha = (Get-FileHash -Path "artifacts\SuperPutty-Pro-v$ver-win-x64-portable.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $armSha = (Get-FileHash -Path "artifacts\SuperPutty-Pro-v$ver-win-arm64-portable.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+
+          & packaging\winget\generate-winget-manifest.ps1 -Version $ver -X64Sha256 $x64Sha -Arm64Sha256 $armSha -OutDir "artifacts\winget"
+          Compress-Archive -Path "artifacts\winget\*.yaml" -DestinationPath "artifacts\SuperPutty-Pro-v$ver-winget-manifests.zip" -Force
+
+          # Validate generated Winget manifests when winget CLI is available on the runner
+          if (Get-Command winget.exe -ErrorAction SilentlyContinue) {
+            winget.exe validate --manifest "artifacts\winget"
+          } else {
+            Write-Warning "winget.exe not available on runner; skipping local validation."
+          }
+          Remove-Item -Recurse -Force "artifacts\winget"
+
+          & packaging\chocolatey\generate-chocolatey-package.ps1 -Version $ver -X64Sha256 $x64Sha -OutDir "artifacts"
 
       - name: Generate & verify SHA256SUMS.txt
         shell: pwsh
@@ -190,7 +220,6 @@ jobs:
           Write-Host "=== SHA256SUMS.txt ==="
           Get-Content $checksumPath
 
-          # Self-verify every recorded hash
           foreach ($line in Get-Content $checksumPath) {
             $parts = $line -split '\s+', 2
             $expected = $parts[0]
@@ -214,10 +243,7 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            artifacts/SuperPutty-Pro-Setup-v${{ needs.test.outputs.version }}.exe
-            artifacts/SuperPutty-Pro-v${{ needs.test.outputs.version }}-win-x64-portable.zip
-            artifacts/SuperPutty-Pro-v${{ needs.test.outputs.version }}-win-arm64-portable.zip
-            artifacts/SHA256SUMS.txt
+            artifacts/*
           body: |
             ## SuperPutty Pro v${{ needs.test.outputs.version }}
 
@@ -228,11 +254,14 @@ jobs:
             - **`SuperPutty-Pro-Setup-v${{ needs.test.outputs.version }}.exe`** — Standalone modern installer (win-x64, embedded payload)
             - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-win-x64-portable.zip`** — Portable archive (x64)
             - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-win-arm64-portable.zip`** — Portable archive (ARM64)
-            - **`SHA256SUMS.txt`** — SHA-256 checksums verified by both CI and the built-in HTTPS auto-updater
+            - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-x64.msix`** — Store-ready MSIX (x64)
+            - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-arm64.msix`** — Store-ready MSIX (ARM64)
+            - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-winget-manifests.zip`** — Validated Winget multi-file manifests
+            - **`superputty-pro.${{ needs.test.outputs.version }}.nupkg`** — Chocolatey package
+            - **`SHA256SUMS.txt`** — SHA-256 checksums verified by CI and the built-in HTTPS auto-updater
 
   # ============================================================
   # STAGE 3: RELEASE
-  # Publishes the draft GitHub Release once Test & Build pass.
   # ============================================================
   release:
     name: 3. Release

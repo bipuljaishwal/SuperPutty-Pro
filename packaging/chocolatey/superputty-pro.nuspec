@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>superputty-pro</id>
+    <version>1.7.0.0</version>
+    <packageSourceUrl>https://github.com/bipuljaishwal/SuperPutty-Pro</packageSourceUrl>
+    <owners>Bipul Jaishwal</owners>
+    <title>SuperPutty Pro</title>
+    <authors>Jim Radford, Bipul Jaishwal</authors>
+    <projectUrl>https://github.com/bipuljaishwal/SuperPutty-Pro</projectUrl>
+    <licenseUrl>https://github.com/bipuljaishwal/SuperPutty-Pro/blob/master/License.txt</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectSourceUrl>https://github.com/bipuljaishwal/SuperPutty-Pro</projectSourceUrl>
+    <bugTrackerUrl>https://github.com/bipuljaishwal/SuperPutty-Pro/issues</bugTrackerUrl>
+    <tags>ssh putty terminal conpty scp sftp rdp admin devops</tags>
+    <summary>Modern tabbed SSH, ConPTY, Telnet, SCP, and RDP terminal manager for Windows.</summary>
+    <description>SuperPutty Pro is a modernized .NET 10 fork of Jim Radford's SuperPuTTY (MIT License). Features native Windows ConPTY tabs (OpenSSH, PowerShell 7, WSL2, Git Bash), a Command Palette (Ctrl+K), AES-256-GCM + Argon2id local credential vault with optional Windows Hello quick-unlock, dynamic Docker/Kubernetes/Tailscale/Cloud discovery, SSH Tunnel Manager, and strict security defaults (zero CLI password flags, DTD/XXE prohibition, redacted logging, and SHA-256 verified updates).</description>
+    <releaseNotes>https://github.com/bipuljaishwal/SuperPutty-Pro/releases/tag/v1.7.0.0</releaseNotes>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+
+PackageIdentifier: BipulJaishwal.SuperPuttyPro
+PackageVersion: 1.7.0.0
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+- RelativeFilePath: SuperPutty.exe
+  PortableCommandAlias: superputty-pro
+ReleaseDate: 2026-12-27
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/bipuljaishwal/SuperPutty-Pro/releases/download/v1.7.0.0/SuperPutty-Pro-v1.7.0.0-win-x64-portable.zip
+  InstallerSha256: 5E9B49E9650C09496A2CD517CD59C99FC30502EB8C292EB6072D8D32EF6A40A8
+- Architecture: arm64
+  InstallerUrl: https://github.com/bipuljaishwal/SuperPutty-Pro/releases/download/v1.7.0.0/SuperPutty-Pro-v1.7.0.0-win-arm64-portable.zip
+  InstallerSha256: 1384017BF311C980ABF4E61D6FED3F6AD1E05EF0261B8FA997D3C23576A9DBEC
+ManifestType: installer
+ManifestVersion: 1.6.0

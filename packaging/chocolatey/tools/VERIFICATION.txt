@@ -1,0 +1,9 @@
+VERIFICATION
+Verification is intended to assist the Chocolatey moderators and community in verifying that this package's contents are trustworthy.
+
+1. Download the official archive from GitHub Releases:
+   https://github.com/bipuljaishwal/SuperPutty-Pro/releases/download/v1.7.0.0/SuperPutty-Pro-v1.7.0.0-win-x64-portable.zip
+2. Compare against the published SHA256SUMS.txt asset:
+   https://github.com/bipuljaishwal/SuperPutty-Pro/releases/download/v1.7.0.0/SHA256SUMS.txt
+3. Expected SHA-256 (win-x64 portable ZIP):
+   5e9b49e9650c09496a2cd517cd59c99fc30502eb8c292eb6072d8d32ef6a40a8

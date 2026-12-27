@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+
+PackageIdentifier: BipulJaishwal.SuperPuttyPro
+PackageVersion: 1.7.0.0
+PackageLocale: en-US
+Publisher: Bipul Jaishwal
+PublisherUrl: https://github.com/bipuljaishwal
+PublisherSupportUrl: https://github.com/bipuljaishwal/SuperPutty-Pro/issues
+Author: Bipul Jaishwal
+PackageName: SuperPutty Pro
+PackageUrl: https://github.com/bipuljaishwal/SuperPutty-Pro
+License: MIT
+LicenseUrl: https://github.com/bipuljaishwal/SuperPutty-Pro/blob/master/License.txt
+Copyright: Copyright (c) 2009-2023 Jim Radford; Copyright (c) 2026 Bipul Jaishwal
+ShortDescription: Modern tabbed SSH, ConPTY, Telnet, SCP, and RDP terminal manager for Windows.
+Description: |-
+  SuperPutty Pro is a modernized .NET 10 fork of Jim Radford's SuperPuTTY featuring
+  native Windows ConPTY tabs (OpenSSH, PowerShell 7, WSL2, Git Bash), a Command Palette
+  (Ctrl+K), AES-256-GCM + Argon2id credential vault with Windows Hello quick-unlock,
+  dynamic cloud/container discovery, SSH Tunnel Manager, and strict security defaults.
+Moniker: superputty-pro
+Tags:
+- ssh
+- putty
+- terminal
+- conpty
+- scp
+- sftp
+- rdp
+ReleaseNotesUrl: https://github.com/bipuljaishwal/SuperPutty-Pro/releases/tag/v1.7.0.0
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
