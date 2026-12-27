@@ -11,7 +11,7 @@
     <Product>SuperPutty Pro Installer</Product>
     <Company>Bipul Jaishwal</Company>
     <Copyright>Copyright © 2009 - 2023 Jim Radford; © 2026 Bipul Jaishwal</Copyright>
-    <Version>1.8.8.0</Version>
+    <Version>1.8.9.0</Version>
     <ApplicationIcon>..\SuperPutty\Apps-utilities-terminal.ico</ApplicationIcon>
   </PropertyGroup>
 

@@ -49,6 +49,7 @@ namespace SuperPutty
         private Panel swatchTerminalFg;
         private Label lblTerminalBgHex;
         private Label lblTerminalFgHex;
+        private GroupBox groupTerminalColors;
 
         public dlgFindPutty()
         {
@@ -318,6 +319,7 @@ namespace SuperPutty
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+            PositionTerminalColorsGroup();
 
             this.BeginInvoke(new MethodInvoker(delegate { this.textBoxPuttyLocation.Focus(); }));
         }
@@ -647,48 +649,56 @@ namespace SuperPutty
             }
         }
 
+        private bool terminalColorsPositioned;
+
         private void InitTerminalColorsGroup()
         {
             pendingTerminalBg = ModernTheme.TerminalBackgroundOverride;
             pendingTerminalFg = ModernTheme.TerminalForegroundOverride;
 
-            // Grow dialog slightly so Terminal Colors fits cleanly below Security/Misc with zero overlap.
-            this.ClientSize = new Size(this.ClientSize.Width, this.ClientSize.Height + 68);
-
-            var groupColors = new GroupBox
+            groupTerminalColors = new GroupBox
             {
                 Text = "Terminal Colors",
-                Location = new Point(3, 374),
-                Size = new Size(607, 58),
+                Name = "groupTerminalColors",
                 TabIndex = 45,
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Padding = new Padding(8, 4, 8, 6)
             };
 
-            var lblBg = new Label { AutoSize = true, Text = "Background:", Location = new Point(12, 25) };
+            var flow = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = true,
+                AutoScroll = false,
+                Margin = Padding.Empty
+            };
+
+            var lblBg = new Label { AutoSize = true, Text = "Background:", Margin = new Padding(2, 7, 4, 2) };
             swatchTerminalBg = new Panel
             {
-                Location = new Point(82, 22),
                 Size = new Size(24, 22),
                 BorderStyle = BorderStyle.FixedSingle,
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Hand,
+                Margin = new Padding(2, 3, 4, 2)
             };
-            lblTerminalBgHex = new Label { AutoSize = true, Location = new Point(110, 26) };
-            var btnPickBg = new Button { Text = "Pick...", Location = new Point(162, 21), Size = new Size(48, 24) };
-            var btnResetBg = new Button { Text = "Reset", Location = new Point(213, 21), Size = new Size(46, 24) };
+            lblTerminalBgHex = new Label { AutoSize = true, MinimumSize = new Size(56, 0), Margin = new Padding(2, 7, 4, 2) };
+            var btnPickBg = new Button { Text = "Pick...", AutoSize = true, MinimumSize = new Size(56, 26), Margin = new Padding(2, 1, 3, 2) };
+            var btnResetBg = new Button { Text = "Reset", AutoSize = true, MinimumSize = new Size(54, 26), Margin = new Padding(2, 1, 14, 2) };
 
-            var lblFg = new Label { AutoSize = true, Text = "Text:", Location = new Point(270, 25) };
+            var lblFg = new Label { AutoSize = true, Text = "Text:", Margin = new Padding(2, 7, 4, 2) };
             swatchTerminalFg = new Panel
             {
-                Location = new Point(302, 22),
                 Size = new Size(24, 22),
                 BorderStyle = BorderStyle.FixedSingle,
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Hand,
+                Margin = new Padding(2, 3, 4, 2)
             };
-            lblTerminalFgHex = new Label { AutoSize = true, Location = new Point(330, 26) };
-            var btnPickFg = new Button { Text = "Pick...", Location = new Point(382, 21), Size = new Size(48, 24) };
-            var btnResetFg = new Button { Text = "Reset", Location = new Point(433, 21), Size = new Size(46, 24) };
+            lblTerminalFgHex = new Label { AutoSize = true, MinimumSize = new Size(56, 0), Margin = new Padding(2, 7, 4, 2) };
+            var btnPickFg = new Button { Text = "Pick...", AutoSize = true, MinimumSize = new Size(56, 26), Margin = new Padding(2, 1, 3, 2) };
+            var btnResetFg = new Button { Text = "Reset", AutoSize = true, MinimumSize = new Size(54, 26), Margin = new Padding(2, 1, 14, 2) };
 
-            var btnApplyPutty = new Button { Text = "Apply to PuTTY...", Location = new Point(488, 21), Size = new Size(109, 24) };
+            var btnApplyPutty = new Button { Text = "Apply to PuTTY...", AutoSize = true, MinimumSize = new Size(124, 26), Margin = new Padding(2, 1, 2, 2) };
 
             EventHandler pickBg = (s, e) =>
             {
@@ -748,14 +758,57 @@ namespace SuperPutty
             };
 
             this.toolTip.SetToolTip(btnApplyPutty, "Writes Colour2 (Background) and Colour0 (Foreground) to PuTTY/KiTTY registry profiles for new or reconnected tabs.");
-            groupColors.Controls.AddRange(new Control[]
+            flow.Controls.AddRange(new Control[]
             {
                 lblBg, swatchTerminalBg, lblTerminalBgHex, btnPickBg, btnResetBg,
                 lblFg, swatchTerminalFg, lblTerminalFgHex, btnPickFg, btnResetFg,
                 btnApplyPutty
             });
 
-            this.tabPageGUI.Controls.Add(groupColors);
+            groupTerminalColors.Controls.Add(flow);
+            this.tabPageGUI.Controls.Add(groupTerminalColors);
+            this.tabControl.SelectedIndexChanged += (s, e) =>
+            {
+                if (!terminalColorsPositioned && this.tabControl.SelectedTab == this.tabPageGUI)
+                {
+                    PositionTerminalColorsGroup();
+                }
+            };
+            groupTerminalColors.BringToFront();
+            RefreshColorSwatches();
+        }
+
+        private void PositionTerminalColorsGroup()
+        {
+            if (groupTerminalColors == null || this.tabPageGUI.IsDisposed) return;
+
+            int left = this.groupBox9.Left;
+            int right = Math.Max(this.groupBox3.Right, this.tabPageGUI.ClientSize.Width - 6);
+            int width = Math.Max(300, right - left);
+            int top = Math.Max(this.groupBox9.Bottom, this.groupBox3.Bottom) + 10;
+
+            // Measure wrapped FlowLayoutPanel height at final post-DPI width.
+            Control flow = groupTerminalColors.Controls[0];
+            int contentHeight = flow.GetPreferredSize(new Size(Math.Max(200, width - 20), 0)).Height;
+            int height = Math.Max(64, contentHeight + 30);
+
+            groupTerminalColors.SetBounds(left, top, width, height);
+            groupTerminalColors.BringToFront();
+
+            int requiredTabPageHeight = groupTerminalColors.Bottom + 12;
+            int currentTabPageHeight = this.tabPageGUI.ClientSize.Height;
+            if (requiredTabPageHeight > currentTabPageHeight)
+            {
+                this.ClientSize = new Size(
+                    this.ClientSize.Width,
+                    this.ClientSize.Height + (requiredTabPageHeight - currentTabPageHeight));
+            }
+
+            // Re-apply right edge and height once dialog has resized.
+            groupTerminalColors.Width = Math.Max(300, this.tabPageGUI.ClientSize.Width - left - 6);
+            int finalContentH = flow.GetPreferredSize(new Size(Math.Max(200, groupTerminalColors.Width - 20), 0)).Height;
+            groupTerminalColors.Height = Math.Max(64, finalContentH + 30);
+            terminalColorsPositioned = true;
             RefreshColorSwatches();
         }
 

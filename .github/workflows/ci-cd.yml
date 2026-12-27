@@ -227,26 +227,27 @@ jobs:
             }
           }
 
-          $body = @"
-          ## SuperPutty Pro v$ver
+          $template = @'
+          ## SuperPutty Pro v__VER__
 
           **Based on SuperPuTTY by Jim Radford (MIT License).**
           Modified & maintained by Bipul Jaishwal (2026) on **.NET 10 (`net10.0-windows10.0.19041.0`)**.
 
-          $whatsNew
+          __WHATS_NEW__
 
           ### Downloads
-          - **`SuperPutty-Pro-Setup-v$ver.exe`** — Standalone modern installer (win-x64, embedded payload)
-          - **`SuperPutty-Pro-v$ver-win-x64-portable.zip`** — Portable archive (x64)
-          - **`SuperPutty-Pro-v$ver-win-arm64-portable.zip`** — Portable archive (ARM64)
-          - **`SuperPutty-Pro-v$ver-x64.msix`** — Store-ready MSIX (x64)
-          - **`SuperPutty-Pro-v$ver-arm64.msix`** — Store-ready MSIX (ARM64)
-          - **`SuperPutty-Pro-v$ver-winget-manifests.zip`** — Validated Winget multi-file manifests
-          - **`superputty-pro.$ver.nupkg`** — Chocolatey package
+          - **`SuperPutty-Pro-Setup-v__VER__.exe`** — Standalone modern installer (win-x64, embedded payload)
+          - **`SuperPutty-Pro-v__VER__-win-x64-portable.zip`** — Portable archive (x64)
+          - **`SuperPutty-Pro-v__VER__-win-arm64-portable.zip`** — Portable archive (ARM64)
+          - **`SuperPutty-Pro-v__VER__-x64.msix`** — Store-ready MSIX (x64)
+          - **`SuperPutty-Pro-v__VER__-arm64.msix`** — Store-ready MSIX (ARM64)
+          - **`SuperPutty-Pro-v__VER__-winget-manifests.zip`** — Validated Winget multi-file manifests
+          - **`superputty-pro.__VER__.nupkg`** — Chocolatey package
           - **`SHA256SUMS.txt`** — SHA-256 checksums verified by CI and the built-in HTTPS auto-updater
 
           > **Note:** PuTTY (`putty.exe`) is **not** bundled. Install PuTTY separately (e.g., `winget install PuTTY.PuTTY` or from https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html) and select its path on first launch or in **Tools → Options**.
-          "@
+          '@
+          $body = $template.Replace('__VER__', $ver).Replace('__WHATS_NEW__', $whatsNew)
           Set-Content -Path "artifacts-release-notes.md" -Value $body -Encoding utf8
 
       - name: Upload assets to GitHub Release

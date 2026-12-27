@@ -749,6 +749,13 @@ namespace SuperPutty.Gui
                 return;
             }
 
+            TabControl tc = ctrl as TabControl;
+            if (tc != null)
+            {
+                StyleTabControl(tc, p);
+                return;
+            }
+
             TabPage tp = ctrl as TabPage;
             if (tp != null)
             {
@@ -1091,6 +1098,90 @@ namespace SuperPutty.Gui
 
         private static readonly ConditionalWeakTable<Form, object> DwmHookedForms = new ConditionalWeakTable<Form, object>();
         private static readonly ConditionalWeakTable<Control, object> ThemeHookedControls = new ConditionalWeakTable<Control, object>();
+        private static readonly ConditionalWeakTable<TabControl, object> DarkTabControls = new ConditionalWeakTable<TabControl, object>();
+
+        private static void StyleTabControl(TabControl tc, ModernPalette p)
+        {
+            tc.BackColor = p.WindowBg;
+            tc.ForeColor = p.TextPrimary;
+            tc.DrawMode = TabDrawMode.OwnerDrawFixed;
+
+            if (!DarkTabControls.TryGetValue(tc, out _))
+            {
+                var painter = new DarkTabStripPainter(tc);
+                DarkTabControls.Add(tc, painter);
+                tc.DrawItem += (s, e) =>
+                {
+                    if (!(s is TabControl tab) || e.Index < 0 || e.Index >= tab.TabPages.Count) return;
+                    ModernPalette pal = currentPalette;
+                    bool selected = e.Index == tab.SelectedIndex;
+                    Rectangle bounds = e.Bounds;
+
+                    using (var bgBrush = new SolidBrush(selected ? pal.SurfaceBg : pal.WindowBg))
+                    {
+                        e.Graphics.FillRectangle(bgBrush, bounds);
+                    }
+                    if (selected)
+                    {
+                        using (var accentBrush = new SolidBrush(pal.Accent))
+                        {
+                            e.Graphics.FillRectangle(accentBrush, bounds.X, bounds.Bottom - 2, bounds.Width, 2);
+                        }
+                    }
+
+                    TextRenderer.DrawText(
+                        e.Graphics,
+                        tab.TabPages[e.Index].Text,
+                        tab.Font,
+                        bounds,
+                        selected ? pal.TextPrimary : pal.TextSecondary,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                };
+            }
+            tc.Invalidate();
+        }
+
+        private sealed class DarkTabStripPainter : NativeWindow
+        {
+            private const int WM_PAINT = 0x000F;
+            private readonly TabControl _tab;
+
+            public DarkTabStripPainter(TabControl tab)
+            {
+                _tab = tab;
+                if (tab.IsHandleCreated) AssignHandle(tab.Handle);
+                tab.HandleCreated += (s, e) => AssignHandle(_tab.Handle);
+                tab.HandleDestroyed += (s, e) => ReleaseHandle();
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                base.WndProc(ref m);
+                if (m.Msg == WM_PAINT && _tab.IsHandleCreated && _tab.TabCount > 0 && currentPalette.IsDark)
+                {
+                    using (Graphics g = Graphics.FromHwnd(_tab.Handle))
+                    using (var bgBrush = new SolidBrush(currentPalette.WindowBg))
+                    using (var borderPen = new Pen(currentPalette.Border))
+                    {
+                        Rectangle lastTab = _tab.GetTabRect(_tab.TabCount - 1);
+                        Rectangle display = _tab.DisplayRectangle;
+
+                        // Fill empty header strip to the right of the last tab.
+                        int stripRight = Math.Max(0, _tab.Width - lastTab.Right);
+                        if (stripRight > 0)
+                        {
+                            g.FillRectangle(bgBrush, lastTab.Right, 0, stripRight, Math.Max(display.Top, lastTab.Bottom));
+                        }
+                        // Fill thin outer edges around TabPage to remove classic white 3D bevels.
+                        g.FillRectangle(bgBrush, 0, display.Top - 2, _tab.Width, 2);
+                        g.FillRectangle(bgBrush, 0, display.Bottom, _tab.Width, Math.Max(0, _tab.Height - display.Bottom));
+                        g.FillRectangle(bgBrush, 0, display.Top, display.Left, display.Height);
+                        g.FillRectangle(bgBrush, display.Right, display.Top, Math.Max(0, _tab.Width - display.Right), display.Height);
+                        g.DrawRectangle(borderPen, display.Left - 1, display.Top - 1, display.Width + 1, display.Height + 1);
+                    }
+                }
+            }
+        }
 
         public static void ApplyDwmWindowStyle(Form form, bool darkTitleBar)
         {
