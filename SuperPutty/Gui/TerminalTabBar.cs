@@ -42,6 +42,15 @@ namespace SuperPutty.Gui
         private Point dragStart;
         private bool isDragging;
 
+        // Cached GDI resources to prevent per-frame allocations and handle churn.
+        private Font boldFont;
+        private ModernThemeMode cachedIconMode = (ModernThemeMode)(-1);
+        private Bitmap cachedTermActive;
+        private Bitmap cachedTermInactive;
+        private Bitmap cachedCloseNormal;
+        private Bitmap cachedCloseHot;
+        private Bitmap cachedPlus;
+
         public event EventHandler NewTabRequested;
         public event EventHandler OpenSessionManagerRequested;
         public event EventHandler ImportFromPuttyRequested;
@@ -217,6 +226,23 @@ namespace SuperPutty.Gui
                     TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
             }
 
+            if (boldFont == null || boldFont.FontFamily.Name != Font.FontFamily.Name || Math.Abs(boldFont.Size - Font.Size) > 0.01f)
+            {
+                boldFont?.Dispose();
+                boldFont = new Font(Font, FontStyle.Bold);
+            }
+
+            if (cachedIconMode != p.Mode)
+            {
+                DisposeCachedIcons();
+                cachedTermActive = ModernIcons.CreateTerminalIcon(14, p.TextPrimary, p.Accent);
+                cachedTermInactive = ModernIcons.CreateTerminalIcon(14, inactiveTabText, p.Accent);
+                cachedCloseNormal = ModernIcons.CreateCloseIcon(10, p.TextSecondary);
+                cachedCloseHot = ModernIcons.CreateCloseIcon(10, Color.White);
+                cachedPlus = ModernIcons.CreatePlusIcon(12, chromeIcon);
+                cachedIconMode = p.Mode;
+            }
+
             for (int i = 0; i < tabs.Count; i++)
             {
                 TabItem item = tabs[i];
@@ -246,27 +272,19 @@ namespace SuperPutty.Gui
                     }
                 }
 
-                // Terminal icon inside tab
-                using (Bitmap ico = ModernIcons.CreateTerminalIcon(14, isActive ? p.TextPrimary : inactiveTabText, p.Accent))
-                {
-                    g.DrawImage(ico, r.X + 10, r.Y + (r.Height - 14) / 2, 14, 14);
-                }
+                // Cached terminal icon inside tab
+                g.DrawImage(isActive ? cachedTermActive : cachedTermInactive, r.X + 10, r.Y + (r.Height - 14) / 2, 14, 14);
 
-                // Tab text
+                // Tab text using cached font
                 string title = item.Document.Text ?? "Terminal";
                 Rectangle textRect = new Rectangle(r.X + 30, r.Y, Math.Max(10, r.Width - 60), r.Height);
-                Font f = isActive ? new Font(Font, FontStyle.Bold) : Font;
                 TextRenderer.DrawText(
                     g,
                     title,
-                    f,
+                    isActive ? boldFont : Font,
                     textRect,
                     isActive ? p.TextPrimary : inactiveTabText,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-                if (isActive)
-                {
-                    f.Dispose();
-                }
 
                 // Close '×' button
                 if (isActive || isHover)
@@ -281,20 +299,13 @@ namespace SuperPutty.Gui
                             g.FillPath(cbg, cp);
                         }
                     }
-                    Color xColor = closeHot ? Color.White : (isActive ? p.TextSecondary : inactiveTabText);
-                    using (Bitmap xIco = ModernIcons.CreateCloseIcon(10, xColor))
-                    {
-                        g.DrawImage(xIco, cb.X + 5, cb.Y + 5, 10, 10);
-                    }
+                    g.DrawImage(closeHot ? cachedCloseHot : cachedCloseNormal, cb.X + 5, cb.Y + 5, 10, 10);
                 }
             }
 
             // '+' New Tab button
             DrawActionButton(g, plusBounds, hoverPlus, hoverTabBg);
-            using (Bitmap plus = ModernIcons.CreatePlusIcon(12, chromeIcon))
-            {
-                g.DrawImage(plus, plusBounds.X + (plusBounds.Width - 12) / 2, plusBounds.Y + (plusBounds.Height - 12) / 2, 12, 12);
-            }
+            g.DrawImage(cachedPlus, plusBounds.X + (plusBounds.Width - 12) / 2, plusBounds.Y + (plusBounds.Height - 12) / 2, 12, 12);
 
             // '∨' Dropdown button
             DrawActionButton(g, dropBounds, hoverDrop, hoverTabBg);
@@ -502,6 +513,15 @@ namespace SuperPutty.Gui
             menu.Show(this, new Point(dropBounds.Left, dropBounds.Bottom + 2));
         }
 
+        private void DisposeCachedIcons()
+        {
+            cachedTermActive?.Dispose(); cachedTermActive = null;
+            cachedTermInactive?.Dispose(); cachedTermInactive = null;
+            cachedCloseNormal?.Dispose(); cachedCloseNormal = null;
+            cachedCloseHot?.Dispose(); cachedCloseHot = null;
+            cachedPlus?.Dispose(); cachedPlus = null;
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
@@ -513,6 +533,8 @@ namespace SuperPutty.Gui
                     dockPanel.ContentRemoved -= DockPanel_ContentRemoved;
                     dockPanel.ActiveDocumentChanged -= DockPanel_ActiveDocumentChanged;
                 }
+                boldFont?.Dispose();
+                DisposeCachedIcons();
             }
             base.Dispose(disposing);
         }

@@ -93,7 +93,6 @@ namespace SuperPutty.Utils
                 // set as active form in task bar
                 NativeMethods.ShowWindow(form.Handle, NativeMethods.WindowShowStyle.Restore);
                 NativeMethods.SetForegroundWindow(form.Handle);
-                Application.DoEvents();
 
                 // stop flashing...happens occassionally when switching quickly when activate manuver is fails
                 NativeMethods.FlashWindow(form.Handle, NativeMethods.FLASHW_STOP);

@@ -194,7 +194,7 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
         {
             // Wait for application to start and become idle
             if (this.proto != SuperPutty.Data.ConnectionProtocol.WINCMD && this.proto != SuperPutty.Data.ConnectionProtocol.PS) /* Console applications don't respond to some GUI specific calls */
-                prc.WaitForInputIdle();
+                prc.WaitForInputIdle(3000);
 
             return prc;
         }

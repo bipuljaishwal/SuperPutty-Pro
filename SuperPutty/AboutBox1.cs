@@ -163,9 +163,10 @@ namespace SuperPutty
 
             string text = tc.TabPages[e.Index].Text;
             TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
-            Font tabFont = selected ? new Font("Segoe UI", 9F, FontStyle.Bold) : new Font("Segoe UI", 9F, FontStyle.Regular);
-            TextRenderer.DrawText(e.Graphics, text, tabFont, bounds, selected ? p.TextPrimary : p.TextSecondary, flags);
-            tabFont.Dispose();
+            using (Font tabFont = selected ? new Font("Segoe UI", 9F, FontStyle.Bold) : new Font("Segoe UI", 9F, FontStyle.Regular))
+            {
+                TextRenderer.DrawText(e.Graphics, text, tabFont, bounds, selected ? p.TextPrimary : p.TextSecondary, flags);
+            }
         }
 
         private static string LoadLicenseText()

@@ -35,16 +35,16 @@ namespace SuperPutty.Utils
         void DockPanel_ContentAdded(object sender, DockContentEventArgs e)
         {
             ctlPuttyPanel pp = e.Content as ctlPuttyPanel;
-            if (pp != null)
+            if (pp != null && pp.AppPanel != null && pp.AppPanel.AppWindowHandle != IntPtr.Zero)
             {
-                this.childWindows.Add(pp.AppPanel.AppWindowHandle, pp);
+                this.childWindows[pp.AppPanel.AppWindowHandle] = pp;
             }
         }
 
         void DockPanel_ContentRemoved(object sender, DockContentEventArgs e)
         {
             ctlPuttyPanel pp = e.Content as ctlPuttyPanel;
-            if (pp != null)
+            if (pp != null && pp.AppPanel != null && pp.AppPanel.AppWindowHandle != IntPtr.Zero)
             {
                 this.childWindows.Remove(pp.AppPanel.AppWindowHandle);
             }
@@ -72,13 +72,17 @@ namespace SuperPutty.Utils
         {
             NativeMethods.WM wm = (NativeMethods.WM) m.Msg;
 
-            if (wm != NativeMethods.WM.GETICON && wm != NativeMethods.WM.NCHITTEST 
+            if (Log.IsDebugEnabled &&
+                wm != NativeMethods.WM.GETICON && wm != NativeMethods.WM.NCHITTEST 
                 && wm != NativeMethods.WM.NCMOUSEMOVE && wm != NativeMethods.WM.NCMOUSELEAVE
                 && wm != NativeMethods.WM.GETTEXT && wm != NativeMethods.WM.GETTEXTLENGTH 
                 && wm != NativeMethods.WM.MOUSEMOVE && wm != NativeMethods.WM.SETCURSOR
-                && wm != NativeMethods.WM.WINDOWPOSCHANGING && wm != NativeMethods.WM.WINDOWPOSCHANGED)
+                && wm != NativeMethods.WM.WINDOWPOSCHANGING && wm != NativeMethods.WM.WINDOWPOSCHANGED
+                && wm != NativeMethods.WM.PAINT && wm != NativeMethods.WM.TIMER && wm != NativeMethods.WM.ERASEBKGND)
             {
-                Log.DebugFormat("WndProcForFocus: shellhook={3}, wm={0}, wParam={1}, lParam={2}", wm, m.WParam, m.LParam, m.Msg == m_shellHookNotify);
+                // Avoid log4net formatting cost on high-frequency Win32 messages.
+                Log.Logger.Log(typeof(ChildWindowFocusHelper), log4net.Core.Level.Trace,
+                    $"WndProcForFocus: shellhook={m.Msg == m_shellHookNotify}, wm={wm}", null);
             }
             switch (wm)
             {
@@ -101,11 +105,8 @@ namespace SuperPutty.Utils
                     //return true;
                     break;
                 case NativeMethods.WM.NCACTIVATE:
-                    // Never allow this window to display itself as inactive
-                    // http://msdn.microsoft.com/en-us/library/windows/desktop/ms632633(v=vs.85).aspx
-                    NativeMethods.DefWindowProc(this.MainForm.Handle, m.Msg, (IntPtr)1, m.LParam);
-                    m.Result = (IntPtr)1;
-                    return false;
+                    // Let Windows manage active/inactive non-client state normally so focus switching behaves cleanly.
+                    return true;
                 case NativeMethods.WM.SYSCOMMAND:
                     // Check for maximizing and restoring from maxed.
                     // Removing the last 4 bits. This is necessary because

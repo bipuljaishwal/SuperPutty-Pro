@@ -835,23 +835,50 @@ namespace SuperPutty
             return imgIcons;
         }
 
-        /// <summary>Get the Icon defined for the specified session</summary>
+        private static readonly Dictionary<string, Icon> IconCache = new Dictionary<string, Icon>(StringComparer.OrdinalIgnoreCase);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+        private static extern bool DestroyIcon(IntPtr hIcon);
+
+        /// <summary>Get the cached Icon defined for the specified session (prevents HICON GDI leaks).</summary>
         /// <param name="session">The session configuration data</param>
         /// <returns>The Icon configured for the session</returns>
         public static Icon GetIconForSession(SessionData session)
         {
-            Icon icon = null;
-            if (session != null)
+            if (session == null || Images == null)
             {
-                string imageKey = session.ImageKey == null || !Images.Images.ContainsKey(session.ImageKey)
-                    ? SessionTreeview.ImageKeySession : session.ImageKey;
+                return null;
+            }
+
+            string imageKey = session.ImageKey == null || !Images.Images.ContainsKey(session.ImageKey)
+                ? SessionTreeview.ImageKeySession : session.ImageKey;
+
+            lock (IconCache)
+            {
+                if (IconCache.TryGetValue(imageKey, out Icon cached))
+                {
+                    return cached;
+                }
+
                 try
                 {
-                    Image img = Images.Images[imageKey];
-                    Bitmap bmp = img as Bitmap;
+                    Bitmap bmp = Images.Images[imageKey] as Bitmap;
                     if (bmp != null)
                     {
-                        icon = Icon.FromHandle(bmp.GetHicon());
+                        IntPtr hIcon = bmp.GetHicon();
+                        try
+                        {
+                            using (Icon temp = Icon.FromHandle(hIcon))
+                            {
+                                Icon managedCopy = (Icon)temp.Clone();
+                                IconCache[imageKey] = managedCopy;
+                                return managedCopy;
+                            }
+                        }
+                        finally
+                        {
+                            DestroyIcon(hIcon);
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -859,7 +886,7 @@ namespace SuperPutty
                     Log.Error("Error getting icon for image", ex);
                 }
             }
-            return icon;
+            return null;
         }
 
         private static void ApplyIconForWindow(ToolWindow win, SessionData session)

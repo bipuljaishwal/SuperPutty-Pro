@@ -540,7 +540,7 @@ namespace SuperPutty
             {
                 newSessionToolStripMenuItem.DropDownItems.Clear();
 
-                new Thread(InitNewSessionToolStripMenuItems).Start();
+                System.Threading.Tasks.Task.Run(InitNewSessionToolStripMenuItems);
             }
 
             DockPane pane = GetDockPane();
