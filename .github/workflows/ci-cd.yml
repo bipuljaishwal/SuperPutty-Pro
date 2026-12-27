@@ -68,14 +68,14 @@ jobs:
         run: nuget restore SuperPutty.sln
 
       - name: Build unit test project (Release)
-        run: msbuild SuperPuttyUnitTests\SuperPuttyUnitTests.csproj /p:Configuration=Release /p:Platform="Any CPU" /m
+        run: msbuild SuperPuttyUnitTests\SuperPuttyUnitTests.csproj /p:Configuration=Release /p:Platform=x86 /m
 
       - name: Run unit tests (excluding NetworkTest)
         shell: pwsh
         run: |
-          $testExe = Get-ChildItem -Path "SuperPuttyUnitTests\bin\Release" -Filter "SuperPuttyUnitTests.exe" -Recurse | Select-Object -First 1
+          $testExe = Get-ChildItem -Path "SuperPuttyUnitTests\bin" -Filter "SuperPuttyUnitTests.exe" -Recurse | Select-Object -First 1
           if (-not $testExe) {
-            throw "SuperPuttyUnitTests.exe was not found in SuperPuttyUnitTests\bin\Release."
+            throw "SuperPuttyUnitTests.exe was not found in SuperPuttyUnitTests\bin."
           }
           Write-Host "Running tests from: $($testExe.FullName)"
           vstest.console.exe "$($testExe.FullName)" /TestCaseFilter:"TestCategory!=NetworkTest" /Logger:trx
@@ -110,7 +110,7 @@ jobs:
         run: nuget restore SuperPutty.sln
 
       - name: Build SuperPutty Pro (Release)
-        run: msbuild SuperPutty\SuperPutty.csproj /p:Configuration=Release /p:Platform="Any CPU" /m
+        run: msbuild SuperPutty\SuperPutty.csproj /p:Configuration=Release /p:Platform=AnyCPU /m
 
       - name: Package portable archive & installer payload
         shell: pwsh
@@ -118,7 +118,7 @@ jobs:
           $ver = "${{ needs.test.outputs.version }}"
           New-Item -ItemType Directory -Force -Path "artifacts" | Out-Null
           $portableZip = "artifacts\SuperPutty-Pro-v$ver-portable.zip"
-          $appOut = "SuperPutty\bin\Release"
+          $appOut = "bin\Release"
 
           if (-not (Test-Path "$appOut\SuperPutty.exe")) {
             throw "SuperPutty.exe not found at $appOut\SuperPutty.exe"

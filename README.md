@@ -57,7 +57,7 @@ HKCU\Software\BJ\SuperPuTTY
 ```powershell
 dotnet build SuperPuttySetup\SuperPuttySetup.csproj -c Release
 ```
-To embed the compiled app inside the installer, zip the contents of `SuperPutty\bin\Release\` to `SuperPuttySetup\payload.zip` and rebuild.
+To embed the compiled app inside the installer, zip the contents of `bin\Release\` to `SuperPuttySetup\payload.zip` and rebuild.
 
 ### Main Application (`SuperPutty`)
 Build `SuperPutty.sln` using Visual Studio or MSBuild with the **.NET Framework 4.8** targeting pack:
