@@ -14,14 +14,6 @@ $packageArgs = @{
 
 Install-ChocolateyZipPackage @packageArgs
 
-# Prevent Chocolatey from shimming bundled PuTTY binaries onto PATH unexpectedly.
-$puttyDir = Join-Path $installDir 'putty'
-if (Test-Path $puttyDir) {
-  Get-ChildItem -Path $puttyDir -Filter '*.exe' | ForEach-Object {
-    New-Item -ItemType File -Path "$($_.FullName).ignore" -Force | Out-Null
-  }
-}
-
 $exePath = Join-Path $installDir 'SuperPutty.exe'
 $programsDir = [Environment]::GetFolderPath('Programs')
 $shortcutPath = Join-Path $programsDir 'SuperPutty Pro.lnk'

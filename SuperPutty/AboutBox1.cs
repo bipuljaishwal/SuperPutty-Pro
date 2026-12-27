@@ -189,8 +189,7 @@ namespace SuperPutty
                 "Permission is hereby granted, free of charge, to any person obtaining a copy of this software\r\n" +
                 "and associated documentation files (the \"Software\"), to deal in the Software without restriction,\r\n" +
                 "including without limitation the rights to use, copy, modify, merge, publish, distribute,\r\n" +
-                "sublicense, and/or sell copies of the Software, subject to the MIT License conditions.\r\n\r\n" +
-                "Bundled PuTTY binaries are Copyright (c) 1997-2026 Simon Tatham (MIT License).";
+                "sublicense, and/or sell copies of the Software, subject to the MIT License conditions.";
         }
 
         private string BuildDiagnosticsText()

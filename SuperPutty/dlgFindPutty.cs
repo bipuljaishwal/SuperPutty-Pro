@@ -61,28 +61,13 @@ namespace SuperPutty
             textBoxVNCLocation.Text = getPathExe(@"\TightVNC\tvnviewer.exe", SuperPuTTY.Settings.VNCExe, firstExecution);
             textBoxRDPLocation.Text = getPathExe(Environment.ExpandEnvironmentVariables("%systemroot%\\system32\\mstsc.exe"), SuperPuTTY.Settings.RDPExe, firstExecution);
 
-            // check for location of putty/pscp (bundled first!)
-            string bundledPutty = FindBundledBinary("putty.exe");
-            string bundledPscp = FindBundledBinary("pscp.exe");
+            // Check configured putty/pscp location, otherwise look in standard user-installed locations.
             if (!String.IsNullOrEmpty(puttyExe) && File.Exists(puttyExe))
             {
                 textBoxPuttyLocation.Text = puttyExe;
                 if (!String.IsNullOrEmpty(pscpExe) && File.Exists(pscpExe))
                 {
                     textBoxPscpLocation.Text = pscpExe;
-                }
-                else if (!String.IsNullOrEmpty(bundledPscp))
-                {
-                    textBoxPscpLocation.Text = bundledPscp;
-                }
-            }
-            else if (!String.IsNullOrEmpty(bundledPutty))
-            {
-                textBoxPuttyLocation.Text = bundledPutty;
-                openFileDialog1.InitialDirectory = Path.GetDirectoryName(bundledPutty);
-                if (!String.IsNullOrEmpty(bundledPscp))
-                {
-                    textBoxPscpLocation.Text = bundledPscp;
                 }
             }
             else if(!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("ProgramFiles(x86)")))
@@ -539,61 +524,14 @@ namespace SuperPutty
         }
 
 
-        public static string FindBundledBinary(string fileName)
-        {
-            string baseDir = Application.StartupPath;
-            string inSubfolder = Path.Combine(baseDir, "putty", fileName);
-            if (File.Exists(inSubfolder))
-            {
-                return inSubfolder;
-            }
-            string inRoot = Path.Combine(baseDir, fileName);
-            if (File.Exists(inRoot))
-            {
-                return inRoot;
-            }
-            return null;
-        }
-
         /// <summary>
-        /// Check that putty can be found (prefers bundled PuTTY). If not, prompt the user.
+        /// Check that putty.exe is configured by the user. If not, prompt the user to install/select it.
         /// </summary>
         public static void PuttyCheck()
         {
             if (String.IsNullOrEmpty(SuperPuTTY.Settings.PuttyExe) || !File.Exists(SuperPuTTY.Settings.PuttyExe))
             {
-                // Auto-detect bundled PuTTY first for zero-setup first run!
-                string bundledPutty = FindBundledBinary("putty.exe");
-                if (!String.IsNullOrEmpty(bundledPutty))
-                {
-                    Log.InfoFormat("Auto-detected bundled PuTTY: {0}", bundledPutty);
-                    SuperPuTTY.Settings.PuttyExe = bundledPutty;
-
-                    string bundledPscp = FindBundledBinary("pscp.exe");
-                    if (!String.IsNullOrEmpty(bundledPscp) &&
-                        (String.IsNullOrEmpty(SuperPuTTY.Settings.PscpExe) || !File.Exists(SuperPuTTY.Settings.PscpExe)))
-                    {
-                        SuperPuTTY.Settings.PscpExe = bundledPscp;
-                    }
-
-                    if (String.IsNullOrEmpty(SuperPuTTY.Settings.SettingsFolder) || !Directory.Exists(SuperPuTTY.Settings.SettingsFolder))
-                    {
-                        string defaultDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "SuperPuTTY");
-                        try
-                        {
-                            Directory.CreateDirectory(defaultDir);
-                            SuperPuTTY.Settings.SettingsFolder = defaultDir;
-                        }
-                        catch { }
-                    }
-
-                    SuperPuTTY.Settings.Save();
-                }
-            }
-
-            if (String.IsNullOrEmpty(SuperPuTTY.Settings.PuttyExe) || !File.Exists(SuperPuTTY.Settings.PuttyExe))
-            {
-                // try to import old putty settings from registry
+                // Try importing existing PuTTY path from legacy registry settings first
                 SuperPuTTY.Settings.ImportFromRegistry();
                 dlgFindPutty dialog = new dlgFindPutty();
                 if (dialog.ShowDialog(SuperPuTTY.MainForm) == DialogResult.Cancel)
@@ -604,7 +542,7 @@ namespace SuperPutty
 
             if (String.IsNullOrEmpty(SuperPuTTY.Settings.PuttyExe))
             {
-                MessageBox.Show("Cannot find PuTTY installation. Please visit http://www.chiark.greenend.org.uk/~sgtatham/putty/download.html to download a copy",
+                MessageBox.Show("Cannot find PuTTY installation. Please install PuTTY from https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html (or run `winget install PuTTY.PuTTY`) and select putty.exe in Options.",
                     "PuTTY Not Found", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 Application.Exit();
                 System.Environment.Exit(1);

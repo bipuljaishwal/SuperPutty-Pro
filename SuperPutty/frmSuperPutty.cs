@@ -1200,6 +1200,10 @@ namespace SuperPutty
 
             this.TopMost = SuperPuTTY.Settings.AlwaysOnTop;
             this.alwaysOnTopToolStripMenuItem.Checked = SuperPuTTY.Settings.AlwaysOnTop;
+            if (SuperPuTTY.Settings.AlwaysOnTop)
+            {
+                SuperPuTTY.ReportStatus("Always On Top is enabled (uncheck View → Always On Top to allow other windows in front)");
+            }
 
             this.menuStrip1.Visible = SuperPuTTY.Settings.ShowMenuBar;
             this.showMenuBarToolStripMenuItem.Checked = SuperPuTTY.Settings.ShowMenuBar;
@@ -2038,49 +2042,7 @@ namespace SuperPutty
                     }
                 }
 
-                if (IsForegroundWindow(false))
-                {
-                    if (isKeyDown && isWinDown && (keys & Keys.KeyCode) == Keys.Left)
-                    {
-                        if ((keys & Keys.Shift) == Keys.Shift)
-                        {
-                            ShiftWindow(-1);
-                        }
-                        else
-                        {
-                            SnapWindow(Keys.Left);
-                        }
-                        return (IntPtr)1;
-                    }
-                    if (isKeyDown && isWinDown && (keys & Keys.KeyCode) == Keys.Right)
-                    {
-                        if ((keys & Keys.Shift) == Keys.Shift)
-                        {
-                            ShiftWindow(1);
-                        }
-                        else
-                        {
-                            SnapWindow(Keys.Right);
-                        }
-                        return (IntPtr)1;
-                    }
-                    if (isKeyDown && isWinDown && (keys & Keys.KeyCode) == Keys.Up)
-                    {
-                        SnapWindow(Keys.Up);
-                        return (IntPtr)1;
-                    }
-                    if (isKeyDown && isWinDown && (keys & Keys.KeyCode) == Keys.Down)
-                    {
-                        SnapWindow(Keys.Down);
-                        return (IntPtr)1;
-                    }
-                    if (isKeyDown && (keys & Keys.Modifiers) == Keys.Alt && (keys & Keys.KeyCode) == Keys.F4)
-                    {
-                        Application.Exit();
-                        return (IntPtr)1;
-                    }
-                }
-
+                // Let Windows handle Win+Arrow, Win+Shift+Arrow (move across monitors), Win+Tab, and Alt+F4 natively.
             }
 
             return NativeMethods.CallNextHookEx(kbHookID, nCode, wParam, lParam);

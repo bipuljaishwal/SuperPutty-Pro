@@ -100,42 +100,15 @@ jobs:
           dotnet publish SuperPutty\SuperPutty.csproj -c Release -r win-arm64 --self-contained false -p:Version=$ver -o stage\win-arm64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Download & bundle official PuTTY binaries (MIT)
-        shell: pwsh
-        run: |
-          $baseUrl = "https://the.earth.li/~sgtatham/putty/latest/w64"
-          $files = @("putty.exe", "pscp.exe", "plink.exe", "pageant.exe")
-          foreach ($arch in @("win-x64", "win-arm64")) {
-            $puttyDir = "stage\$arch\putty"
-            New-Item -ItemType Directory -Force -Path $puttyDir | Out-Null
-            Copy-Item -Path "License.txt" -Destination "stage\$arch\License.txt" -Force
-          }
-          foreach ($f in $files) {
-            Write-Host "Downloading $f (w64)..."
-            Invoke-WebRequest -Uri "$baseUrl/$f" -OutFile "stage\win-x64\putty\$f" -UseBasicParsing
-          }
-          try {
-            Invoke-WebRequest -Uri "https://www.chiark.greenend.org.uk/~sgtatham/putty/licence.html" -OutFile "stage\win-x64\putty\PuTTY-LICENCE.html" -UseBasicParsing
-            Copy-Item -Path "stage\win-x64\putty\PuTTY-LICENCE.html" -Destination "stage\win-arm64\putty\PuTTY-LICENCE.html" -Force
-          } catch {
-            Write-Warning "Could not fetch PuTTY license page: $_"
-          }
-          try {
-            $armBaseUrl = "https://the.earth.li/~sgtatham/putty/latest/wa64"
-            foreach ($f in $files) {
-              Write-Host "Downloading $f (wa64)..."
-              Invoke-WebRequest -Uri "$armBaseUrl/$f" -OutFile "stage\win-arm64\putty\$f" -UseBasicParsing
-            }
-          } catch {
-            Write-Warning "ARM64 PuTTY binaries unavailable; copying w64 fallback: $_"
-            Copy-Item -Path "stage\win-x64\putty\*.exe" -Destination "stage\win-arm64\putty\" -Force
-          }
-
       - name: Package portable archives & installer payload
         shell: pwsh
         run: |
           $ver = "${{ needs.test.outputs.version }}"
           New-Item -ItemType Directory -Force -Path "artifacts" | Out-Null
+
+          foreach ($arch in @("win-x64", "win-arm64")) {
+            Copy-Item -Path "License.txt" -Destination "stage\$arch\License.txt" -Force
+          }
 
           $x64Zip = "artifacts\SuperPutty-Pro-v$ver-win-x64-portable.zip"
           $armZip = "artifacts\SuperPutty-Pro-v$ver-win-arm64-portable.zip"
@@ -258,6 +231,8 @@ jobs:
             - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-arm64.msix`** — Store-ready MSIX (ARM64)
             - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-winget-manifests.zip`** — Validated Winget multi-file manifests
             - **`superputty-pro.${{ needs.test.outputs.version }}.nupkg`** — Chocolatey package
+
+            > **Note:** PuTTY (`putty.exe`) is **not** bundled. Install PuTTY separately (e.g., `winget install PuTTY.PuTTY` or from https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html) and select its path on first launch or in **Tools → Options**.
             - **`SHA256SUMS.txt`** — SHA-256 checksums verified by CI and the built-in HTTPS auto-updater
 
   # ============================================================
