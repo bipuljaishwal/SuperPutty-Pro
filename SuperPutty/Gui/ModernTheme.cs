@@ -6,6 +6,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -670,6 +671,7 @@ namespace SuperPutty.Gui
                 tb.BackColor = p.InputBg;
                 tb.ForeColor = p.TextPrimary;
                 tb.BorderStyle = BorderStyle.FixedSingle;
+                ApplyScrollBarTheme(tb, p.IsDark);
                 return;
             }
 
@@ -679,6 +681,7 @@ namespace SuperPutty.Gui
                 rtb.BackColor = p.InputBg;
                 rtb.ForeColor = p.TextPrimary;
                 rtb.BorderStyle = BorderStyle.FixedSingle;
+                ApplyScrollBarTheme(rtb, p.IsDark);
                 return;
             }
 
@@ -688,6 +691,7 @@ namespace SuperPutty.Gui
                 cb.BackColor = p.InputBg;
                 cb.ForeColor = p.TextPrimary;
                 cb.FlatStyle = FlatStyle.Flat;
+                ApplyScrollBarTheme(cb, p.IsDark);
                 return;
             }
 
@@ -704,6 +708,7 @@ namespace SuperPutty.Gui
                     tv.ItemHeight = 24;
                 }
                 tv.LineColor = p.BorderSoft;
+                ApplyScrollBarTheme(tv, p.IsDark);
                 return;
             }
 
@@ -714,6 +719,7 @@ namespace SuperPutty.Gui
                 lv.ForeColor = p.TextPrimary;
                 lv.BorderStyle = BorderStyle.None;
                 lv.FullRowSelect = true;
+                ApplyScrollBarTheme(lv, p.IsDark);
                 return;
             }
 
@@ -721,6 +727,7 @@ namespace SuperPutty.Gui
             if (dgv != null)
             {
                 StyleDataGridView(dgv, p);
+                ApplyScrollBarTheme(dgv, p.IsDark);
                 return;
             }
 
@@ -730,6 +737,7 @@ namespace SuperPutty.Gui
                 lb.BackColor = p.SurfaceBg;
                 lb.ForeColor = p.TextPrimary;
                 lb.BorderStyle = BorderStyle.FixedSingle;
+                ApplyScrollBarTheme(lb, p.IsDark);
                 return;
             }
 
@@ -1078,9 +1086,41 @@ namespace SuperPutty.Gui
         [DllImport("dwmapi.dll", PreserveSig = true)]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr hwnd, string pszSubAppName, string pszSubIdList);
+
+        private static readonly ConditionalWeakTable<Form, object> DwmHookedForms = new ConditionalWeakTable<Form, object>();
+        private static readonly ConditionalWeakTable<Control, object> ThemeHookedControls = new ConditionalWeakTable<Control, object>();
+
         public static void ApplyDwmWindowStyle(Form form, bool darkTitleBar)
         {
-            if (form == null || !form.IsHandleCreated)
+            if (form == null || form.IsDisposed)
+            {
+                return;
+            }
+
+            // Ensure dialogs themed inside their constructors still get dark title bars once their HWND is created.
+            if (!DwmHookedForms.TryGetValue(form, out _))
+            {
+                DwmHookedForms.Add(form, new object());
+                form.HandleCreated += (s, e) =>
+                {
+                    if (s is Form f && !f.IsDisposed)
+                    {
+                        ApplyDwmToHwnd(f.Handle, currentPalette.IsDark);
+                    }
+                };
+            }
+
+            if (form.IsHandleCreated)
+            {
+                ApplyDwmToHwnd(form.Handle, darkTitleBar);
+            }
+        }
+
+        public static void ApplyDwmToHwnd(IntPtr hwnd, bool darkTitleBar)
+        {
+            if (hwnd == IntPtr.Zero)
             {
                 return;
             }
@@ -1088,18 +1128,59 @@ namespace SuperPutty.Gui
             try
             {
                 int useDark = darkTitleBar ? 1 : 0;
-                int hr = DwmSetWindowAttribute(form.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int));
+                int hr = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int));
                 if (hr != 0)
                 {
-                    DwmSetWindowAttribute(form.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref useDark, sizeof(int));
+                    DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref useDark, sizeof(int));
                 }
 
                 int cornerPref = DWMWCP_ROUND;
-                DwmSetWindowAttribute(form.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
+                DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
             }
             catch
             {
                 // Older Windows versions ignore DWM attributes safely.
+            }
+        }
+
+        public static void ApplyScrollBarTheme(Control control, bool darkMode)
+        {
+            if (control == null || control.IsDisposed)
+            {
+                return;
+            }
+
+            if (!ThemeHookedControls.TryGetValue(control, out _))
+            {
+                ThemeHookedControls.Add(control, new object());
+                control.HandleCreated += (s, e) =>
+                {
+                    if (s is Control c && !c.IsDisposed)
+                    {
+                        ApplyScrollBarTheme(c.Handle, currentPalette.IsDark);
+                    }
+                };
+            }
+
+            if (control.IsHandleCreated)
+            {
+                ApplyScrollBarTheme(control.Handle, darkMode);
+            }
+        }
+
+        public static void ApplyScrollBarTheme(IntPtr hwnd, bool darkMode)
+        {
+            if (hwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            try
+            {
+                SetWindowTheme(hwnd, darkMode ? "DarkMode_Explorer" : "Explorer", null);
+            }
+            catch
+            {
             }
         }
 

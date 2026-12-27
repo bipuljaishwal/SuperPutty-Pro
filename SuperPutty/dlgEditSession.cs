@@ -105,25 +105,28 @@ namespace SuperPutty
                 : Session.ImageKey;
             this.toolTip.SetToolTip(this.buttonImageSelect, buttonImageSelect.ImageKey);
 
-            // Add Vault Secret Reference binding row below File Transfer Options
-            this.ClientSize = new Size(this.ClientSize.Width, this.ClientSize.Height + 38);
-            var p = ModernTheme.Palette;
+            // Add Vault Secret Reference binding row cleanly BELOW File Transfer Options using
+            // dynamic relative coordinates so it never overlaps at any Windows DPI scaling factor.
+            int gap = Math.Max(8, this.label5.Top - this.groupBox1.Bottom);
+            int rowTop = this.groupBoxFileTransferOptions.Bottom + gap;
+            int rowHeight = Math.Max(26, this.textBoxUsername.Height + 6);
+            int lblWidth = Math.Max(90, this.textBoxUsername.Left - this.label5.Left - 8);
+            int comboLeft = this.textBoxUsername.Left;
+            int comboWidth = Math.Max(140, this.groupBoxFileTransferOptions.Right - comboLeft);
+
             var lblVault = new Label
             {
                 AutoSize = true,
                 Text = "Vault Secret",
                 Font = new Font("Segoe UI", 9F),
-                ForeColor = p.TextPrimary,
-                Location = new Point(14, 464)
+                Location = new Point(this.groupBoxFileTransferOptions.Left, rowTop + 4)
             };
             comboVaultRef = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDown,
-                Location = new Point(105, 460),
-                Size = new Size(369, 23),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                BackColor = p.InputBg,
-                ForeColor = p.TextPrimary
+                Location = new Point(Math.Max(comboLeft, lblVault.Left + lblWidth), rowTop),
+                Size = new Size(comboWidth, rowHeight - 2),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
             comboVaultRef.Items.Add(string.Empty);
             try
@@ -143,8 +146,20 @@ namespace SuperPutty
                 "Optional Vault Reference ID (non-sensitive name only). Used by SSH Tunnel Manager, SFTP, and Telemetry. Never stores plaintext passwords.");
             this.toolTip.SetToolTip(this.textBoxExtraArgs,
                 "Note: -pw is blocked by default for security (enable in Options -> GUI -> Security only if needed). Prefer SSH keys / Pageant or a Vault Secret.");
+
+            int shiftDown = (comboVaultRef.Bottom + gap + 4) - this.buttonImageSelect.Top;
+            if (shiftDown > 0)
+            {
+                // buttonSave and buttonCancel are anchored Bottom|Right, so growing ClientSize.Height moves them down once.
+                // buttonImageSelect is Top|Left, so move it explicitly by the same delta.
+                this.ClientSize = new Size(this.ClientSize.Width, this.ClientSize.Height + shiftDown);
+                this.buttonImageSelect.Top += shiftDown;
+            }
+
             this.Controls.Add(lblVault);
             this.Controls.Add(comboVaultRef);
+            SuperPutty.Gui.ModernTheme.ApplyTheme(this);
+            UpdateExtraArgsHighlight();
 
             this.isInitialized = true;
         }
@@ -455,10 +470,28 @@ namespace SuperPutty
 
        private void textBoxExtraArgs_TextChanged(object sender, EventArgs e)
        {
-           // Highlight legacy -pw in red (SuperPutty Pro blocks -pw at launch for security).
-           textBoxExtraArgs.BackColor = String.IsNullOrEmpty(CommandLineOptions.getcommand(textBoxExtraArgs.Text, "-pw"))
-               ? ModernTheme.Palette.InputBg
-               : Color.LightCoral;
+           UpdateExtraArgsHighlight();
+       }
+
+       private void UpdateExtraArgsHighlight()
+       {
+           bool hasPw = !String.IsNullOrEmpty(CommandLineOptions.getcommand(textBoxExtraArgs.Text, "-pw"));
+           ModernPalette p = ModernTheme.Palette;
+           if (!hasPw)
+           {
+               textBoxExtraArgs.BackColor = p.InputBg;
+               textBoxExtraArgs.ForeColor = p.TextPrimary;
+           }
+           else if (p.IsDark)
+           {
+               textBoxExtraArgs.BackColor = Color.FromArgb(95, 36, 36);
+               textBoxExtraArgs.ForeColor = Color.FromArgb(255, 224, 224);
+           }
+           else
+           {
+               textBoxExtraArgs.BackColor = Color.FromArgb(255, 224, 224);
+               textBoxExtraArgs.ForeColor = Color.FromArgb(120, 20, 20);
+           }
        }
     }
 }

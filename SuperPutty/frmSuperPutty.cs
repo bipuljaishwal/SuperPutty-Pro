@@ -1461,6 +1461,11 @@ namespace SuperPutty
                     if (pp.AppPanel != null && !pp.AppPanel.IsDisposed)
                     {
                         pp.AppPanel.BackColor = ModernTheme.EffectiveTerminalBackground;
+                        if (pp.AppPanel.AppWindowHandle != IntPtr.Zero)
+                        {
+                            ModernTheme.ApplyDwmToHwnd(pp.AppPanel.AppWindowHandle, ModernTheme.Palette.IsDark);
+                            ModernTheme.ApplyScrollBarTheme(pp.AppPanel.AppWindowHandle, ModernTheme.Palette.IsDark);
+                        }
                     }
                 }
             }

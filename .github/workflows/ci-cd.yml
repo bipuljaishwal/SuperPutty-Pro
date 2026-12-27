@@ -205,7 +205,51 @@ jobs:
           Write-Host "All release SHA-256 checksums verified."
           Get-ChildItem artifacts -File | Format-Table Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,2)}}
 
-      - name: Upload assets to draft GitHub Release
+      - name: Compose release notes body
+        if: ${{ inputs.create_release == true }}
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.test.outputs.version }}"
+          $notesFile = ".github/release-notes/v$ver.md"
+          $whatsNew = ""
+          if (Test-Path $notesFile) {
+            $whatsNew = (Get-Content -Raw $notesFile).Trim()
+          } else {
+            Write-Host "No $notesFile found; using commit summary fallback."
+            $prevTag = (git tag --sort=-v:refname | Select-Object -First 1)
+            if ($prevTag) {
+              $whatsNew = (git log "$prevTag..HEAD" --pretty=format:"- %s" -n 20) -join "`n"
+            } else {
+              $whatsNew = (git log --pretty=format:"- %s" -n 10) -join "`n"
+            }
+            if ($whatsNew) {
+              $whatsNew = "### What's New`n`n$whatsNew"
+            }
+          }
+
+          $body = @"
+          ## SuperPutty Pro v$ver
+
+          **Based on SuperPuTTY by Jim Radford (MIT License).**
+          Modified & maintained by Bipul Jaishwal (2026) on **.NET 10 (`net10.0-windows10.0.19041.0`)**.
+
+          $whatsNew
+
+          ### Downloads
+          - **`SuperPutty-Pro-Setup-v$ver.exe`** — Standalone modern installer (win-x64, embedded payload)
+          - **`SuperPutty-Pro-v$ver-win-x64-portable.zip`** — Portable archive (x64)
+          - **`SuperPutty-Pro-v$ver-win-arm64-portable.zip`** — Portable archive (ARM64)
+          - **`SuperPutty-Pro-v$ver-x64.msix`** — Store-ready MSIX (x64)
+          - **`SuperPutty-Pro-v$ver-arm64.msix`** — Store-ready MSIX (ARM64)
+          - **`SuperPutty-Pro-v$ver-winget-manifests.zip`** — Validated Winget multi-file manifests
+          - **`superputty-pro.$ver.nupkg`** — Chocolatey package
+          - **`SHA256SUMS.txt`** — SHA-256 checksums verified by CI and the built-in HTTPS auto-updater
+
+          > **Note:** PuTTY (`putty.exe`) is **not** bundled. Install PuTTY separately (e.g., `winget install PuTTY.PuTTY` or from https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html) and select its path on first launch or in **Tools → Options**.
+          "@
+          Set-Content -Path "artifacts-release-notes.md" -Value $body -Encoding utf8
+
+      - name: Upload assets to GitHub Release
         if: ${{ inputs.create_release == true }}
         uses: softprops/action-gh-release@v2
         with:
@@ -217,23 +261,7 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             artifacts/*
-          body: |
-            ## SuperPutty Pro v${{ needs.test.outputs.version }}
-
-            **Based on SuperPuTTY by Jim Radford (MIT License).**
-            Modified & maintained by Bipul Jaishwal (2026) on **.NET 10 (`net10.0-windows10.0.19041.0`)**.
-
-            ### Downloads
-            - **`SuperPutty-Pro-Setup-v${{ needs.test.outputs.version }}.exe`** — Standalone modern installer (win-x64, embedded payload)
-            - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-win-x64-portable.zip`** — Portable archive (x64)
-            - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-win-arm64-portable.zip`** — Portable archive (ARM64)
-            - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-x64.msix`** — Store-ready MSIX (x64)
-            - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-arm64.msix`** — Store-ready MSIX (ARM64)
-            - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-winget-manifests.zip`** — Validated Winget multi-file manifests
-            - **`superputty-pro.${{ needs.test.outputs.version }}.nupkg`** — Chocolatey package
-
-            > **Note:** PuTTY (`putty.exe`) is **not** bundled. Install PuTTY separately (e.g., `winget install PuTTY.PuTTY` or from https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html) and select its path on first launch or in **Tools → Options**.
-            - **`SHA256SUMS.txt`** — SHA-256 checksums verified by CI and the built-in HTTPS auto-updater
+          body_path: artifacts-release-notes.md
 
   # ============================================================
   # STAGE 3: RELEASE
