@@ -33,7 +33,7 @@
   </Resources>
 
   <Applications>
-    <Application Id="SuperPuttyPro" Executable="SuperPutty.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="SuperPuttyPro" Executable="SuperPuttyPro.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="SuperPutty Pro"
         Description="Modern tabbed SSH, ConPTY, Telnet, SCP, and RDP terminal manager for Windows."

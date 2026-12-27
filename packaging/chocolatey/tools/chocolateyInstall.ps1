@@ -14,7 +14,7 @@ $packageArgs = @{
 
 Install-ChocolateyZipPackage @packageArgs
 
-$exePath = Join-Path $installDir 'SuperPutty.exe'
+$exePath = Join-Path $installDir 'SuperPuttyPro.exe'
 $programsDir = [Environment]::GetFolderPath('Programs')
 $shortcutPath = Join-Path $programsDir 'SuperPutty Pro.lnk'
 Install-ChocolateyShortcut -ShortcutFilePath $shortcutPath -TargetPath $exePath -WorkingDirectory $installDir

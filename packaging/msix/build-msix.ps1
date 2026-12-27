@@ -10,8 +10,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-if (-not (Test-Path "$PayloadDir\SuperPutty.exe")) {
-  throw "SuperPutty.exe not found in PayloadDir: $PayloadDir"
+if (-not (Test-Path "$PayloadDir\SuperPuttyPro.exe")) {
+  throw "SuperPuttyPro.exe not found in PayloadDir: $PayloadDir"
 }
 
 # Normalize to 4-part MSIX version (Major.Minor.Build.Revision)

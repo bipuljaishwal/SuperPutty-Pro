@@ -113,8 +113,8 @@ jobs:
           $x64Zip = "artifacts\SuperPutty-Pro-v$ver-win-x64-portable.zip"
           $armZip = "artifacts\SuperPutty-Pro-v$ver-win-arm64-portable.zip"
 
-          if (-not (Test-Path "stage\win-x64\SuperPutty.exe")) { throw "SuperPutty.exe (win-x64) not found." }
-          if (-not (Test-Path "stage\win-arm64\SuperPutty.exe")) { throw "SuperPutty.exe (win-arm64) not found." }
+          if (-not (Test-Path "stage\win-x64\SuperPuttyPro.exe")) { throw "SuperPuttyPro.exe (win-x64) not found." }
+          if (-not (Test-Path "stage\win-arm64\SuperPuttyPro.exe")) { throw "SuperPuttyPro.exe (win-arm64) not found." }
 
           Compress-Archive -Path "stage\win-x64\*" -DestinationPath $x64Zip -Force
           Compress-Archive -Path "stage\win-arm64\*" -DestinationPath $armZip -Force

@@ -729,7 +729,7 @@ namespace SuperPutty
 
         private void aboutPuttyToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            Process.Start("http://www.chiark.greenend.org.uk/~sgtatham/putty/");
+            SafeProcessLauncher.OpenUrlOrFile(this, "https://www.chiark.greenend.org.uk/~sgtatham/putty/", "PuTTY Website");
         }
 
  

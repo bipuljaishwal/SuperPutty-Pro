@@ -5,7 +5,7 @@ PackageVersion: 1.7.0.0
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
-- RelativeFilePath: SuperPutty.exe
+- RelativeFilePath: SuperPuttyPro.exe
   PortableCommandAlias: superputty-pro
 ReleaseDate: 2026-12-27
 Installers:

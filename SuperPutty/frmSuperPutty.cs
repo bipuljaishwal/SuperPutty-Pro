@@ -1561,7 +1561,16 @@ namespace SuperPutty
 
         private void editSessionsInNotepadToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            Process.Start(XmlEditor ?? "notepad", Path.Combine(SuperPuTTY.Settings.SettingsFolder, "Sessions.XML"));
+            try
+            {
+                string sessionsFile = Path.Combine(SuperPuTTY.Settings.SettingsFolder, "Sessions.XML");
+                Process.Start(new ProcessStartInfo(XmlEditor ?? "notepad", $"\"{sessionsFile}\"") { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Unable to open Sessions.XML:\n" + SensitiveDataRedactor.Redact(ex.Message),
+                    "Edit Sessions", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void reloadSessionsToolStripMenuItem_Click(object sender, EventArgs e)
@@ -2041,21 +2050,34 @@ namespace SuperPutty
 
         private void superPuttyWebsiteToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            Process.Start("https://github.com/jimradford/superputty/");
+            SafeProcessLauncher.OpenUrlOrFile(this, "https://github.com/bipuljaishwal/SuperPutty-Pro", "SuperPutty Pro Website");
         }
 
         private void helpToolStripMenuItem1_Click(object sender, EventArgs e)
         {
-            if (File.Exists(Application.StartupPath + @"\superputty.chm"))
+            string docsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "docs");
+            string pdfPath = Path.Combine(docsDir, "SuperPutty-Pro-Guide.pdf");
+            string mdPath = Path.Combine(docsDir, "USER_GUIDE.md");
+
+            if (File.Exists(pdfPath))
             {
-                Process.Start(Application.StartupPath + @"\superputty.chm");
+                SafeProcessLauncher.OpenUrlOrFile(this, pdfPath, "SuperPutty Pro Documentation");
+            }
+            else if (File.Exists(mdPath))
+            {
+                SafeProcessLauncher.OpenUrlOrFile(this, mdPath, "SuperPutty Pro Documentation");
             }
             else
             {
-                DialogResult result = MessageBox.Show("Local documentation could not be found. Would you like to view the documentation online instead?", "Documentation Not Found", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                DialogResult result = MessageBox.Show(
+                    this,
+                    "Local documentation could not be found. Would you like to view the documentation wiki online instead?",
+                    "Documentation Not Found",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
                 if (result == DialogResult.Yes)
                 {
-                    Process.Start("https://github.com/jimradford/superputty/wiki/Documentation");
+                    SafeProcessLauncher.OpenUrlOrFile(this, "https://github.com/bipuljaishwal/SuperPutty-Pro/wiki", "SuperPutty Pro Wiki");
                 }
             }
         }

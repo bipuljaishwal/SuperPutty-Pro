@@ -29,8 +29,8 @@ public partial class MainWindow : Window
     [
         ("FEATURE HIGHLIGHT", "Windows Terminal-Style Tabs",
             "Sleek rounded tabs with drag-to-reorder, middle-click close, '+' new tab button, and a quick-launch dropdown menu."),
-        ("BUILT-IN PUTTY", "Zero-Setup PuTTY Included",
-            "Official 64-bit PuTTY, PSCP, Plink, and Pageant ship right inside SuperPutty Pro with instant auto-detection."),
+        ("CONPTY & PUTTY", "Bring Your Own PuTTY or ConPTY",
+            "Use your own PuTTY installation or launch native Windows OpenSSH, PowerShell 7, WSL2, and Git Bash directly in tabs."),
         ("SESSION MANAGER", "Search & Import from PuTTY",
             "Find any server instantly and import all saved sessions directly from HKCU\\Software\\SimonTatham\\PuTTY\\Sessions."),
         ("OPEN SOURCE", "Soft Light, Dark & Slate Blue",
@@ -44,7 +44,7 @@ public partial class MainWindow : Window
         InstallPathBox.Text = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Programs",
-            "SuperPuTTY");
+            "SuperPutty Pro");
 
         LoadLicenseText();
         UpdateStepperVisuals();
@@ -326,8 +326,8 @@ public partial class MainWindow : Window
                 Directory.CreateDirectory(targetDir);
             }
 
-            await ReportStepAsync(22, "Extracting core components...", "SuperPutty.exe & runtime libraries",
-                "[CORE] Deploying SuperPuTTY binaries...");
+            await ReportStepAsync(22, "Extracting core components...", "SuperPuttyPro.exe & runtime libraries",
+                "[CORE] Deploying SuperPutty Pro binaries...");
 
             if (_payloadMode == PayloadMode.EmbeddedZip)
             {
@@ -347,7 +347,7 @@ public partial class MainWindow : Window
             else
             {
                 await Task.Delay(650);
-                AppendLog("[PREVIEW] Simulating SuperPutty.exe extraction");
+                AppendLog("[PREVIEW] Simulating SuperPuttyPro.exe extraction");
                 await Task.Delay(500);
                 AppendLog("[PREVIEW] Simulating log4net.dll, Renci.SshNet.dll, WeifenLuo.WinFormsUI.Docking.dll");
             }
@@ -363,7 +363,7 @@ public partial class MainWindow : Window
 
             if (_payloadMode != PayloadMode.PreviewOnly)
             {
-                string exePath = Path.Combine(targetDir, "SuperPutty.exe");
+                string exePath = Path.Combine(targetDir, "SuperPuttyPro.exe");
                 if (File.Exists(exePath))
                 {
                     if (createDesktop)
@@ -415,7 +415,7 @@ public partial class MainWindow : Window
             SummaryModeNotice.Text = _payloadMode == PayloadMode.PreviewOnly
                 ? "Preview Mode completed. Drop a payload.zip into SuperPuttySetup/ and rebuild to create a full standalone installer."
                 : "All files, shortcuts, and metadata were installed cleanly.";
-            ChkLaunchApp.IsEnabled = _payloadMode != PayloadMode.PreviewOnly && File.Exists(Path.Combine(targetDir, "SuperPutty.exe"));
+            ChkLaunchApp.IsEnabled = _payloadMode != PayloadMode.PreviewOnly && File.Exists(Path.Combine(targetDir, "SuperPuttyPro.exe"));
             ChkLaunchApp.IsChecked = ChkLaunchApp.IsEnabled;
 
             GoToStep(4);
@@ -436,7 +436,7 @@ public partial class MainWindow : Window
 
     private async Task EnsureAppClosedAsync()
     {
-        var running = Process.GetProcessesByName("SuperPutty");
+        var running = Process.GetProcessesByName("SuperPuttyPro");
         if (running.Length == 0) return;
 
         var answer = MessageBox.Show(
@@ -572,12 +572,13 @@ public partial class MainWindow : Window
             appKey.SetValue("installed", 1, RegistryValueKind.DWord);
         }
 
-        using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\SuperPuTTY");
+        var appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.8.1.0";
+        using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\SuperPuttyPro");
         key.SetValue("DisplayName", "SuperPutty Pro");
-        key.SetValue("DisplayVersion", "1.6.2.0");
+        key.SetValue("DisplayVersion", appVersion);
         key.SetValue("Publisher", "Bipul Jaishwal");
         key.SetValue("InstallLocation", targetDir);
-        key.SetValue("DisplayIcon", Path.Combine(targetDir, "SuperPutty.exe"));
+        key.SetValue("DisplayIcon", Path.Combine(targetDir, "SuperPuttyPro.exe"));
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
         key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
     }
@@ -654,7 +655,7 @@ public partial class MainWindow : Window
         {
             if (ChkLaunchApp.IsChecked == true)
             {
-                var exePath = Path.Combine(InstallPathBox.Text.Trim(), "SuperPutty.exe");
+                var exePath = Path.Combine(InstallPathBox.Text.Trim(), "SuperPuttyPro.exe");
                 if (File.Exists(exePath))
                 {
                     Process.Start(new ProcessStartInfo(exePath) { UseShellExecute = true });

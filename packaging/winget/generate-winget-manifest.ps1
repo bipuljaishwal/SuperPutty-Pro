@@ -33,7 +33,7 @@ PackageVersion: $ver
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
-- RelativeFilePath: SuperPutty.exe
+- RelativeFilePath: SuperPuttyPro.exe
   PortableCommandAlias: superputty-pro
 ReleaseDate: $date
 Installers:

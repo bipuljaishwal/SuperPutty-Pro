@@ -4,7 +4,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
-    <AssemblyName>SuperPutty</AssemblyName>
+    <AssemblyName>SuperPuttyPro</AssemblyName>
     <RootNamespace>SuperPutty</RootNamespace>
     <StartupObject>SuperPutty.Program</StartupObject>
     <ApplicationIcon>Apps-utilities-terminal.ico</ApplicationIcon>
@@ -35,6 +35,7 @@
   <ItemGroup>
     <Content Include="Apps-utilities-terminal.ico" />
     <None Include="..\License.txt" Link="License.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\docs\**\*" Link="docs\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Remove="Resources\themes\**\*" />
     <None Include="Resources\themes\**\*" Link="themes\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
