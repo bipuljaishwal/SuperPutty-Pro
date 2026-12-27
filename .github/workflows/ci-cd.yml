@@ -211,7 +211,7 @@ jobs:
         with:
           tag_name: v${{ needs.test.outputs.version }}
           name: SuperPutty Pro v${{ needs.test.outputs.version }}
-          draft: true
+          draft: false
           prerelease: ${{ inputs.prerelease }}
           generate_release_notes: true
           fail_on_unmatched_files: true
