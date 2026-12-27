@@ -400,12 +400,12 @@ public partial class MainWindow : Window
             if (_payloadMode != PayloadMode.PreviewOnly)
             {
                 RegisterUninstallEntry(targetDir);
-                AppendLog("[REG] Registered HKCU\\Software\\BJ\\SuperPuTTY and Apps & Features entry.");
+                AppendLog("[REG] Registered HKCU\\Software\\BJ\\SuperPuttyPro and Apps & Features entry.");
             }
             else
             {
                 await Task.Delay(500);
-                AppendLog("[PREVIEW] Would register HKCU\\Software\\BJ\\SuperPuTTY and uninstall entry.");
+                AppendLog("[PREVIEW] Would register HKCU\\Software\\BJ\\SuperPuttyPro and uninstall entry.");
             }
 
             await ReportStepAsync(100, "Finalizing setup...", "Installation complete",
@@ -641,7 +641,7 @@ public partial class MainWindow : Window
 
     private static void RegisterUninstallEntry(string targetDir)
     {
-        using (var appKey = Registry.CurrentUser.CreateSubKey(@"Software\BJ\SuperPuTTY"))
+        using (var appKey = Registry.CurrentUser.CreateSubKey(@"Software\BJ\SuperPuttyPro"))
         {
             appKey.SetValue("installed", 1, RegistryValueKind.DWord);
         }

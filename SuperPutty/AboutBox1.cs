@@ -197,7 +197,7 @@ namespace SuperPutty
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("SuperPutty Pro Version : " + SuperPuTTY.Version);
             sb.AppendLine("Active Theme           : " + ModernTheme.GetDisplayName(ModernTheme.CurrentMode));
-            sb.AppendLine("Registry Key           : HKCU\\Software\\BJ\\SuperPuTTY");
+            sb.AppendLine("Registry Key           : HKCU\\Software\\BJ\\SuperPuttyPro");
             sb.AppendLine("PuTTY Executable       : " + (string.IsNullOrEmpty(SuperPuTTY.Settings.PuttyExe) ? "(not configured)" : SuperPuTTY.Settings.PuttyExe));
             sb.AppendLine("PSCP Executable        : " + (string.IsNullOrEmpty(SuperPuTTY.Settings.PscpExe) ? "(not configured)" : SuperPuTTY.Settings.PscpExe));
             sb.AppendLine("Operating System       : " + Environment.OSVersion.VersionString + (Environment.Is64BitOperatingSystem ? " (64-bit)" : " (32-bit)"));

@@ -1474,9 +1474,66 @@ namespace SuperPutty
             this.Text = string.Format("SuperPutty Pro - {0}", text);
         }
 
+        private SplashScreenForm startupSplash;
+        private double targetStartupOpacity = 1.0;
+
         private void frmSuperPutty_Load(object sender, EventArgs e)
         {
-            this.BeginInvoke(new Action(this.LoadLayout));            
+            targetStartupOpacity = SuperPuTTY.Settings.Opacity > 0.1 ? SuperPuTTY.Settings.Opacity : 1.0;
+
+            // Keep MainForm invisible (still with a valid Win32 HWND for SetParent) while restoring
+            // saved tabs/terminals behind a smooth splash screen so zero connect flicker appears.
+            this.Opacity = 0.0;
+            startupSplash = new SplashScreenForm();
+            startupSplash.Show();
+            startupSplash.Refresh();
+
+            this.BeginInvoke(new Action(this.LoadLayoutWithSplash));
+        }
+
+        private void LoadLayoutWithSplash()
+        {
+            try
+            {
+                startupSplash?.SetStatus("Restoring layout & opening saved sessions...");
+                this.SuspendLayout();
+                try
+                {
+                    this.LoadLayout();
+                }
+                finally
+                {
+                    this.ResumeLayout(true);
+                }
+                startupSplash?.SetStatus("Finalizing workspace...");
+                Application.DoEvents();
+            }
+            finally
+            {
+                // Brief frame settle so child terminals finish their initial paint before reveal.
+                var revealTimer = new System.Windows.Forms.Timer { Interval = 180 };
+                revealTimer.Tick += (s, e) =>
+                {
+                    revealTimer.Stop();
+                    revealTimer.Dispose();
+                    if (!this.IsDisposed)
+                    {
+                        this.Opacity = targetStartupOpacity;
+                        this.Refresh();
+                    }
+                    if (startupSplash != null && !startupSplash.IsDisposed)
+                    {
+                        startupSplash.Close();
+                        startupSplash.Dispose();
+                        startupSplash = null;
+                    }
+                    if (!this.IsDisposed)
+                    {
+                        this.Activate();
+                    }
+                };
+                revealTimer.Start();
+            }
         }
         
         protected override void OnFormClosed(FormClosedEventArgs e)

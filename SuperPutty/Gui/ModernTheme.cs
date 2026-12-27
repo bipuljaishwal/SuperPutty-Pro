@@ -54,7 +54,8 @@ namespace SuperPutty.Gui
     /// </summary>
     public static class ModernTheme
     {
-        private const string ThemeRegPath = @"Software\BJ\SuperPuTTY\Settings";
+        private const string ThemeRegPath = @"Software\BJ\SuperPuttyPro\Settings";
+        private const string LegacyThemeRegPath = @"Software\BJ\SuperPuTTY\Settings";
         private const string ThemeRegValue = "UiTheme";
 
         private static ModernThemeMode currentMode = LoadSavedTheme();
@@ -321,17 +322,20 @@ namespace SuperPutty.Gui
         {
             try
             {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(ThemeRegPath))
+                foreach (string regPath in new[] { ThemeRegPath, LegacyThemeRegPath })
                 {
-                    if (key != null)
+                    using (RegistryKey key = Registry.CurrentUser.OpenSubKey(regPath))
                     {
-                        object val = key.GetValue(ThemeRegValue);
-                        if (val != null)
+                        if (key != null)
                         {
-                            ModernThemeMode parsed;
-                            if (Enum.TryParse(val.ToString(), true, out parsed))
+                            object val = key.GetValue(ThemeRegValue);
+                            if (val != null)
                             {
-                                return parsed;
+                                ModernThemeMode parsed;
+                                if (Enum.TryParse(val.ToString(), true, out parsed))
+                                {
+                                    return parsed;
+                                }
                             }
                         }
                     }
