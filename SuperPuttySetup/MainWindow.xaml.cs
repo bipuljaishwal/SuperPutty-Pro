@@ -27,14 +27,14 @@ public partial class MainWindow : Window
 
     private readonly (string Tag, string Title, string Body)[] _highlights =
     [
-        ("FEATURE HIGHLIGHT", "Tabbed PuTTY & SSH Workspace",
-            "Organize dozens of SSH, Telnet, SCP, and RDP sessions into dockable tabs with instant quick-switch navigation."),
-        ("PRODUCTIVITY", "Built-In Scripting Engine",
-            "Automate repetitive terminal commands across multiple open sessions simultaneously with SuperPuTTY scripting."),
-        ("MODERN SETUP", "Dynamic Installer Experience",
-            "Clean, fast deployment with customizable shortcuts, theme assets, and zero-clutter Windows integration."),
-        ("OPEN SOURCE", "MIT Licensed & Extensible",
-            "Originally created by Jim Radford; modified and modernized with a new installer by Bipul Jaishwal (2026).")
+        ("FEATURE HIGHLIGHT", "Windows Terminal-Style Tabs",
+            "Sleek rounded tabs with drag-to-reorder, middle-click close, '+' new tab button, and a quick-launch dropdown menu."),
+        ("BUILT-IN PUTTY", "Zero-Setup PuTTY Included",
+            "Official 64-bit PuTTY, PSCP, Plink, and Pageant ship right inside SuperPutty Pro with instant auto-detection."),
+        ("SESSION MANAGER", "Search & Import from PuTTY",
+            "Find any server instantly and import all saved sessions directly from HKCU\\Software\\SimonTatham\\PuTTY\\Sessions."),
+        ("OPEN SOURCE", "Soft Light, Dark & Slate Blue",
+            "Switch themes anytime from View → Theme. Originally by Jim Radford; modernized by Bipul Jaishwal (2026).")
     ];
 
     public MainWindow()
@@ -518,7 +518,7 @@ public partial class MainWindow : Window
 
         using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\SuperPuTTY");
         key.SetValue("DisplayName", "SuperPutty Pro");
-        key.SetValue("DisplayVersion", "1.5.0.1");
+        key.SetValue("DisplayVersion", "1.6.0.0");
         key.SetValue("Publisher", "Bipul Jaishwal");
         key.SetValue("InstallLocation", targetDir);
         key.SetValue("DisplayIcon", Path.Combine(targetDir, "SuperPutty.exe"));

@@ -590,9 +590,13 @@ namespace SuperPutty.Gui
             {
                 return true;
             }
+            if (string.Equals(btn.Tag as string, "primary", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
             string txt = (btn.Text ?? string.Empty).Replace("&", string.Empty).Trim().ToLowerInvariant();
             return txt == "ok" || txt == "save" || txt == "connect" || txt == "apply" ||
-                   txt == "accept" || txt == "launch" || txt == "send" || txt == "run";
+                   txt == "accept" || txt == "launch" || txt == "send" || txt == "run" || txt == "import";
         }
 
         private static void StyleDataGridView(DataGridView dgv, ModernPalette p)

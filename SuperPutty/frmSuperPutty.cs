@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2009 - 2015 Jim Radford http://www.jimradford.com
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -101,6 +101,7 @@ namespace SuperPutty
 
             // Apply modern theme & add View -> Theme submenu
             this.InitializeThemeMenu();
+            this.InitializeModernShell();
             ModernTheme.ApplyTheme(this);
             ModernTheme.ThemeChanged += ModernTheme_ThemeChanged;
             this.HandleCreated += (s, e) => ModernTheme.ApplyDwmWindowStyle(this, ModernTheme.Palette.IsDark);
@@ -198,7 +199,106 @@ namespace SuperPutty
             this.toolStripButtonChooseIconGroup.ImageKey = "stop";
         }
 
+        private TerminalTabBar terminalTabBar;
         private ToolStripMenuItem themeMenuRoot;
+        private ToolStripButton btnModernSessionManager;
+        private ToolStripButton btnModernImportPutty;
+
+        private void InitializeModernShell()
+        {
+            // Suppress redundant DockPanel document tab strip in favor of Windows Terminal-style tab bar
+            this.DockPanel.DocumentStyle = DocumentStyle.DockingSdi;
+            this.DockPanel.ShowDocumentIcon = false;
+
+            // Add Windows Terminal-style Tab Bar at top of ContentPanel
+            terminalTabBar = new TerminalTabBar(this.DockPanel);
+            terminalTabBar.NewTabRequested += (s, e) => OpenSessionManagerDialog();
+            terminalTabBar.OpenSessionManagerRequested += (s, e) => OpenSessionManagerDialog();
+            terminalTabBar.ImportFromPuttyRequested += (s, e) => OpenImportFromPuttyDialog();
+            terminalTabBar.ToggleSessionsPaneRequested += (s, e) =>
+            {
+                if (this.sessions != null) this.sessions.ShowWindow(DockState.DockLeft);
+            };
+            this.toolStripContainer1.ContentPanel.Controls.Add(terminalTabBar);
+            terminalTabBar.BringToFront();
+            this.DockPanel.BringToFront();
+
+            // Add Session Manager & Import from PuTTY to File menu
+            ToolStripMenuItem miSessionMgr = new ToolStripMenuItem("Session &Manager...");
+            miSessionMgr.ShortcutKeys = Keys.Control | Keys.Shift | Keys.M;
+            miSessionMgr.Click += (s, e) => OpenSessionManagerDialog();
+
+            ToolStripMenuItem miImportPutty = new ToolStripMenuItem("&Import from PuTTY...");
+            miImportPutty.Click += (s, e) => OpenImportFromPuttyDialog();
+
+            this.fileToolStripMenuItem.DropDownItems.Insert(0, new ToolStripSeparator());
+            this.fileToolStripMenuItem.DropDownItems.Insert(0, miImportPutty);
+            this.fileToolStripMenuItem.DropDownItems.Insert(0, miSessionMgr);
+
+            // Add crisp modern icon buttons to Connect toolbar
+            btnModernSessionManager = new ToolStripButton("Sessions")
+            {
+                DisplayStyle = ToolStripItemDisplayStyle.ImageAndText,
+                ToolTipText = "Open Session Manager (Ctrl+Shift+M)",
+                Margin = new Padding(4, 0, 2, 0)
+            };
+            btnModernSessionManager.Click += (s, e) => OpenSessionManagerDialog();
+
+            btnModernImportPutty = new ToolStripButton("Import PuTTY")
+            {
+                DisplayStyle = ToolStripItemDisplayStyle.ImageAndText,
+                ToolTipText = "Import saved sessions from PuTTY",
+                Margin = new Padding(2, 0, 6, 0)
+            };
+            btnModernImportPutty.Click += (s, e) => OpenImportFromPuttyDialog();
+
+            this.tsConnect.Items.Insert(0, new ToolStripSeparator());
+            this.tsConnect.Items.Insert(0, btnModernImportPutty);
+            this.tsConnect.Items.Insert(0, btnModernSessionManager);
+
+            ApplyModernToolbarIcons();
+        }
+
+        private void ApplyModernToolbarIcons()
+        {
+            ModernPalette p = ModernTheme.Palette;
+            bool darkChrome = p.IsDark || p.Mode == ModernThemeMode.SlateBlue;
+            Color iconFg = darkChrome ? Color.FromArgb(228, 236, 248) : p.TextPrimary;
+
+            if (btnModernSessionManager != null)
+            {
+                btnModernSessionManager.Image = ModernIcons.CreateSearchIcon(16, iconFg);
+            }
+            if (btnModernImportPutty != null)
+            {
+                btnModernImportPutty.Image = ModernIcons.CreateImportIcon(16, p.Accent);
+            }
+            if (this.tbBtnConnect != null)
+            {
+                this.tbBtnConnect.Image = ModernIcons.CreateConnectIcon(16, p.Accent);
+            }
+            if (this.toolStripButtonClearFields != null)
+            {
+                this.toolStripButtonClearFields.Image = ModernIcons.CreateCloseIcon(16, iconFg);
+            }
+        }
+
+        private void OpenSessionManagerDialog()
+        {
+            using (dlgSessionManager dlg = new dlgSessionManager())
+            {
+                dlg.ShowDialog(this);
+            }
+        }
+
+        private void OpenImportFromPuttyDialog()
+        {
+            using (dlgSessionManager dlg = new dlgSessionManager())
+            {
+                dlg.Shown += (s, e) => dlg.ImportFromPutty();
+                dlg.ShowDialog(this);
+            }
+        }
 
         private void InitializeThemeMenu()
         {
@@ -238,6 +338,7 @@ namespace SuperPutty
             }
 
             ModernTheme.ApplyTheme(this);
+            ApplyModernToolbarIcons();
             this.Invalidate(true);
         }
 
@@ -310,7 +411,7 @@ namespace SuperPutty
 
         void UpdateWindowText(string text)
         {
-            this.Text = string.Format("SuperPuTTY - {0}", text);
+            this.Text = string.Format("SuperPutty Pro - {0}", text);
         }
 
         private void frmSuperPutty_Load(object sender, EventArgs e)

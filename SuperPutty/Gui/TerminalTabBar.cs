@@ -1,0 +1,520 @@
+/*
+ * Copyright (c) 2026 Bipul Jaishwal
+ * Licensed under the MIT License (see License.txt).
+ */
+
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Linq;
+using System.Windows.Forms;
+using SuperPutty.Data;
+using WeifenLuo.WinFormsUI.Docking;
+
+namespace SuperPutty.Gui
+{
+    /// <summary>
+    /// Windows Terminal-style modern tab bar synchronized with DockPanel document sessions.
+    /// Supports rounded active tabs, hover states, close buttons, middle-click close,
+    /// drag-to-reorder, '+' new tab button, and '∨' quick-launch dropdown menu.
+    /// </summary>
+    public sealed class TerminalTabBar : Control
+    {
+        private sealed class TabItem
+        {
+            public ToolWindowDocument Document { get; set; }
+            public Rectangle Bounds { get; set; }
+            public Rectangle CloseBounds { get; set; }
+        }
+
+        private readonly DockPanel dockPanel;
+        private readonly List<TabItem> tabs = new List<TabItem>();
+        private Rectangle plusBounds;
+        private Rectangle dropBounds;
+
+        private int hoverTabIndex = -1;
+        private int hoverCloseIndex = -1;
+        private bool hoverPlus;
+        private bool hoverDrop;
+
+        private int dragIndex = -1;
+        private Point dragStart;
+        private bool isDragging;
+
+        public event EventHandler NewTabRequested;
+        public event EventHandler OpenSessionManagerRequested;
+        public event EventHandler ImportFromPuttyRequested;
+        public event EventHandler ToggleSessionsPaneRequested;
+
+        public TerminalTabBar(DockPanel dockPanel)
+        {
+            this.dockPanel = dockPanel;
+            this.Height = 38;
+            this.Dock = DockStyle.Top;
+            this.DoubleBuffered = true;
+            this.Cursor = Cursors.Default;
+            this.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+
+            SetStyle(ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.UserPaint |
+                     ControlStyles.ResizeRedraw, true);
+
+            if (dockPanel != null)
+            {
+                dockPanel.ContentAdded += DockPanel_ContentAdded;
+                dockPanel.ContentRemoved += DockPanel_ContentRemoved;
+                dockPanel.ActiveDocumentChanged += DockPanel_ActiveDocumentChanged;
+            }
+
+            ModernTheme.ThemeChanged += ModernTheme_ThemeChanged;
+            SyncFromDockPanel();
+        }
+
+        private void ModernTheme_ThemeChanged(object sender, EventArgs e)
+        {
+            if (!IsDisposed)
+            {
+                Invalidate();
+            }
+        }
+
+        private void DockPanel_ContentAdded(object sender, DockContentEventArgs e)
+        {
+            ToolWindowDocument doc = e.Content as ToolWindowDocument;
+            if (doc != null)
+            {
+                doc.TextChanged += Document_TextChanged;
+                if (!tabs.Any(t => t.Document == doc))
+                {
+                    tabs.Add(new TabItem { Document = doc });
+                }
+                RecalcLayout();
+                Invalidate();
+            }
+        }
+
+        private void DockPanel_ContentRemoved(object sender, DockContentEventArgs e)
+        {
+            ToolWindowDocument doc = e.Content as ToolWindowDocument;
+            if (doc != null)
+            {
+                doc.TextChanged -= Document_TextChanged;
+                tabs.RemoveAll(t => t.Document == doc);
+                RecalcLayout();
+                Invalidate();
+            }
+        }
+
+        private void DockPanel_ActiveDocumentChanged(object sender, EventArgs e)
+        {
+            Invalidate();
+        }
+
+        private void Document_TextChanged(object sender, EventArgs e)
+        {
+            Invalidate();
+        }
+
+        public void SyncFromDockPanel()
+        {
+            tabs.Clear();
+            if (dockPanel != null)
+            {
+                foreach (IDockContent content in dockPanel.Documents)
+                {
+                    ToolWindowDocument doc = content as ToolWindowDocument;
+                    if (doc != null)
+                    {
+                        doc.TextChanged -= Document_TextChanged;
+                        doc.TextChanged += Document_TextChanged;
+                        tabs.Add(new TabItem { Document = doc });
+                    }
+                }
+            }
+            RecalcLayout();
+            Invalidate();
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            RecalcLayout();
+        }
+
+        private void RecalcLayout()
+        {
+            int leftMargin = 8;
+            int rightReserve = 82; // '+' and '∨' buttons
+            int topPad = 6;
+            int tabH = Height - topPad;
+            int available = Math.Max(80, Width - leftMargin - rightReserve);
+
+            int count = tabs.Count;
+            int tabW = count > 0 ? Math.Min(210, Math.Max(92, available / count)) : 0;
+
+            int x = leftMargin;
+            for (int i = 0; i < count; i++)
+            {
+                Rectangle r = new Rectangle(x, topPad, tabW - 2, tabH);
+                tabs[i].Bounds = r;
+                tabs[i].CloseBounds = new Rectangle(r.Right - 26, r.Y + (r.Height - 20) / 2, 20, 20);
+                x += tabW;
+            }
+
+            int btnY = topPad + (tabH - 26) / 2;
+            plusBounds = new Rectangle(x + 4, btnY, 28, 26);
+            dropBounds = new Rectangle(plusBounds.Right + 2, btnY, 24, 26);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+            ModernPalette p = ModernTheme.Palette;
+            bool darkChrome = p.IsDark || p.Mode == ModernThemeMode.SlateBlue;
+
+            Color barBg = darkChrome ? Color.FromArgb(20, 25, 32) : Color.FromArgb(232, 237, 243);
+            if (p.Mode == ModernThemeMode.SlateBlue)
+            {
+                barBg = Color.FromArgb(35, 50, 72);
+            }
+
+            Color activeTabBg = p.SurfaceBg;
+            Color inactiveTabText = darkChrome ? Color.FromArgb(182, 194, 210) : p.TextSecondary;
+            Color hoverTabBg = darkChrome ? Color.FromArgb(34, 43, 56) : Color.FromArgb(218, 226, 236);
+            Color chromeIcon = darkChrome ? Color.FromArgb(220, 230, 244) : p.TextPrimary;
+
+            using (SolidBrush bg = new SolidBrush(barBg))
+            {
+                g.FillRectangle(bg, ClientRectangle);
+            }
+
+            // Bottom hairline separator under inactive area
+            using (Pen hairline = new Pen(p.BorderSoft, 1f))
+            {
+                g.DrawLine(hairline, 0, Height - 1, Width, Height - 1);
+            }
+
+            ToolWindowDocument activeDoc = dockPanel != null ? dockPanel.ActiveDocument as ToolWindowDocument : null;
+
+            if (tabs.Count == 0)
+            {
+                Rectangle emptyHint = new Rectangle(14, 0, Math.Max(0, plusBounds.Left - 20), Height);
+                using (SolidBrush dot = new SolidBrush(p.Accent))
+                {
+                    g.FillEllipse(dot, 14, Height / 2 - 3, 6, 6);
+                }
+                TextRenderer.DrawText(
+                    g,
+                    "No active sessions — click + to connect",
+                    Font,
+                    new Rectangle(28, 0, Math.Max(0, Width - 120), Height),
+                    inactiveTabText,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            }
+
+            for (int i = 0; i < tabs.Count; i++)
+            {
+                TabItem item = tabs[i];
+                bool isActive = (item.Document == activeDoc);
+                bool isHover = (i == hoverTabIndex);
+                Rectangle r = item.Bounds;
+
+                if (isActive)
+                {
+                    using (GraphicsPath path = TopRoundedRect(new Rectangle(r.X, r.Y, r.Width, r.Height + 1), 7))
+                    using (SolidBrush tb = new SolidBrush(activeTabBg))
+                    {
+                        g.FillPath(tb, path);
+                    }
+                    // Accent top highlight pill (subtle modern Windows Terminal touch)
+                    using (SolidBrush accent = new SolidBrush(p.Accent))
+                    {
+                        g.FillRectangle(accent, r.X + 10, r.Y, Math.Max(0, r.Width - 20), 2);
+                    }
+                }
+                else if (isHover)
+                {
+                    using (GraphicsPath path = TopRoundedRect(new Rectangle(r.X, r.Y + 2, r.Width, r.Height - 2), 6))
+                    using (SolidBrush hb = new SolidBrush(hoverTabBg))
+                    {
+                        g.FillPath(hb, path);
+                    }
+                }
+
+                // Terminal icon inside tab
+                using (Bitmap ico = ModernIcons.CreateTerminalIcon(14, isActive ? p.TextPrimary : inactiveTabText, p.Accent))
+                {
+                    g.DrawImage(ico, r.X + 10, r.Y + (r.Height - 14) / 2, 14, 14);
+                }
+
+                // Tab text
+                string title = item.Document.Text ?? "Terminal";
+                Rectangle textRect = new Rectangle(r.X + 30, r.Y, Math.Max(10, r.Width - 60), r.Height);
+                Font f = isActive ? new Font(Font, FontStyle.Bold) : Font;
+                TextRenderer.DrawText(
+                    g,
+                    title,
+                    f,
+                    textRect,
+                    isActive ? p.TextPrimary : inactiveTabText,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                if (isActive)
+                {
+                    f.Dispose();
+                }
+
+                // Close '×' button
+                if (isActive || isHover)
+                {
+                    Rectangle cb = item.CloseBounds;
+                    bool closeHot = (i == hoverCloseIndex);
+                    if (closeHot)
+                    {
+                        using (GraphicsPath cp = ModernIcons.RoundedRect(cb, 4))
+                        using (SolidBrush cbg = new SolidBrush(Color.FromArgb(220, 72, 72)))
+                        {
+                            g.FillPath(cbg, cp);
+                        }
+                    }
+                    Color xColor = closeHot ? Color.White : (isActive ? p.TextSecondary : inactiveTabText);
+                    using (Bitmap xIco = ModernIcons.CreateCloseIcon(10, xColor))
+                    {
+                        g.DrawImage(xIco, cb.X + 5, cb.Y + 5, 10, 10);
+                    }
+                }
+            }
+
+            // '+' New Tab button
+            DrawActionButton(g, plusBounds, hoverPlus, hoverTabBg);
+            using (Bitmap plus = ModernIcons.CreatePlusIcon(12, chromeIcon))
+            {
+                g.DrawImage(plus, plusBounds.X + (plusBounds.Width - 12) / 2, plusBounds.Y + (plusBounds.Height - 12) / 2, 12, 12);
+            }
+
+            // '∨' Dropdown button
+            DrawActionButton(g, dropBounds, hoverDrop, hoverTabBg);
+            using (Pen dp = new Pen(chromeIcon, 1.6f))
+            {
+                dp.StartCap = LineCap.Round;
+                dp.EndCap = LineCap.Round;
+                dp.LineJoin = LineJoin.Round;
+                float cx = dropBounds.X + dropBounds.Width / 2f;
+                float cy = dropBounds.Y + dropBounds.Height / 2f;
+                g.DrawLines(dp, new[]
+                {
+                    new PointF(cx - 4, cy - 2),
+                    new PointF(cx, cy + 2),
+                    new PointF(cx + 4, cy - 2)
+                });
+            }
+        }
+
+        private static void DrawActionButton(Graphics g, Rectangle bounds, bool hot, Color hoverBg)
+        {
+            if (!hot) return;
+            using (GraphicsPath path = ModernIcons.RoundedRect(bounds, 5))
+            using (SolidBrush b = new SolidBrush(hoverBg))
+            {
+                g.FillPath(b, path);
+            }
+        }
+
+        private static GraphicsPath TopRoundedRect(Rectangle r, int radius)
+        {
+            int d = radius * 2;
+            GraphicsPath path = new GraphicsPath();
+            path.AddArc(r.X, r.Y, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddLine(r.Right, r.Bottom, r.X, r.Bottom);
+            path.CloseFigure();
+            return path;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+
+            if (isDragging && dragIndex >= 0 && dragIndex < tabs.Count)
+            {
+                for (int i = 0; i < tabs.Count; i++)
+                {
+                    if (i != dragIndex && tabs[i].Bounds.Contains(e.Location))
+                    {
+                        TabItem moving = tabs[dragIndex];
+                        tabs.RemoveAt(dragIndex);
+                        tabs.Insert(i, moving);
+                        dragIndex = i;
+                        RecalcLayout();
+                        Invalidate();
+                        break;
+                    }
+                }
+                return;
+            }
+            else if (dragIndex >= 0 && e.Button == MouseButtons.Left &&
+                     (Math.Abs(e.X - dragStart.X) > 6 || Math.Abs(e.Y - dragStart.Y) > 6))
+            {
+                isDragging = true;
+            }
+
+            int oldTab = hoverTabIndex;
+            int oldClose = hoverCloseIndex;
+            bool oldPlus = hoverPlus;
+            bool oldDrop = hoverDrop;
+
+            hoverTabIndex = -1;
+            hoverCloseIndex = -1;
+            hoverPlus = plusBounds.Contains(e.Location);
+            hoverDrop = dropBounds.Contains(e.Location);
+
+            for (int i = 0; i < tabs.Count; i++)
+            {
+                if (tabs[i].Bounds.Contains(e.Location))
+                {
+                    hoverTabIndex = i;
+                    if (tabs[i].CloseBounds.Contains(e.Location))
+                    {
+                        hoverCloseIndex = i;
+                    }
+                    break;
+                }
+            }
+
+            Cursor = (hoverTabIndex >= 0 || hoverPlus || hoverDrop) ? Cursors.Hand : Cursors.Default;
+
+            if (oldTab != hoverTabIndex || oldClose != hoverCloseIndex || oldPlus != hoverPlus || oldDrop != hoverDrop)
+            {
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            hoverTabIndex = -1;
+            hoverCloseIndex = -1;
+            hoverPlus = false;
+            hoverDrop = false;
+            Invalidate();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+
+            if (plusBounds.Contains(e.Location) && e.Button == MouseButtons.Left)
+            {
+                if (NewTabRequested != null) NewTabRequested(this, EventArgs.Empty);
+                return;
+            }
+
+            if (dropBounds.Contains(e.Location) && e.Button == MouseButtons.Left)
+            {
+                ShowQuickMenu();
+                return;
+            }
+
+            for (int i = 0; i < tabs.Count; i++)
+            {
+                if (!tabs[i].Bounds.Contains(e.Location)) continue;
+
+                if (e.Button == MouseButtons.Middle ||
+                    (e.Button == MouseButtons.Left && tabs[i].CloseBounds.Contains(e.Location)))
+                {
+                    ToolWindowDocument doc = tabs[i].Document;
+                    if (doc != null && !doc.IsDisposed)
+                    {
+                        doc.Close();
+                    }
+                    return;
+                }
+
+                if (e.Button == MouseButtons.Left)
+                {
+                    dragIndex = i;
+                    dragStart = e.Location;
+                    isDragging = false;
+                    ToolWindowDocument doc = tabs[i].Document;
+                    if (doc != null && !doc.IsDisposed)
+                    {
+                        doc.Activate();
+                    }
+                    Invalidate();
+                    return;
+                }
+            }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            dragIndex = -1;
+            isDragging = false;
+        }
+
+        private void ShowQuickMenu()
+        {
+            ModernPalette p = ModernTheme.Palette;
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Renderer = new ModernToolStripRenderer(p, isChrome: false, isStatusBar: false);
+
+            ToolStripMenuItem miNew = new ToolStripMenuItem("New Session Tab", ModernIcons.CreatePlusIcon(16, p.TextPrimary));
+            miNew.Click += (s, e) => { if (NewTabRequested != null) NewTabRequested(this, EventArgs.Empty); };
+            menu.Items.Add(miNew);
+
+            ToolStripMenuItem miManager = new ToolStripMenuItem("Session Manager (Search)...", ModernIcons.CreateSearchIcon(16, p.TextPrimary));
+            miManager.Click += (s, e) => { if (OpenSessionManagerRequested != null) OpenSessionManagerRequested(this, EventArgs.Empty); };
+            menu.Items.Add(miManager);
+
+            ToolStripMenuItem miImport = new ToolStripMenuItem("Import from PuTTY...", ModernIcons.CreateImportIcon(16, p.Accent));
+            miImport.Click += (s, e) => { if (ImportFromPuttyRequested != null) ImportFromPuttyRequested(this, EventArgs.Empty); };
+            menu.Items.Add(miImport);
+
+            ToolStripMenuItem miSidebar = new ToolStripMenuItem("Toggle Sessions Sidebar", ModernIcons.CreateSessionsIcon(16, p.TextPrimary));
+            miSidebar.Click += (s, e) => { if (ToggleSessionsPaneRequested != null) ToggleSessionsPaneRequested(this, EventArgs.Empty); };
+            menu.Items.Add(miSidebar);
+
+            // Quick-launch top saved sessions
+            List<SessionData> sessions = SuperPuTTY.GetAllSessions()
+                .OrderBy(x => x.SessionName, StringComparer.OrdinalIgnoreCase)
+                .Take(12)
+                .ToList();
+
+            if (sessions.Count > 0)
+            {
+                menu.Items.Add(new ToolStripSeparator());
+                foreach (SessionData s in sessions)
+                {
+                    SessionData captured = s;
+                    ToolStripMenuItem mi = new ToolStripMenuItem(
+                        string.Format("{0}  ({1})", s.SessionName, s.Host),
+                        ModernIcons.CreateTerminalIcon(14, p.TextSecondary, p.Accent));
+                    mi.Click += (sender, args) => SuperPuTTY.OpenSession(new SessionDataStartInfo { Session = captured });
+                    menu.Items.Add(mi);
+                }
+            }
+
+            menu.Show(this, new Point(dropBounds.Left, dropBounds.Bottom + 2));
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                ModernTheme.ThemeChanged -= ModernTheme_ThemeChanged;
+                if (dockPanel != null)
+                {
+                    dockPanel.ContentAdded -= DockPanel_ContentAdded;
+                    dockPanel.ContentRemoved -= DockPanel_ContentRemoved;
+                    dockPanel.ActiveDocumentChanged -= DockPanel_ActiveDocumentChanged;
+                }
+            }
+            base.Dispose(disposing);
+        }
+    }
+}
