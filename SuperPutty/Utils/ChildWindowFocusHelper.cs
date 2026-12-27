@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows.Forms;
 using log4net;
 using System.Collections.Generic;
@@ -137,6 +137,12 @@ namespace SuperPutty.Utils
                                 else if (m_externalWindow)
                                 {
                                     m_externalWindow = false;
+                                    Form activeForm = Form.ActiveForm;
+                                    if (activeForm != null && activeForm != this.MainForm)
+                                    {
+                                        // An owned dialog (About, Settings, Command Palette, etc.) is active; do not pull MainForm over it.
+                                        return true;
+                                    }
                                     NativeMethods.BringWindowToTop(this.MainForm.Handle);
                                     this.MainForm.FocusActiveDocument("SHELLHOOK");
                                     //return false;

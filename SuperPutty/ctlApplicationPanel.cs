@@ -174,6 +174,12 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
                 this.MoveWindow("RestoreTabSwitch");
             if (this.ExternalProcessCaptured && NativeMethods.GetForegroundWindow() != this.m_AppWin)
             {
+                Form activeForm = Form.ActiveForm;
+                if (activeForm != null && activeForm != SuperPuTTY.MainForm)
+                {
+                    // Do not steal focus from an active owned dialog (About, Settings, Command Palette, etc.).
+                    return false;
+                }
                 settingForeground = true;
                 result = NativeMethods.SetForegroundWindow(this.m_AppWin);
                 if (result)
@@ -203,18 +209,18 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
         {
             if (this.m_AppWin != IntPtr.Zero)
             {
-                // Hide before reparenting and stripping chrome to eliminate connect flash/flicker.
-                NativeMethods.ShowWindow(m_AppWin, NativeMethods.WindowShowStyle.Hide);
+                // Reparent first, then Maximize & MoveWindow(repaint=true) so child is never stuck minimized/hidden.
+                NativeMethods.SetParent(m_AppWin, this.Handle);
+                NativeMethods.ShowWindow(m_AppWin, NativeMethods.WindowShowStyle.Maximize);
 
                 long lStyle = NativeMethods.GetWindowLong(m_AppWin, NativeMethods.GWL_STYLE);
-                lStyle &= ~(NativeMethods.WS_BORDER | NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME);
+                lStyle &= ~NativeMethods.WS_BORDER;
                 if (this.proto == SuperPutty.Data.ConnectionProtocol.VNC)
                     lStyle |= NativeMethods.WS_HSCROLL | NativeMethods.WS_VSCROLL;
                 NativeMethods.SetWindowLong(m_AppWin, NativeMethods.GWL_STYLE, lStyle);
 
-                NativeMethods.SetParent(m_AppWin, this.Handle);
-                NativeMethods.MoveWindow(m_AppWin, 0, 0, Math.Max(1, this.Width), Math.Max(1, this.Height), false);
-                NativeMethods.ShowWindow(m_AppWin, NativeMethods.WindowShowStyle.Show);
+                NativeMethods.MoveWindow(m_AppWin, 0, 0, Math.Max(1, this.Width), Math.Max(1, this.Height), true);
+                NativeMethods.InvalidateRect(m_AppWin, IntPtr.Zero, true);
 
                 NativeMethods.WinEventDelegate lpfnWinEventProc = new NativeMethods.WinEventDelegate(WinEventProc);
                 this.lpfnWinEventProcs.Add(lpfnWinEventProc);
@@ -367,9 +373,10 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
             if (this.TopLevelControl != null)
             {
                 Form form = SuperPuTTY.MainForm;
-                if (form.WindowState == FormWindowState.Minimized || Form.ActiveForm == null)
+                Form activeForm = Form.ActiveForm;
+                if (form.WindowState == FormWindowState.Minimized || activeForm == null || activeForm != form)
                 {
-                    // Do not steal foreground focus when the user clicked another app.
+                    // Do not steal focus from another app OR from an open dialog/palette (About, Settings, Ctrl+K, etc.).
                     return;
                 }
 
@@ -467,7 +474,7 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
                         {
                             FileName = ApplicationName,
                             Arguments = ApplicationParameters,
-                            WindowStyle = ProcessWindowStyle.Minimized
+                            WindowStyle = ProcessWindowStyle.Normal
                         }
                     };
 
