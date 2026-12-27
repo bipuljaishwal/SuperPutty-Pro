@@ -726,6 +726,10 @@ namespace SuperPutty
             {
                 tunnelManagerPanel = new TunnelManagerPanel();
             }
+            if (this.DockPanel.ActiveDocument is ctlPuttyPanel active && active.Session != null)
+            {
+                tunnelManagerPanel.PrefillConnection(active.Session.Host, active.Session.Port, active.Session.Username);
+            }
             tunnelManagerPanel.Show(this.DockPanel, DockState.DockBottom);
         }
 

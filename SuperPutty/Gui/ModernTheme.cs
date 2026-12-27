@@ -214,6 +214,10 @@ namespace SuperPutty.Gui
 
         private sealed class ModernDocumentStripFactory : DockPanelExtender.IDockPaneStripFactory
         {
+            private static readonly System.Reflection.FieldInfo TabStripField =
+                typeof(DockPane).GetField("m_tabStripControl",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
             private readonly DockPanelExtender.IDockPaneStripFactory innerFactory;
 
             public ModernDocumentStripFactory(DockPanelExtender.IDockPaneStripFactory innerFactory)
@@ -223,13 +227,45 @@ namespace SuperPutty.Gui
 
             public DockPaneStripBase CreateDockPaneStrip(DockPane pane)
             {
-                // DockPanelSuite calls this BEFORE pane.DockState is finalized (it may still be Unknown).
-                // Checking AppearanceStyle.Document reliably hides the redundant built-in tab strip.
                 if (pane != null && (pane.Appearance == DockPane.AppearanceStyle.Document || pane.DockState == DockState.Document))
                 {
                     return new HiddenDocumentPaneStrip(pane);
                 }
-                return innerFactory.CreateDockPaneStrip(pane);
+
+                DockPaneStripBase strip = innerFactory.CreateDockPaneStrip(pane);
+                if (pane != null && TabStripField != null)
+                {
+                    // DockPanelSuite creates the strip inside DockPane's constructor before DockState is finalized.
+                    // Swap the strip once the pane enters Document state so TerminalTabBar is always the only tab bar.
+                    pane.DockStateChanged += (s, e) => EnsureDocumentStripHidden(pane);
+                    pane.HandleCreated += (s, e) => EnsureDocumentStripHidden(pane);
+                }
+                return strip;
+            }
+
+            private static void EnsureDocumentStripHidden(DockPane pane)
+            {
+                if (pane == null || pane.IsDisposed || TabStripField == null)
+                {
+                    return;
+                }
+                if (pane.DockState != DockState.Document && pane.Appearance != DockPane.AppearanceStyle.Document)
+                {
+                    return;
+                }
+
+                DockPaneStripBase current = TabStripField.GetValue(pane) as DockPaneStripBase;
+                if (current == null || current is HiddenDocumentPaneStrip)
+                {
+                    return;
+                }
+
+                var hidden = new HiddenDocumentPaneStrip(pane);
+                pane.Controls.Remove(current);
+                TabStripField.SetValue(pane, hidden);
+                pane.Controls.Add(hidden);
+                current.Dispose();
+                pane.PerformLayout();
             }
         }
 

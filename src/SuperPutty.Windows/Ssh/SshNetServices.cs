@@ -100,6 +100,60 @@ namespace SuperPutty.Windows.Ssh
             _sshClient = new SshClient(connectionInfo ?? throw new ArgumentNullException(nameof(connectionInfo)));
         }
 
+        /// <summary>
+        /// Creates a tunnel manager using an SSH private key file and/or password authentication.
+        /// Credentials remain strictly in memory and are never logged or passed via CLI arguments.
+        /// </summary>
+        public static SshNetTunnelManager Create(
+            string host,
+            int port,
+            string username,
+            string? privateKeyPath = null,
+            string? password = null,
+            string? privateKeyPassphrase = null)
+        {
+            if (string.IsNullOrWhiteSpace(host))
+                throw new ArgumentException("SSH host is required.", nameof(host));
+            if (port < 1 || port > 65535)
+                throw new ArgumentOutOfRangeException(nameof(port), "Port must be between 1 and 65535.");
+            if (string.IsNullOrWhiteSpace(username))
+                throw new ArgumentException("SSH username is required.", nameof(username));
+
+            var methods = new List<AuthenticationMethod>();
+            if (!string.IsNullOrWhiteSpace(privateKeyPath))
+            {
+                if (!File.Exists(privateKeyPath))
+                    throw new FileNotFoundException("Private key file was not found.", privateKeyPath);
+
+                PrivateKeyFile keyFile = string.IsNullOrEmpty(privateKeyPassphrase)
+                    ? new PrivateKeyFile(privateKeyPath)
+                    : new PrivateKeyFile(privateKeyPath, privateKeyPassphrase);
+                methods.Add(new PrivateKeyAuthenticationMethod(username, keyFile));
+            }
+            if (!string.IsNullOrEmpty(password))
+            {
+                methods.Add(new PasswordAuthenticationMethod(username, password));
+            }
+            if (methods.Count == 0)
+            {
+                throw new InvalidOperationException("Provide a private key file or password to connect.");
+            }
+
+            var info = new ConnectionInfo(host.Trim(), port, username.Trim(), methods.ToArray())
+            {
+                Timeout = TimeSpan.FromSeconds(15)
+            };
+            return new SshNetTunnelManager(info);
+        }
+
+        public async Task ConnectAsync(CancellationToken cancellationToken = default)
+        {
+            if (!_sshClient.IsConnected)
+            {
+                await _sshClient.ConnectAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         public event EventHandler<TunnelStatus>? StatusChanged;
 
         public IReadOnlyList<TunnelStatus> GetStatuses()

@@ -192,5 +192,46 @@ namespace SuperPuttyUnitTests
             Assert.IsTrue(resolved == ModernThemeMode.ModernDark || resolved == ModernThemeMode.SoftLight);
             Assert.AreEqual("System (Windows)", ModernTheme.GetDisplayName(ModernThemeMode.System));
         }
+
+        [Test, Apartment(System.Threading.ApartmentState.STA)]
+        public void ModernTheme_HidesBuiltInDocumentTabStripWithMultipleTabs()
+        {
+            using (var form = new System.Windows.Forms.Form { Width = 800, Height = 600 })
+            using (var dockPanel = new WeifenLuo.WinFormsUI.Docking.DockPanel { Dock = System.Windows.Forms.DockStyle.Fill })
+            {
+                dockPanel.Theme = ModernTheme.CreateDockPanelTheme();
+                dockPanel.DocumentStyle = WeifenLuo.WinFormsUI.Docking.DocumentStyle.DockingSdi;
+                form.Controls.Add(dockPanel);
+                form.Show();
+
+                using (var doc1 = new SuperPutty.ToolWindowDocument { Text = "Tab 1" })
+                using (var doc2 = new SuperPutty.ToolWindowDocument { Text = "Tab 2" })
+                {
+                    doc1.Show(dockPanel, WeifenLuo.WinFormsUI.Docking.DockState.Document);
+                    doc2.Show(dockPanel, WeifenLuo.WinFormsUI.Docking.DockState.Document);
+                    System.Windows.Forms.Application.DoEvents();
+
+                    Assert.IsNotNull(doc1.Pane);
+                    foreach (var fi in typeof(WeifenLuo.WinFormsUI.Docking.DockPane).GetFields(
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic))
+                    {
+                        if (typeof(WeifenLuo.WinFormsUI.Docking.DockPaneStripBase).IsAssignableFrom(fi.FieldType))
+                        {
+                            NUnit.Framework.TestContext.Out.WriteLine($"DockPane strip field: {fi.Name} ({fi.FieldType.Name})");
+                        }
+                    }
+                    foreach (System.Windows.Forms.Control ctrl in doc1.Pane.Controls)
+                    {
+                        if (ctrl is WeifenLuo.WinFormsUI.Docking.DockPaneStripBase strip)
+                        {
+                            Assert.AreEqual(0, strip.Height,
+                                $"Built-in document strip '{strip.GetType().FullName}' must stay hidden (Visible={strip.Visible}, Appearance={doc1.Pane.Appearance}, DockState={doc1.Pane.DockState}).");
+                            Assert.IsFalse(strip.Visible,
+                                $"Built-in document strip '{strip.GetType().FullName}' must not be visible.");
+                        }
+                    }
+                }
+            }
+        }
     }
 }
