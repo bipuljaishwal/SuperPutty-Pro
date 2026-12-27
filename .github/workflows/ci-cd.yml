@@ -67,8 +67,10 @@ jobs:
       - name: Restore NuGet packages
         run: nuget restore SuperPutty.sln
 
-      - name: Build unit test project (Release)
-        run: msbuild SuperPutty.sln /t:SuperPuttyUnitTests /p:Configuration=Release /p:Platform="Any CPU" /m
+      - name: Build SuperPutty & unit tests (Release)
+        run: |
+          msbuild SuperPutty\SuperPutty.csproj /p:Configuration=Release /p:Platform=AnyCPU /m
+          msbuild SuperPuttyUnitTests\SuperPuttyUnitTests.csproj /p:Configuration=Release /p:Platform=x86 /p:BuildProjectReferences=false /m
 
       - name: Run unit tests (excluding NetworkTest)
         shell: pwsh
