@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <!-- NVIDIA-inspired dark palette -->
+        <!-- Modern dark palette -->
         <Color x:Key="BgDark">#FF0D0F12</Color>
         <Color x:Key="BgPanel">#FF14181E</Color>
         <Color x:Key="BgCard">#FF1A1F27</Color>

@@ -91,6 +91,8 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
             this.ApplicationParameters = "";
             this.ApplicationWorkingDirectory = "";
             this.proto = proto;
+            this.BackColor = SuperPutty.Gui.ModernTheme.Palette.WindowBg;
+            this.DoubleBuffered = true;
             this.bgWinTracker = new System.ComponentModel.BackgroundWorker();
             this.bgWinTracker.WorkerSupportsCancellation = true;
 
@@ -201,18 +203,19 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
         {
             if (this.m_AppWin != IntPtr.Zero)
             {
-                // Set the application as a child of the parent form
-                NativeMethods.SetParent(m_AppWin, this.Handle);
+                // Hide before reparenting and stripping chrome to eliminate connect flash/flicker.
+                NativeMethods.ShowWindow(m_AppWin, NativeMethods.WindowShowStyle.Hide);
 
-                // Show it! (must be done before we set the windows visibility parameters below
-                NativeMethods.ShowWindow(m_AppWin, NativeMethods.WindowShowStyle.Maximize);
-
-                // set window parameters (how it's displayed)
                 long lStyle = NativeMethods.GetWindowLong(m_AppWin, NativeMethods.GWL_STYLE);
-                lStyle &= ~NativeMethods.WS_BORDER;
+                lStyle &= ~(NativeMethods.WS_BORDER | NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME);
                 if (this.proto == SuperPutty.Data.ConnectionProtocol.VNC)
                     lStyle |= NativeMethods.WS_HSCROLL | NativeMethods.WS_VSCROLL;
                 NativeMethods.SetWindowLong(m_AppWin, NativeMethods.GWL_STYLE, lStyle);
+
+                NativeMethods.SetParent(m_AppWin, this.Handle);
+                NativeMethods.MoveWindow(m_AppWin, 0, 0, Math.Max(1, this.Width), Math.Max(1, this.Height), false);
+                NativeMethods.ShowWindow(m_AppWin, NativeMethods.WindowShowStyle.Show);
+
                 NativeMethods.WinEventDelegate lpfnWinEventProc = new NativeMethods.WinEventDelegate(WinEventProc);
                 this.lpfnWinEventProcs.Add(lpfnWinEventProc);
                 uint eventType = (uint)NativeMethods.WinEvents.EVENT_OBJECT_NAMECHANGE;
@@ -364,8 +367,9 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
             if (this.TopLevelControl != null)
             {
                 Form form = SuperPuTTY.MainForm;
-                if (form.WindowState == FormWindowState.Minimized)
+                if (form.WindowState == FormWindowState.Minimized || Form.ActiveForm == null)
                 {
+                    // Do not steal foreground focus when the user clicked another app.
                     return;
                 }
 
@@ -463,7 +467,7 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
                         {
                             FileName = ApplicationName,
                             Arguments = ApplicationParameters,
-                            WindowStyle = ProcessWindowStyle.Maximized
+                            WindowStyle = ProcessWindowStyle.Minimized
                         }
                     };
 

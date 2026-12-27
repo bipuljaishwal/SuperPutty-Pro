@@ -1,6 +1,6 @@
 # SuperPutty Pro
 
-**SuperPutty Pro** is a modern Windows application for managing tabbed PuTTY SSH, Telnet, SCP, and RDP terminals, featuring a built-in scripting language and a sleek, dynamic **NVIDIA-style WPF installer** (`SuperPuttySetup`).
+**SuperPutty Pro** is a modern Windows application for managing tabbed SSH, ConPTY, Telnet, SCP, and RDP terminals, featuring a built-in scripting language and a modern dark-themed WPF installer (`SuperPuttySetup`).
 
 > **Attribution:** Based on SuperPuTTY by **Jim Radford** under the MIT License (`https://github.com/jimradford/superputty`). Modified, rebranded, and modernized on .NET 10 by **Bipul Jaishwal (2026)**.
 
@@ -10,7 +10,7 @@
 
 - **Tabbed Terminal Workspace** — Organize SSH, Telnet, SCP, and RDP sessions in dockable tabs
 - **Built-In Scripting** — Run automated commands across multiple open sessions
-- **Dynamic Modern Installer (`SuperPuttySetup`)** — Dark-themed, NVIDIA-style frameless WPF installer with:
+- **Dynamic Modern Installer (`SuperPuttySetup`)** — Dark-themed frameless WPF installer with:
   - System compatibility check (OS, disk space, package detection)
   - MIT License agreement viewer
   - Express & Custom install options (custom directory, Desktop/Start Menu shortcuts, optional themes)
@@ -34,7 +34,7 @@ Latest releases are published via GitHub Actions on the [Releases page](https://
 | Path | Description |
 |------|-------------|
 | `SuperPutty/` | Main SuperPutty Pro application (.NET 10 WinForms, x64 + ARM64) |
-| `SuperPuttySetup/` | Modern NVIDIA-style WPF installer (.NET 10) |
+| `SuperPuttySetup/` | Modern WPF installer (.NET 10) |
 | `SuperPuttyInstaller/` | Legacy WiX v3 MSI installer definition |
 | `SuperPuttyUnitTests/` | Automated NUnit tests (.NET 10) |
 | `.github/workflows/ci-cd.yml` | Manual GitHub Actions workflow (`Test → Build → Release`) |

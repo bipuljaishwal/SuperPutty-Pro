@@ -18,7 +18,6 @@ namespace SuperPutty
     partial class AboutBox1 : Form
     {
         private const string ProRepoUrl = "https://github.com/bipuljaishwal/SuperPutty-Pro";
-        private const string UpstreamRepoUrl = "https://github.com/jimradford/superputty";
 
         public AboutBox1()
         {
@@ -61,11 +60,7 @@ namespace SuperPutty
             this.linkLabelCompany.Location = new Point(headerX + 1, 94);
             this.linkLabelCompany.LinkColor = p.Accent;
 
-            this.linkLabelCompany2.Text = "Original SuperPuTTY  (Jim Radford — Upstream)";
-            this.linkLabelCompany2.Tag = UpstreamRepoUrl;
-            this.linkLabelCompany2.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-            this.linkLabelCompany2.Location = new Point(headerX + 1, 114);
-            this.linkLabelCompany2.LinkColor = p.Accent;
+            this.linkLabelCompany2.Visible = false;
 
             // Spacious, non-clipping owner-drawn modern TabControl
             this.tabControl1.Location = new Point(22, 148);
@@ -88,16 +83,17 @@ namespace SuperPutty
             this.textBox1.BorderStyle = BorderStyle.None;
             this.textBox1.Font = new Font("Segoe UI", 9.25F);
             this.textBox1.Text =
-                "SuperPutty Pro is a modern tabbed SSH, Telnet, SCP, and RDP session manager for Windows.\r\n" +
-                "Based on SuperPuTTY by Jim Radford (MIT License).\r\n\r\n" +
+                "SuperPutty Pro is a modern tabbed SSH, ConPTY, Telnet, SCP, and RDP session manager for Windows.\r\n\r\n" +
                 "Highlights:\r\n" +
-                "  • Built on .NET 10 (Windows) for x64 and ARM64\r\n" +
-                "  • Windows Terminal-style tab bar with quick-launch menu & drag-to-reorder\r\n" +
-                "  • Built-in Session Manager with instant search & one-click PuTTY session import\r\n" +
-                "  • Bundled PuTTY binaries (auto-detected on first launch — zero manual setup)\r\n" +
-                "  • Soft Light, Modern Dark, and Slate Blue themes (View → Theme)\r\n" +
-                "  • Dynamic NVIDIA-style installer (SuperPuttySetup) & automated CI/CD releases\r\n" +
-                "  • Registry settings stored cleanly under HKCU\\Software\\BJ\\SuperPuTTY";
+                "  • Built on .NET 10 (x64 & ARM64) with PerMonitorV2 High-DPI support\r\n" +
+                "  • Command Palette (Ctrl+K) for sessions, #tags, open tabs, snippets & tools\r\n" +
+                "  • Native Windows ConPTY tabs (OpenSSH, PowerShell 7, WSL2, Git Bash)\r\n" +
+                "  • Quick Reconnect (Enter) with optional exponential-backoff auto-reconnect\r\n" +
+                "  • Encrypted local credential vault (AES-256-GCM + Argon2id + Windows Hello)\r\n" +
+                "  • Dynamic Inventory (Docker, Kubernetes, Tailscale, AWS SSM, Azure VMs)\r\n" +
+                "  • SSH Tunnel Manager (-L / -R / -D), SFTP panel & opt-in AI Helper\r\n" +
+                "  • System, Soft Light, Modern Dark, and Slate Blue themes (View → Theme)\r\n" +
+                "  • SHA-256 verified HTTPS updates & modern installer (SuperPuttySetup)";
 
             this.textBox2.Dock = DockStyle.Fill;
             this.textBox2.BackColor = p.SurfaceBg;
@@ -112,15 +108,13 @@ namespace SuperPutty
             this.richTextBox1.BorderStyle = BorderStyle.None;
             this.richTextBox1.Font = new Font("Segoe UI", 9F);
             this.richTextBox1.Text =
-                "SuperPutty Pro builds upon outstanding open-source software:\r\n\r\n" +
-                "• SuperPuTTY — Original author: Jim Radford (MIT License)\r\n" +
-                "  " + UpstreamRepoUrl + "\r\n\r\n" +
+                "Third-party open-source components (see License tab for MIT license notice):\r\n\r\n" +
                 "• PuTTY — Simon Tatham (MIT License)\r\n" +
-                "  https://www.chiark.greenend.org.uk/~sgtatham/putty/\r\n\r\n" +
                 "• DockPanel Suite — Weifen Luo & contributors (MIT License)\r\n" +
                 "• SSH.NET (Renci.SshNet) — MIT License\r\n" +
-                "• Apache log4net — Apache License 2.0\r\n\r\n" +
-                "Modified, rebranded, and modernized by Bipul Jaishwal (2026).";
+                "• Apache log4net — Apache License 2.0\r\n" +
+                "• Konscious.Security.Cryptography.Argon2 — MIT License\r\n" +
+                "• Microsoft Edge WebView2 SDK — BSD-style License";
 
             this.textBoxSupportText.Dock = DockStyle.Fill;
             this.textBoxSupportText.BackColor = p.SurfaceBg;
@@ -201,8 +195,6 @@ namespace SuperPutty
         {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("SuperPutty Pro Version : " + SuperPuTTY.Version);
-            sb.AppendLine("Maintained By          : Bipul Jaishwal (2026)");
-            sb.AppendLine("Original Author        : Jim Radford (MIT License)");
             sb.AppendLine("Active Theme           : " + ModernTheme.GetDisplayName(ModernTheme.CurrentMode));
             sb.AppendLine("Registry Key           : HKCU\\Software\\BJ\\SuperPuTTY");
             sb.AppendLine("PuTTY Executable       : " + (string.IsNullOrEmpty(SuperPuTTY.Settings.PuttyExe) ? "(not configured)" : SuperPuTTY.Settings.PuttyExe));

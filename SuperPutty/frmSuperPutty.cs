@@ -98,13 +98,25 @@ namespace SuperPutty
             // Enforce exact row order: Menu (Row 0) -> Connect (Row 1) -> Commands (Row 2)
             this.EnforceToolbarRowOrder();
 
+            this.DoubleBuffered = true;
+            this.SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+            this.SuspendLayout();
+
             // Apply modern theme & add View -> Theme submenu
             this.InitializeThemeMenu();
             this.InitializeModernShell();
             ModernTheme.ApplyTheme(this);
             ModernTheme.ThemeChanged += ModernTheme_ThemeChanged;
             this.HandleCreated += (s, e) => ModernTheme.ApplyDwmWindowStyle(this, ModernTheme.Palette.IsDark);
+            this.Deactivate += (s, e) =>
+            {
+                if (!SuperPuTTY.Settings.AlwaysOnTop && this.TopMost)
+                {
+                    this.TopMost = false;
+                }
+            };
             this.FormClosed += (s, e) => ModernTheme.ThemeChanged -= ModernTheme_ThemeChanged;
+            this.ResumeLayout(false);
 
             if (this.DesignMode) return;
 
@@ -151,14 +163,26 @@ namespace SuperPutty
             SuperPuTTY.ReportStatus("Ready");
 
 
-            // Check for updates if enabled. (disabled if compiled with DEBUG)
+            // Check for updates asynchronously after the main window has rendered (non-blocking startup).
             if (SuperPuTTY.Settings.AutoUpdateCheck)
             {
 #if DEBUG
                 Log.Info("Automatic Update Check Disabled in DEBUG mode");
 #else
-                Log.Info("Checking for updates");
-                this.checkForUpdatesToolStripMenuItem_Click(this, new EventArgs());
+                this.Shown += (s, e) =>
+                {
+                    var updateTimer = new System.Windows.Forms.Timer { Interval = 4000 };
+                    updateTimer.Tick += (ts, te) =>
+                    {
+                        updateTimer.Stop();
+                        updateTimer.Dispose();
+                        if (!this.IsDisposed)
+                        {
+                            this.checkForUpdatesToolStripMenuItem_Click(this, EventArgs.Empty);
+                        }
+                    };
+                    updateTimer.Start();
+                };
 #endif
             }
             // Hook into LayoutChanging/Changed
@@ -357,8 +381,16 @@ namespace SuperPutty
             this.viewToolStripMenuItem.DropDownItems.Add(themeMenuRoot);
         }
 
+        private CommandPaletteForm activePalette;
+
         private void OpenCommandPalette()
         {
+            if (activePalette != null && !activePalette.IsDisposed)
+            {
+                activePalette.RequestClose();
+                return;
+            }
+
             var items = new List<CommandPaletteItem>();
             ctlPuttyPanel activePanel = this.DockPanel.ActiveDocument as ctlPuttyPanel;
 
@@ -523,10 +555,21 @@ namespace SuperPutty
                 Execute = () => this.optionsToolStripMenuItem.PerformClick()
             });
 
-            using (var palette = new CommandPaletteForm(items))
+            var palette = new CommandPaletteForm(items);
+            activePalette = palette;
+            palette.FormClosed += (s, e) =>
             {
-                palette.ShowDialog(this);
-            }
+                if (ReferenceEquals(activePalette, palette))
+                {
+                    activePalette = null;
+                }
+                if (!SuperPuTTY.Settings.AlwaysOnTop && this.TopMost)
+                {
+                    this.TopMost = false;
+                }
+            };
+            palette.PositionOverOwner(this);
+            palette.Show(this);
         }
 
         private void ExecuteSnippetOnActiveSession(SuperPutty.Config.SavedSnippet snippet)

@@ -24,28 +24,49 @@ namespace SuperPutty.Gui
     }
 
     /// <summary>
-    /// Keyboard-driven fuzzy-search Command Palette (Ctrl+K) for launching sessions,
-    /// filtering by #tags, switching tabs, running snippets, and invoking quick actions.
+    /// Non-modal, double-buffered, keyboard-driven fuzzy-search Command Palette (Ctrl+K).
+    /// Caches GDI fonts to avoid leaks/stutter and dismisses cleanly when clicking another app.
     /// </summary>
     public sealed class CommandPaletteForm : Form
     {
+        private sealed class SmoothListBox : ListBox
+        {
+            public SmoothListBox()
+            {
+                DoubleBuffered = true;
+                SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+            }
+        }
+
         private readonly List<CommandPaletteItem> allItems;
         private readonly List<CommandPaletteItem> filteredItems = new List<CommandPaletteItem>();
         private readonly TextBox searchBox;
-        private readonly ListBox resultsList;
+        private readonly SmoothListBox resultsList;
         private readonly Label hintLabel;
         private readonly ModernPalette palette;
-        private bool executing;
+        private readonly Font searchFont;
+        private readonly Font titleFont;
+        private readonly Font subFont;
+        private readonly Font badgeFont;
+        private readonly Font hintFont;
+        private bool closing;
 
         public CommandPaletteForm(IEnumerable<CommandPaletteItem> items)
         {
             this.allItems = (items ?? Enumerable.Empty<CommandPaletteItem>()).ToList();
             this.palette = ModernTheme.Palette;
 
+            this.searchFont = new Font("Segoe UI", 12F, FontStyle.Regular);
+            this.titleFont = new Font("Segoe UI", 9.75F, FontStyle.Bold);
+            this.subFont = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+            this.badgeFont = new Font("Segoe UI", 7.5F, FontStyle.Bold);
+            this.hintFont = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+
             this.FormBorderStyle = FormBorderStyle.None;
-            this.StartPosition = FormStartPosition.CenterParent;
+            this.StartPosition = FormStartPosition.Manual;
             this.ShowInTaskbar = false;
             this.KeyPreview = true;
+            this.DoubleBuffered = true;
             this.Size = new Size(640, 420);
             this.BackColor = palette.SurfaceBg;
             this.Padding = new Padding(1);
@@ -85,14 +106,14 @@ namespace SuperPutty.Gui
                 BorderStyle = BorderStyle.None,
                 BackColor = palette.InputBg,
                 ForeColor = palette.TextPrimary,
-                Font = new Font("Segoe UI", 12F, FontStyle.Regular),
+                Font = searchFont,
                 PlaceholderText = "Search sessions, #tags, open tabs, snippets, or actions..."
             };
             searchBox.TextChanged += (s, e) => ApplyFilter();
             searchBox.KeyDown += SearchBox_KeyDown;
             searchContainer.Controls.Add(searchBox);
 
-            resultsList = new ListBox
+            resultsList = new SmoothListBox
             {
                 Dock = DockStyle.Fill,
                 BorderStyle = BorderStyle.None,
@@ -118,9 +139,9 @@ namespace SuperPutty.Gui
             {
                 Dock = DockStyle.Bottom,
                 Height = 24,
-                Text = "↑/↓ navigate  •  Enter run  •  #tag filter  •  Esc close",
+                Text = "↑/↓ navigate  •  Enter run  •  #tag filter  •  Esc / Ctrl+K close",
                 ForeColor = palette.TextMuted,
-                Font = new Font("Segoe UI", 8.5F),
+                Font = hintFont,
                 TextAlign = ContentAlignment.MiddleLeft
             };
 
@@ -132,15 +153,44 @@ namespace SuperPutty.Gui
             outerBorder.Controls.Add(hintLabel);
             this.Controls.Add(outerBorder);
 
-            this.Deactivate += (s, e) =>
-            {
-                if (!executing && !this.IsDisposed)
-                {
-                    this.Close();
-                }
-            };
+            // Non-modal Deactivate safely closes asynchronously so clicking another app never freezes focus.
+            this.Deactivate += (s, e) => RequestClose();
 
             ApplyFilter();
+        }
+
+        public void PositionOverOwner(Form owner)
+        {
+            if (owner == null) return;
+            int x = owner.Left + Math.Max(0, (owner.Width - this.Width) / 2);
+            int y = owner.Top + Math.Max(40, Math.Min(120, (owner.Height - this.Height) / 4));
+            Rectangle workArea = Screen.FromControl(owner).WorkingArea;
+            x = Math.Clamp(x, workArea.Left + 8, Math.Max(workArea.Left + 8, workArea.Right - this.Width - 8));
+            y = Math.Clamp(y, workArea.Top + 8, Math.Max(workArea.Top + 8, workArea.Bottom - this.Height - 8));
+            this.Location = new Point(x, y);
+        }
+
+        public void RequestClose()
+        {
+            if (closing || this.IsDisposed)
+            {
+                return;
+            }
+            closing = true;
+            if (this.IsHandleCreated)
+            {
+                this.BeginInvoke(new Action(() =>
+                {
+                    if (!this.IsDisposed)
+                    {
+                        this.Close();
+                    }
+                }));
+            }
+            else
+            {
+                this.Close();
+            }
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -153,13 +203,14 @@ namespace SuperPutty.Gui
         {
             base.OnShown(e);
             searchBox.Focus();
+            this.Activate();
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (keyData == Keys.Escape)
+            if (keyData == Keys.Escape || keyData == (Keys.Control | Keys.K))
             {
-                this.Close();
+                RequestClose();
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -191,7 +242,7 @@ namespace SuperPutty.Gui
             else if (e.KeyCode == Keys.Escape)
             {
                 e.SuppressKeyPress = true;
-                this.Close();
+                RequestClose();
             }
         }
 
@@ -257,10 +308,22 @@ namespace SuperPutty.Gui
                 return;
             }
 
-            CommandPaletteItem selected = filteredItems[idx];
-            executing = true;
+            Action action = filteredItems[idx].Execute;
+            Form owner = this.Owner;
+            closing = true;
             this.Close();
-            selected.Execute?.Invoke();
+
+            if (action != null)
+            {
+                if (owner != null && owner.IsHandleCreated && !owner.IsDisposed)
+                {
+                    owner.BeginInvoke(action);
+                }
+                else
+                {
+                    action();
+                }
+            }
         }
 
         private void ResultsList_DrawItem(object sender, DrawItemEventArgs e)
@@ -295,7 +358,7 @@ namespace SuperPutty.Gui
             TextRenderer.DrawText(
                 e.Graphics,
                 item.Category,
-                new Font("Segoe UI", 7.5F, FontStyle.Bold),
+                badgeFont,
                 badgeRect,
                 palette.TextSecondary,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
@@ -304,7 +367,7 @@ namespace SuperPutty.Gui
             TextRenderer.DrawText(
                 e.Graphics,
                 item.Title,
-                new Font("Segoe UI", 9.75F, FontStyle.Bold),
+                titleFont,
                 titleRect,
                 palette.TextPrimary,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
@@ -316,10 +379,23 @@ namespace SuperPutty.Gui
             TextRenderer.DrawText(
                 e.Graphics,
                 detail,
-                new Font("Segoe UI", 8.5F),
+                subFont,
                 subRect,
                 palette.TextSecondary,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                searchFont.Dispose();
+                titleFont.Dispose();
+                subFont.Dispose();
+                badgeFont.Dispose();
+                hintFont.Dispose();
+            }
+            base.Dispose(disposing);
         }
     }
 }

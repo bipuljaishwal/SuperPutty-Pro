@@ -223,7 +223,9 @@ namespace SuperPutty.Gui
 
             public DockPaneStripBase CreateDockPaneStrip(DockPane pane)
             {
-                if (pane != null && pane.DockState == DockState.Document)
+                // DockPanelSuite calls this BEFORE pane.DockState is finalized (it may still be Unknown).
+                // Checking AppearanceStyle.Document reliably hides the redundant built-in tab strip.
+                if (pane != null && (pane.Appearance == DockPane.AppearanceStyle.Document || pane.DockState == DockState.Document))
                 {
                     return new HiddenDocumentPaneStrip(pane);
                 }
@@ -237,11 +239,24 @@ namespace SuperPutty.Gui
             {
                 this.Height = 0;
                 this.Visible = false;
+                this.SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true);
             }
 
             protected override int MeasureHeight()
             {
                 return 0;
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                // Intentionally empty: TerminalTabBar renders document tabs.
+            }
+
+            protected override void OnLayout(LayoutEventArgs levent)
+            {
+                if (this.Height != 0) this.Height = 0;
+                if (this.Visible) this.Visible = false;
+                base.OnLayout(levent);
             }
 
             protected override void EnsureTabVisible(IDockContent content) { }
