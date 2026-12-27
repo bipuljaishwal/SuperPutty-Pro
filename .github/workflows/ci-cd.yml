@@ -46,7 +46,7 @@ jobs:
           $inputVersion = "${{ inputs.version }}".Trim()
           if ([string]::IsNullOrWhiteSpace($inputVersion)) {
             $asmInfo = Get-Content "SuperPutty\Properties\AssemblyInfo.cs" -Raw
-            if ($asmInfo -match 'AssemblyVersion\("([^"]+)"\)') {
+            if ($asmInfo -match '(?m)^\s*\[assembly:\s*AssemblyVersion\("([^"]+)"\)\]') {
               $inputVersion = $Matches[1]
             } else {
               $inputVersion = "1.5.0.1"
