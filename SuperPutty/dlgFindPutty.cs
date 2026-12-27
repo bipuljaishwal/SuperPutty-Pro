@@ -213,7 +213,9 @@ namespace SuperPutty
             this.checkSessionTreeFoldersFirst.Checked = SuperPuTTY.Settings.SessiontreeShowFoldersFirst;
             this.checkBoxPersistTsHistory.Checked = SuperPuTTY.Settings.PersistCommandBarHistory;
             this.numericUpDown1.Value = SuperPuTTY.Settings.SaveCommandHistoryDays;
-            this.checkBoxAllowPuttyPWArg.Checked = SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg;
+            this.checkBoxAllowPuttyPWArg.Checked = false;
+            this.checkBoxAllowPuttyPWArg.Enabled = false;
+            this.checkBoxAllowPuttyPWArg.Text = "Allow -pw password arg (disabled for security — use SSH keys/Pageant)";
             this.textBoxPuttyDefaultParameters.Text = SuperPuTTY.Settings.PuttyDefaultParameters;
 
             if (SuperPuTTY.IsFirstRun)
@@ -411,7 +413,7 @@ namespace SuperPutty
                 SuperPuTTY.Settings.SessiontreeShowFoldersFirst = this.checkSessionTreeFoldersFirst.Checked;
                 SuperPuTTY.Settings.PersistCommandBarHistory = this.checkBoxPersistTsHistory.Checked;
                 SuperPuTTY.Settings.SaveCommandHistoryDays = (int)this.numericUpDown1.Value;
-                SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg = this.checkBoxAllowPuttyPWArg.Checked;
+                SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg = false;
                 SuperPuTTY.Settings.PuttyDefaultParameters = this.textBoxPuttyDefaultParameters.Text;
 
                 // save shortcuts

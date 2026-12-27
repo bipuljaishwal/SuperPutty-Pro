@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RootNamespace>SuperPutty.Windows</RootNamespace>
+    <AssemblyName>SuperPutty.Windows</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SSH.NET" Version="2026.0.1" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SuperPutty.Core\SuperPutty.Core.csproj" />
+    <ProjectReference Include="..\SuperPutty.PluginSdk\SuperPutty.PluginSdk.csproj" />
+    <ProjectReference Include="..\SuperPutty.Security\SuperPutty.Security.csproj" />
+  </ItemGroup>
+
+</Project>

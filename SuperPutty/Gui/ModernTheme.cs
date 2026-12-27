@@ -17,7 +17,8 @@ namespace SuperPutty.Gui
     {
         SoftLight = 0,
         ModernDark = 1,
-        SlateBlue = 2
+        SlateBlue = 2,
+        System = 3
     }
 
     public sealed class ModernPalette
@@ -57,7 +58,8 @@ namespace SuperPutty.Gui
         private const string ThemeRegValue = "UiTheme";
 
         private static ModernThemeMode currentMode = LoadSavedTheme();
-        private static ModernPalette currentPalette = BuildPalette(currentMode);
+        private static ModernPalette currentPalette = BuildPalette(ResolveEffectiveMode(currentMode));
+        private static bool systemEventsSubscribed;
 
         public static event EventHandler ThemeChanged;
 
@@ -66,20 +68,115 @@ namespace SuperPutty.Gui
             get { return currentMode; }
         }
 
+        public static ModernThemeMode EffectiveMode
+        {
+            get { return ResolveEffectiveMode(currentMode); }
+        }
+
         public static ModernPalette Palette
         {
             get { return currentPalette; }
         }
 
+        public static void EnsureSystemThemeListener()
+        {
+            if (systemEventsSubscribed)
+            {
+                return;
+            }
+
+            try
+            {
+                SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+                systemEventsSubscribed = true;
+            }
+            catch
+            {
+                // Ignore if system events are unavailable.
+            }
+        }
+
+        public static void DetachSystemThemeListener()
+        {
+            if (!systemEventsSubscribed)
+            {
+                return;
+            }
+
+            try
+            {
+                SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+                systemEventsSubscribed = false;
+            }
+            catch
+            {
+            }
+        }
+
+        private static void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+        {
+            if (currentMode != ModernThemeMode.System)
+            {
+                return;
+            }
+
+            ModernThemeMode resolved = ResolveEffectiveMode(currentMode);
+            if (resolved == currentPalette.Mode)
+            {
+                return;
+            }
+
+            currentPalette = BuildPalette(resolved);
+            EventHandler handler = ThemeChanged;
+            if (handler != null)
+            {
+                handler(null, EventArgs.Empty);
+            }
+        }
+
+        public static bool IsWindowsDarkMode()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                {
+                    if (key != null)
+                    {
+                        object value = key.GetValue("AppsUseLightTheme");
+                        if (value is int intVal)
+                        {
+                            return intVal == 0;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
+        public static ModernThemeMode ResolveEffectiveMode(ModernThemeMode mode)
+        {
+            if (mode == ModernThemeMode.System)
+            {
+                return IsWindowsDarkMode() ? ModernThemeMode.ModernDark : ModernThemeMode.SoftLight;
+            }
+            return mode;
+        }
+
         public static void SetTheme(ModernThemeMode mode, bool persist = true)
         {
-            if (currentMode == mode)
+            EnsureSystemThemeListener();
+
+            ModernThemeMode effective = ResolveEffectiveMode(mode);
+            if (currentMode == mode && currentPalette.Mode == effective)
             {
                 return;
             }
 
             currentMode = mode;
-            currentPalette = BuildPalette(mode);
+            currentPalette = BuildPalette(effective);
 
             if (persist)
             {
@@ -96,7 +193,7 @@ namespace SuperPutty.Gui
         public static ThemeBase CreateDockPanelTheme()
         {
             ThemeBase theme;
-            switch (currentMode)
+            switch (ResolveEffectiveMode(currentMode))
             {
                 case ModernThemeMode.ModernDark:
                     theme = new VS2015DarkTheme();
@@ -158,6 +255,8 @@ namespace SuperPutty.Gui
         {
             switch (mode)
             {
+                case ModernThemeMode.System:
+                    return "System (Windows)";
                 case ModernThemeMode.ModernDark:
                     return "Modern Dark";
                 case ModernThemeMode.SlateBlue:
@@ -191,7 +290,7 @@ namespace SuperPutty.Gui
             {
                 // Fall back to default theme if registry is unavailable.
             }
-            return ModernThemeMode.SoftLight;
+            return ModernThemeMode.System;
         }
 
         private static void SaveTheme(ModernThemeMode mode)

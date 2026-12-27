@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2009 - 2015 Jim Radford http://www.jimradford.com
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -26,6 +26,7 @@ using System.Diagnostics;
 using System.Threading;
 using System.Text.RegularExpressions;
 using SuperPutty.Data;
+using SuperPutty.Utils;
 
 
 namespace SuperPutty
@@ -413,11 +414,13 @@ namespace SuperPutty
         
         static string MakeArgs(SessionData session, bool includePassword, string path)
         {
+            if (!String.IsNullOrEmpty(session.Password))
+            {
+                Logger.Log("Password CLI argument (-pw) is disabled in SuperPutty Pro. Use Pageant / SSH keys or interactive authentication.");
+            }
+
             string args = "-ls "; // default arguments
             args += !String.IsNullOrEmpty(session.PuttySession) ? "-load \"" + session.PuttySession + "\" " : "";
-            args += !String.IsNullOrEmpty(session.Password) && session.Password.Length > 0 
-                ? "-pw " + (includePassword ? session.Password : "XXXXX") + " " 
-                : "";
             args += "-P " + session.Port + " ";
             args += !String.IsNullOrEmpty(session.Username) ? session.Username + "@" : "";
             args += session.Host + ":\"" + path + "\"";
@@ -441,6 +444,8 @@ namespace SuperPutty
             }
 
             // put the copy operation in the background since it could take a long long time
+            CancellationTokenSource cancelCts = new CancellationTokenSource();
+            m_CancelTransferCts = cancelCts;
             m_PscpThread = new Thread(delegate()
             {
                 Process processCopyToRemote = new Process();
@@ -453,19 +458,19 @@ namespace SuperPutty
                     processCopyToRemote.StartInfo.FileName = SuperPuTTY.Settings.PscpExe;
                     processCopyToRemote.StartInfo.CreateNoWindow = true;
                     // process the various options from the session object and convert them into arguments pscp can understand
+                    if (!String.IsNullOrEmpty(m_Session.Password))
+                    {
+                        Logger.Log("Password CLI argument (-pw) is disabled in SuperPutty Pro. Use Pageant / SSH keys or interactive authentication.");
+                    }
                     string args = "-r -agent "; // default arguments
                     args += !String.IsNullOrEmpty(m_Session.PuttySession)
                         ? "-load \"" + m_Session.PuttySession + "\" "
-                        : "";
-                    //args += "-l " + Session.Username + " ";
-                    args += !String.IsNullOrEmpty(m_Session.Password) && m_Session.Password.Length > 0
-                        ? "-pw " + m_Session.Password + " "
                         : "";
                     args += "-P " + m_Session.Port + " ";
                     args += "\"" + files[0] + "\" ";
                     args += !String.IsNullOrEmpty(m_Session.Username) ? m_Session.Username + "@" : "";
                     args += m_Session.Host + ":" + target;
-                    Logger.Log("Args: '{0} {1}'", processCopyToRemote.StartInfo.FileName, args);
+                    Logger.Log("Args: '{0} {1}'", processCopyToRemote.StartInfo.FileName, SensitiveDataRedactor.Redact(args));
                     processCopyToRemote.StartInfo.Arguments = args;
                     processCopyToRemote.StartInfo.UseShellExecute = false;
 
@@ -498,12 +503,36 @@ namespace SuperPutty
 
                     processCopyToRemote.Start();
                     processCopyToRemote.BeginOutputReadLine();
-                    processCopyToRemote.WaitForExit();
+                    using (cancelCts.Token.Register(() =>
+                    {
+                        try
+                        {
+                            if (!processCopyToRemote.HasExited)
+                                processCopyToRemote.Kill(true);
+                        }
+                        catch { }
+                    }))
+                    {
+                        processCopyToRemote.WaitForExit();
+                    }
                 }
-                catch (ThreadAbortException)
+                catch (OperationCanceledException)
                 {
-                    if (!processCopyToRemote.HasExited)
-                        processCopyToRemote.Kill();
+                    try
+                    {
+                        if (!processCopyToRemote.HasExited)
+                            processCopyToRemote.Kill(true);
+                    }
+                    catch { }
+                }
+                finally
+                {
+                    processCopyToRemote.Dispose();
+                    cancelCts.Dispose();
+                    if (ReferenceEquals(m_CancelTransferCts, cancelCts))
+                    {
+                        m_CancelTransferCts = null;
+                    }
                 }
             })
             {
@@ -514,10 +543,18 @@ namespace SuperPutty
             m_PscpThread.Start();
         }
 
+        private CancellationTokenSource m_CancelTransferCts;
+
         internal void CancelTransfers()
         {
-            Logger.Log("Aborting Transfer in CancelTransfer");
-            m_PscpThread.Abort();
+            Logger.Log("Canceling Transfer in CancelTransfer");
+            try
+            {
+                m_CancelTransferCts?.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
     }
 }

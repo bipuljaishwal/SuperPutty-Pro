@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using SuperPutty.Data;
@@ -59,14 +59,14 @@ namespace SuperPutty.Utils
             }
             catch (Exception ex)
             {
-                Log.Error(string.Format("Error parsing args [{0}]", String.Join(" ", args)), ex);
+                Log.Error(string.Format("Error parsing args [{0}]", SensitiveDataRedactor.RedactArgs(args)), ex);
                 this.IsValid = false;
             }
         }
 
         void Parse(string[] args)
         {
-            Log.InfoFormat("CommandLine: [{0}]", String.Join(" ", args));
+            Log.InfoFormat("CommandLine: [{0}]", SensitiveDataRedactor.RedactArgs(args));
             Queue<string> queue = new Queue<string>(args);
             string arg = null;
             while(queue.Count > 0)
@@ -115,7 +115,14 @@ namespace SuperPutty.Utils
                         this.UserName = queue.Dequeue();
                         break;
                     case "-pw":
-                        this.Password = queue.Dequeue();
+                    case "-pwfile":
+                    case "--password":
+                    case "-password":
+                        if (queue.Count > 0)
+                        {
+                            queue.Dequeue();
+                        }
+                        Log.WarnFormat("CLI secret argument '{0}' is disabled and ignored in SuperPutty Pro. Use SSH keys/Pageant or interactive login.", arg);
                         break;
                     case "-load":
                         this.PuttySession = queue.Dequeue();
@@ -233,7 +240,6 @@ namespace SuperPutty.Utils
                         Port = this.Port.GetValueOrDefault(22),
                         Proto = this.Protocol.GetValueOrDefault(ConnectionProtocol.SSH),
                         Username = this.UserName,
-                        Password = this.Password,
                         PuttySession = this.PuttySession
                     },
                     UseScp = this.UseScp
@@ -260,8 +266,8 @@ namespace SuperPutty.Utils
             sb.AppendLine("  SuperPutty.exe -session SESSION");
             sb.AppendLine("  SuperPutty.exe -layout LAYOUT");
             sb.AppendLine("  SuperPutty.exe -load SETTINGS");
-            sb.AppendLine("  SuperPutty.exe -PROTO -P PORT -l USER -pw PASSWORD -load SETTINGS HOST");
-            sb.AppendLine("  SuperPutty.exe -l USER -pw PASSWORD -load SETTINGS PROTO://HOST:PORT");
+            sb.AppendLine("  SuperPutty.exe -PROTO -P PORT -l USER -load SETTINGS HOST");
+            sb.AppendLine("  SuperPutty.exe -l USER -load SETTINGS PROTO://HOST:PORT");
             sb.AppendLine();
             sb.AppendLine("Options:");
             sb.AppendLine();
@@ -270,16 +276,18 @@ namespace SuperPutty.Utils
             sb.AppendLine("  SETTINGS\t - Putty Saved Session Profile");
             sb.AppendLine("  PROTO\t\t - Protocol - (ssh|ssh2|telnet|serial|raw|scp|cygterm|rlogin|mintty|vnc)");
             sb.AppendLine("  USER\t\t - User name");
-            sb.AppendLine("  PASSWORD\t - Login Password");
             sb.AppendLine("  HOST\t\t - Hostname");
+            sb.AppendLine();
+            sb.AppendLine("Security note: Passing passwords via CLI flags (-pw) is disabled.");
+            sb.AppendLine("Use SSH keys with Pageant or interactive authentication instead.");
             sb.AppendLine();
             sb.AppendLine("Examples:");
             sb.AppendLine();
             sb.AppendLine("  SuperPutty.exe -session nyc-qa-1");
             sb.AppendLine("  SuperPutty.exe -layout prod");
-            sb.AppendLine("  SuperPutty.exe -ssh -P 22 -l homer -pw springfield -load pp1 prod-reactor");
+            sb.AppendLine("  SuperPutty.exe -ssh -P 22 -l homer -load pp1 prod-reactor");
             sb.AppendLine("  SuperPutty.exe -vnc stewie01");
-            sb.AppendLine("  SuperPutty.exe -l peter -pw griffin stewie01");
+            sb.AppendLine("  SuperPutty.exe -l peter stewie01");
             sb.AppendLine("  SuperPutty.exe -load localhost");
             
             return sb.ToString();

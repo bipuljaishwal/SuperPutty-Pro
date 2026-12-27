@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using SuperPutty.Data;
 using log4net;
@@ -88,25 +88,25 @@ namespace SuperPutty.Utils
             // attempt to parse env vars
             this.Args = this.Args.Contains('%') ? TryParseEnvVars(this.Args) : this.Args;
 
-            Log.InfoFormat("Putty Args: '{0}'", argsToLog ?? this.Args);
+            Log.InfoFormat("Putty Args: '{0}'", SensitiveDataRedactor.Redact(argsToLog ?? this.Args));
         }
 
         static string MakeArgs(SessionData session, bool includePassword)
         {
-            if (!String.IsNullOrEmpty(session.Password) && includePassword && !SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
-                Log.Warn("SuperPuTTY is set to NOT allow the use of the -pw <password> argument, this can be overriden in Tools -> Options -> GUI");
+            if (!String.IsNullOrEmpty(session.Password))
+            {
+                Log.Warn("Password CLI argument (-pw) is disabled in SuperPutty Pro. Use Pageant / SSH keys or interactive authentication.");
+            }
 
             string args = "-" + session.Proto.ToString().ToLower() + " ";
-            args += !String.IsNullOrEmpty(session.Password) && session.Password.Length > 0 && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg 
-                ? "-pw " + (includePassword ? session.Password : "XXXXX") + " " 
-                : "";
             args += "-P " + session.Port + " ";
             args += !String.IsNullOrEmpty(session.PuttySession) ? "-load \"" + session.PuttySession + "\" " : "";
 
-            args += !String.IsNullOrEmpty(SuperPuTTY.Settings.PuttyDefaultParameters) ? SuperPuTTY.Settings.PuttyDefaultParameters + " " : "";
+            string defaultParams = CommandLineOptions.replacePassword(SuperPuTTY.Settings.PuttyDefaultParameters, "");
+            args += !String.IsNullOrEmpty(defaultParams) ? defaultParams + " " : "";
 
-            //If extra args contains the password, delete it (it's in session.password)
-            string extraArgs = CommandLineOptions.replacePassword(session.ExtraArgs,"");            
+            // Strip any legacy -pw argument from ExtraArgs so secrets are never passed on the command line.
+            string extraArgs = CommandLineOptions.replacePassword(session.ExtraArgs, "");
             args += !String.IsNullOrEmpty(extraArgs) ? extraArgs + " " : "";
             args += !String.IsNullOrEmpty(session.Username) && session.Username.Length > 0 ? " -l " + session.Username + " " : "";
             args += session.Host;

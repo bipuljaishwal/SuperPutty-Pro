@@ -36,6 +36,7 @@ using System.Web;
 using System.Text.RegularExpressions;
 using System.Net;
 using System.Text;
+using System.Xml;
 
 namespace SuperPutty.Data
 {
@@ -340,6 +341,35 @@ namespace SuperPutty.Data
         [Description("Local path used in file transfer")]
         public string LocalPath { get; set; }
 
+        [XmlAttribute]
+        [DisplayName("Tags")]
+        [Description("Comma-separated session tags (e.g. prod, web, db).")]
+        public string Tags { get; set; }
+
+        public bool HasTag(string tag)
+        {
+            if (string.IsNullOrWhiteSpace(tag) || string.IsNullOrWhiteSpace(this.Tags))
+            {
+                return false;
+            }
+
+            string trimmed = tag.Trim().TrimStart('#');
+            string[] parts = this.Tags.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (string part in parts)
+            {
+                if (string.Equals(part.Trim().TrimStart('#'), trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public bool IsProductionTagged()
+        {
+            return HasTag("prod") || HasTag("production");
+        }
+
 
         /// <summary>Construct a new session data object</summary>
         /// <param name="sessionName">A string representing the name of the session</param>
@@ -428,13 +458,12 @@ namespace SuperPutty.Data
                 try
                 {
                     var uri = new Uri(location);
-                    HttpWebRequest req = WebRequest.CreateHttp(uri);
-                    var response = req.GetResponse();
-                    using (StreamReader r = new StreamReader(response.GetResponseStream()))
+                    using (Stream stream = httpRequest.SharedClient.GetStreamAsync(uri).GetAwaiter().GetResult())
+                    using (XmlReader reader = SafeXml.CreateReader(stream))
                     {
-                        sessions = (List<SessionData>)s.Deserialize(r);
+                        sessions = (List<SessionData>)s.Deserialize(reader);
                     }
-                    Log.InfoFormat("Loaded {0} sessions from {1}", sessions.Count, location);
+                    Log.InfoFormat("Loaded {0} sessions from {1}", sessions.Count, SensitiveDataRedactor.Redact(location));
 
                     //convert any relative paths to absolute paths based on the URL of the parent file
                     foreach(var session in sessions)
@@ -446,13 +475,13 @@ namespace SuperPutty.Data
                         
                         if(!string.IsNullOrEmpty(session.CollectionLocation))
                         {
-                            session.SPSLFileName = new Uri(uri, session.CollectionLocation).ToString();
+                            session.CollectionLocation = new Uri(uri, session.CollectionLocation).ToString();
                         }
                     }
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    Log.WarnFormat("Could not load sessions, URL did not return a success status code. file={0}", location);
+                    Log.WarnFormat("Could not load sessions from URL {0}: {1}", SensitiveDataRedactor.Redact(location), ex.Message);
                 }
             }
             else
@@ -464,9 +493,9 @@ namespace SuperPutty.Data
 
                 if (File.Exists(location))
                 {
-                    using (StreamReader r = new StreamReader(location))
+                    using (XmlReader reader = SafeXml.CreateReader(location))
                     {
-                        sessions = (List<SessionData>)s.Deserialize(r);
+                        sessions = (List<SessionData>)s.Deserialize(reader);
                     }
                     Log.InfoFormat("Loaded {0} sessions from {1}", sessions.Count, location);
                 }

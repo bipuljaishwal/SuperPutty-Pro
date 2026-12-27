@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using SuperPutty.Data;
 using log4net;
@@ -15,6 +15,7 @@ namespace SuperPutty.Scp
         public event EventHandler Update;
 
         private Thread thread = null;
+        private CancellationTokenSource cancellationTokenSource = null;
         Status status = Status.Initializing;
 
         public FileTransfer(PscpOptions options, FileTransferRequest request)
@@ -34,6 +35,8 @@ namespace SuperPutty.Scp
                     Log.InfoFormat("Starting transfer, id={0}", this.Id);
 
                     this.StartTime = DateTime.Now;
+                    this.cancellationTokenSource?.Dispose();
+                    this.cancellationTokenSource = new CancellationTokenSource();
 
                     this.thread = new Thread(this.DoTransfer) {IsBackground = false};
                     this.thread.Start();
@@ -54,7 +57,7 @@ namespace SuperPutty.Scp
                 if (CanCancel(this.TransferStatus))
                 {
                     Log.InfoFormat("Canceling active transfer, id={0}", this.Id);
-                    this.thread.Abort();
+                    this.cancellationTokenSource?.Cancel();
                     Log.InfoFormat("Canceled active transfer, id={0}", this.Id);
                     this.UpdateStatus(this.PercentComplete, Status.Canceled, "Canceled");
                 }
@@ -97,7 +100,8 @@ namespace SuperPutty.Scp
                             msg = string.Format("{0}, ({1} KB, {2})", s.Filename, s.BytesTransferred, s.TimeLeft);
                         }
                         this.UpdateStatus(s.PercentComplete, Status.Running, msg);
-                    });
+                    },
+                    this.cancellationTokenSource != null ? this.cancellationTokenSource.Token : CancellationToken.None);
 
                 this.EndTime = DateTime.Now;
                 switch (res.StatusCode)

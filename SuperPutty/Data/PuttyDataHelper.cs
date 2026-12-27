@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Microsoft.Win32;
 using System.Web;
@@ -6,6 +6,7 @@ using log4net;
 using System.Xml;
 using System.IO;
 using System.Linq;
+using SuperPutty.Utils;
 
 namespace SuperPutty.Data
 {
@@ -87,8 +88,7 @@ namespace SuperPutty.Data
                 return sessions;
             }
 
-            XmlDocument doc = new XmlDocument();
-            doc.Load(fileExport);
+            XmlDocument doc = SafeXml.LoadDocument(fileExport);
 
 
             XmlNodeList connections = doc.DocumentElement.SelectNodes("//connection[@type='PuTTY']");

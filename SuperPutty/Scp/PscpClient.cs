@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -164,18 +164,18 @@ namespace SuperPutty.Scp
                 sb.AppendFormat("-load \"{0}\" ", session.PuttySession);
             }
 
-            //only send the password if AllowPlainTextPuttyPasswordArg is checked
-            if (!String.IsNullOrEmpty(password) && !SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
-                Log.Warn("SuperPuTTY is set to NOT allow the use of the -pw <password> argument, this can be overriden in Tools -> Options -> GUI");
-            //fix: use the parameter "password"
-            if (!string.IsNullOrEmpty(password) && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
+            if (!string.IsNullOrEmpty(password))
             {
-                sb.AppendFormat("-pw {0} ", password);
+                Log.Warn("Password CLI argument (-pw) is disabled in SuperPutty Pro. Use Pageant / SSH keys or interactive authentication.");
             }
-            
+
             if (!string.IsNullOrEmpty(session.ExtraArgs))
             {
-                sb.AppendFormat(" {0} ", session.ExtraArgs);
+                string sanitizedExtraArgs = CommandLineOptions.replacePassword(session.ExtraArgs, "");
+                if (!string.IsNullOrWhiteSpace(sanitizedExtraArgs))
+                {
+                    sb.AppendFormat(" {0} ", sanitizedExtraArgs);
+                }
             }
 
             sb.AppendFormat("-P {0} ", session.Port);
@@ -197,17 +197,17 @@ namespace SuperPutty.Scp
         /// <returns></returns>
         public FileTransferResult CopyFiles(List<BrowserFileInfo> sourceFiles, BrowserFileInfo target, TransferUpdateCallback callback)
         {
+            return CopyFiles(sourceFiles, target, callback, CancellationToken.None);
+        }
+
+        public FileTransferResult CopyFiles(List<BrowserFileInfo> sourceFiles, BrowserFileInfo target, TransferUpdateCallback callback, CancellationToken cancellationToken)
+        {
             lock(this)
             {
-                // Known Issues:
-                // - If a large exe (or other file that the OS will virus scan) is tranfered, the operation will timeout.
-                //   After completion, the OS seems to block on the final write (while scanning).  During this time the process looks like it's
-                //   hanging and the timeout logic kicks in.  Hacked in "completed" logic into inlineOut/Err handlers but this is awkward
-                
                 FileTransferResult result = new FileTransferResult();
 
                 string args = ToArgs(this.Session, this.Session.Password, sourceFiles, target);
-                string argsToLog = ToArgs(this.Session, "XXXXX", sourceFiles, target);
+                string argsToLog = SensitiveDataRedactor.Redact(ToArgs(this.Session, string.Empty, sourceFiles, target));
                 ScpLineParser parser = new ScpLineParser();
                 RunPscp(
                     result, args, argsToLog, 
@@ -225,7 +225,7 @@ namespace SuperPutty.Scp
                         }
                         return completed;
                     }, 
-                    null, null);
+                    null, null, cancellationToken);
 
                 return result;
             }
@@ -242,11 +242,15 @@ namespace SuperPutty.Scp
             }
             if (!String.IsNullOrEmpty(password))
             {
-                sb.Append("-pw ").Append(password).Append(" ");
+                Log.Warn("Password CLI argument (-pw) is disabled in SuperPutty Pro. Use Pageant / SSH keys or interactive authentication.");
             }
             if (!string.IsNullOrEmpty(session.ExtraArgs))
             {
-                sb.AppendFormat(" {0} ", session.ExtraArgs);
+                string sanitizedExtraArgs = CommandLineOptions.replacePassword(session.ExtraArgs, "");
+                if (!string.IsNullOrWhiteSpace(sanitizedExtraArgs))
+                {
+                    sb.AppendFormat(" {0} ", sanitizedExtraArgs);
+                }
             }
             sb.AppendFormat("-P {0} ", session.Port);
 
@@ -290,7 +294,8 @@ namespace SuperPutty.Scp
             string argsToLog, 
             Func<string, bool> inlineOutHandler, 
             Func<string, bool> inlineErrHandler, 
-            Action<string[]> successOutHandler)
+            Action<string[]> successOutHandler,
+            CancellationToken cancellationToken = default)
         {
             if (!File.Exists(this.Options.PscpLocation))
             {
@@ -315,10 +320,17 @@ namespace SuperPutty.Scp
                 Timer timeoutTimer = null;
                 AsyncStreamReader outReader = null;
                 AsyncStreamReader errReader = null;
+                CancellationTokenRegistration cancelReg = default;
                 try
                 {
+                    cancelReg = cancellationToken.Register(() =>
+                    {
+                        result.SetError("Transfer canceled", null);
+                        SafeKill(proc);
+                    });
+
                     // Start pscp
-                    Log.InfoFormat("Starting process: file={0}, args={1}", this.Options.PscpLocation, argsToLog);
+                    Log.InfoFormat("Starting process: file={0}, args={1}", this.Options.PscpLocation, SensitiveDataRedactor.Redact(argsToLog));
                     proc.Start();
 
                     // Timeout when no output is received
@@ -409,7 +421,7 @@ namespace SuperPutty.Scp
                         }
                         else if (output.Contains(PUTTY_ARGUMENTS_HELP_HEADER))
                         {
-                            result.SetErrorFormat("Invalid arguments sent to pscp, args={0}, output={1}", args, output);
+                            result.SetErrorFormat("Invalid arguments sent to pscp, args={0}, output={1}", argsToLog, String.Join("|", output));
                         }
                         else if (err.Contains(PUTTY_HOST_DOES_NOT_EXIST))
                         {
@@ -423,6 +435,7 @@ namespace SuperPutty.Scp
                 }
                 finally
                 {
+                    cancelReg.Dispose();
                     SafeKill(proc);
                     SafeDispose(timeoutTimer, proc, outReader, errReader);
                 }
@@ -514,6 +527,7 @@ namespace SuperPutty.Scp
                 this.Reader = reader;
                 this.DataUpdatedHandler = dataUpdated;
                 this.Lines = new List<string>();
+                this.stopRequested = false;
 
                 this.Thread = new Thread(this.ReadAll) {IsBackground = true};
                 this.Thread.Start();
@@ -528,7 +542,7 @@ namespace SuperPutty.Scp
                     // read char-by-char at first 10 lines
                     int linesRead = 0;
                     StringBuilder sb = new StringBuilder();
-                    while (keepReading && this.Reader.Peek() != -1)
+                    while (keepReading && !this.stopRequested && this.Reader.Peek() != -1)
                     {
                         char c = (char)this.Reader.Read();
                         sb.Append(c);
@@ -538,7 +552,6 @@ namespace SuperPutty.Scp
                             (c == '\n') ||
                             (c == ':' && sb.Length > 12 && sb.ToString().EndsWith("'s password:"));
 
-                        //Log.InfoFormat("sb={0}, match={1}", sb, c == ':' && sb.Length > 12 && sb.ToString().EndsWith("'s password:"));
                         if (isPossibleHit)
                         {
                             keepReading = AppendLineAndNotify(sb.ToString());
@@ -552,19 +565,25 @@ namespace SuperPutty.Scp
 
                     // after reading 1st line, assume we have a normal read and go by line
                     string line;
-                    while (keepReading && (line = this.Reader.ReadLine()) != null)
+                    while (keepReading && !this.stopRequested && (line = this.Reader.ReadLine()) != null)
                     {
                         keepReading = AppendLineAndNotify(line);
                     }
                 }
-                catch (ThreadAbortException)
+                catch (ObjectDisposedException)
                 {
-                    // signal to stop
-                    Log.Debug("Thread aborted to stop read");
+                    Log.Debug("Stream disposed to stop read");
+                }
+                catch (IOException)
+                {
+                    Log.Debug("Stream closed to stop read");
                 }
                 catch (Exception ex)
                 {
-                    Log.Error("Error reading stream", ex);
+                    if (!this.stopRequested)
+                    {
+                        Log.Error("Error reading stream", ex);
+                    }
                 }
             }
 
@@ -577,7 +596,7 @@ namespace SuperPutty.Scp
                     string cleanLine = line.Trim('\r', '\n');
                     this.Lines.Add(cleanLine);
 
-                    if (Log.Logger.IsEnabledFor(Level.Trace)) { Log.DebugFormat("[{0}] - {1}", Name, cleanLine); }
+                    if (Log.Logger.IsEnabledFor(Level.Trace)) { Log.DebugFormat("[{0}] - {1}", Name, SensitiveDataRedactor.Redact(cleanLine)); }
 
                     if (this.DataUpdatedHandler != null)
                     {
@@ -590,11 +609,18 @@ namespace SuperPutty.Scp
 
             public string[] StopAndGetData()
             {
+                this.stopRequested = true;
+                try
+                {
+                    this.Reader?.Close();
+                }
+                catch
+                {
+                }
+
                 if (this.Thread.IsAlive)
                 {
-                    // consider better way to know operation is done reading output...timed out join is ok but not great.
                     this.Thread.Join(2000);
-                    this.Thread.Abort();
                 }
 
                 lock (this)
@@ -603,6 +629,7 @@ namespace SuperPutty.Scp
                 }
             }
 
+            private volatile bool stopRequested;
             public string Name { get; set; }
             StreamReader Reader { get; set; }
             Func<string, bool> DataUpdatedHandler { get; set; }
@@ -611,9 +638,18 @@ namespace SuperPutty.Scp
 
             public void Dispose()
             {
+                this.stopRequested = true;
+                try
+                {
+                    this.Reader?.Close();
+                }
+                catch
+                {
+                }
+
                 if (this.Thread.IsAlive)
                 {
-                    this.Thread.Abort();
+                    this.Thread.Join(500);
                 }
             }
         }

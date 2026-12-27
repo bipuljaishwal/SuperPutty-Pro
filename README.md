@@ -2,7 +2,7 @@
 
 **SuperPutty Pro** is a modern Windows application for managing tabbed PuTTY SSH, Telnet, SCP, and RDP terminals, featuring a built-in scripting language and a sleek, dynamic **NVIDIA-style WPF installer** (`SuperPuttySetup`).
 
-> **Attribution:** Originally created as SuperPuTTY by **Jim Radford** under the MIT License (`https://github.com/jimradford/superputty`). Modified, rebranded, and modernized with a new installer and CI/CD pipeline by **Bipul Jaishwal (2026)**.
+> **Attribution:** Based on SuperPuTTY by **Jim Radford** under the MIT License (`https://github.com/jimradford/superputty`). Modified, rebranded, and modernized on .NET 10 by **Bipul Jaishwal (2026)**.
 
 ---
 
@@ -33,10 +33,10 @@ Latest releases are published via GitHub Actions on the [Releases page](https://
 
 | Path | Description |
 |------|-------------|
-| `SuperPutty/` | Main SuperPutty Pro application (.NET Framework 4.8 WinForms) |
+| `SuperPutty/` | Main SuperPutty Pro application (.NET 10 WinForms, x64 + ARM64) |
 | `SuperPuttySetup/` | Modern NVIDIA-style WPF installer (.NET 10) |
 | `SuperPuttyInstaller/` | Legacy WiX v3 MSI installer definition |
-| `SuperPuttyUnitTests/` | Automated unit tests |
+| `SuperPuttyUnitTests/` | Automated NUnit tests (.NET 10) |
 | `.github/workflows/ci-cd.yml` | Manual GitHub Actions workflow (`Test → Build → Release`) |
 
 ---
@@ -59,11 +59,16 @@ dotnet build SuperPuttySetup\SuperPuttySetup.csproj -c Release
 ```
 To embed the compiled app inside the installer, zip the contents of `bin\Release\` to `SuperPuttySetup\payload.zip` and rebuild.
 
-### Main Application (`SuperPutty`)
-Build `SuperPutty.sln` using Visual Studio or MSBuild with the **.NET Framework 4.8** targeting pack:
+### Main Application (`SuperPutty`) & Tests
+Build and test using the **.NET 10 SDK**:
 ```powershell
-nuget restore SuperPutty.sln
-msbuild SuperPutty\SuperPutty.csproj /p:Configuration=Release /p:Platform="Any CPU"
+dotnet build SuperPutty\SuperPutty.csproj -c Release
+dotnet test SuperPuttyUnitTests\SuperPuttyUnitTests.csproj -c Release
+```
+Publish self-contained or framework-dependent binaries for Windows x64 / ARM64:
+```powershell
+dotnet publish SuperPutty\SuperPutty.csproj -c Release -r win-x64
+dotnet publish SuperPutty\SuperPutty.csproj -c Release -r win-arm64
 ```
 
 ---

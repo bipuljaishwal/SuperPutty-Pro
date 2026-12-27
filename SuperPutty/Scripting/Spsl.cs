@@ -1,4 +1,4 @@
-﻿/*
+/*
  * https://github.com/jimradford/superputty/blob/master/License.txt
  */
 
@@ -99,7 +99,7 @@ namespace SuperPuTTY.Scripting
                         TryParseScriptLine(line, out command);
                         if (command != null)
                         {
-                            command.SendToTerminal(scriptArgs.Handle.ToInt32());                        
+                            command.SendToTerminal(scriptArgs.Handle);                        
                         }
                     }
                 }).Start();

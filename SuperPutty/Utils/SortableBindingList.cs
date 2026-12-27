@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2009 - 2015 Jim Radford http://www.jimradford.com
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -160,8 +160,9 @@ namespace SuperPutty.Utils
             {
                 XmlSerializer xs = new XmlSerializer(Items.GetType());
                 using (StringReader reader = new StringReader(xml))
+                using (System.Xml.XmlReader xmlReader = SafeXml.CreateReader(reader))
                 {
-                    var collection = xs.Deserialize(reader) as ICollection<T>;
+                    var collection = xs.Deserialize(xmlReader) as ICollection<T>;
                     foreach (T itm in collection)
                     {
                         Add(itm);

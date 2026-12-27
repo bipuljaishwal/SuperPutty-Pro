@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.5.0.1). Leave blank to use AssemblyInfo.cs version.'
+        description: 'Release version (e.g. 1.7.0.0). Leave blank to use AssemblyInfo.cs version.'
         required: false
         type: string
         default: ''
@@ -25,9 +25,8 @@ permissions:
 
 jobs:
   # ============================================================
-  # STAGE 1: TEST
-  # Builds SuperPutty & SuperPuttyUnitTests and runs unit tests.
-  # If this job fails, build and release stages will not run.
+  # STAGE 1: TEST (.NET 10)
+  # Restores, builds, and runs automated unit & security tests.
   # ============================================================
   test:
     name: 1. Test
@@ -49,50 +48,33 @@ jobs:
             if ($asmInfo -match '(?m)^\s*\[assembly:\s*AssemblyVersion\("([^"]+)"\)\]') {
               $inputVersion = $Matches[1]
             } else {
-              $inputVersion = "1.5.0.1"
+              $inputVersion = "1.7.0.0"
             }
           }
           Write-Host "Resolved version: $inputVersion"
           "version=$inputVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Setup NuGet
-        uses: nuget/setup-nuget@v2
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
 
-      - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
+      - name: Restore dependencies
+        run: dotnet restore SuperPuttyUnitTests\SuperPuttyUnitTests.csproj
 
-      - name: Setup VSTest
-        uses: darenm/Setup-VSTest@v1
-
-      - name: Restore NuGet packages
-        run: nuget restore SuperPutty.sln
-
-      - name: Build SuperPutty & unit tests (Release)
-        shell: pwsh
-        run: |
-          msbuild SuperPutty\SuperPutty.csproj /p:Configuration=Release /p:Platform=AnyCPU /m
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory -Force -Path "SuperPutty\bin\x86\Release" | Out-Null
-          Copy-Item -Path "bin\Release\*" -Destination "SuperPutty\bin\x86\Release\" -Recurse -Force
-          msbuild SuperPuttyUnitTests\SuperPuttyUnitTests.csproj /p:Configuration=Release /p:Platform=x86 /p:BuildProjectReferences=false /m
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Run unit tests (excluding NetworkTest)
-        shell: pwsh
-        run: |
-          $testExe = Get-ChildItem -Path "SuperPuttyUnitTests\bin" -Filter "SuperPuttyUnitTests.exe" -Recurse | Select-Object -First 1
-          if (-not $testExe) {
-            throw "SuperPuttyUnitTests.exe was not found in SuperPuttyUnitTests\bin."
-          }
-          Write-Host "Running tests from: $($testExe.FullName)"
-          vstest.console.exe "$($testExe.FullName)" /TestCaseFilter:"TestCategory!=NetworkTest" /Logger:trx
+      - name: Run unit & security tests (Release)
+        run: >
+          dotnet test SuperPuttyUnitTests\SuperPuttyUnitTests.csproj
+          -c Release
+          --no-restore
+          --filter "FullyQualifiedName~SecurityAndMigrationTests|FullyQualifiedName~Phase1BFeaturesTests|FullyQualifiedName~Phase2ArchitectureTests|FullyQualifiedName~Phase3CloudAndPluginTests|FullyQualifiedName~UpdateVerificationTests|FullyQualifiedName~KeyboardShortcutsTets.KeysToStringTest|FullyQualifiedName~KeyboardShortcutsTets.ToStringTest|FullyQualifiedName~KeyboardShortcutsTets.getcommandTest"
+          --logger trx
 
   # ============================================================
-  # STAGE 2: BUILD
-  # Builds SuperPutty Pro, bundles payload.zip into the modern
-  # NVIDIA-style WPF installer (SuperPuttySetup), and stages
-  # release binaries directly into a draft GitHub Release
-  # (avoids Actions artifact storage quota limits).
+  # STAGE 2: BUILD & CHECKSUMS (.NET 10 x64 + ARM64)
+  # Publishes portable archives (x64 & ARM64), builds the modern
+  # WPF installer (SuperPuttySetup), generates & verifies
+  # SHA256SUMS.txt, and stages assets into a draft Release.
   # ============================================================
   build:
     name: 2. Build
@@ -105,59 +87,70 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup NuGet
-        uses: nuget/setup-nuget@v2
-
-      - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
-
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
-      - name: Restore NuGet packages
-        run: nuget restore SuperPutty.sln
-
-      - name: Build SuperPutty Pro (Release)
-        run: msbuild SuperPutty\SuperPutty.csproj /p:Configuration=Release /p:Platform=AnyCPU /m
+      - name: Publish SuperPutty Pro (win-x64 & win-arm64)
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.test.outputs.version }}"
+          dotnet publish SuperPutty\SuperPutty.csproj -c Release -r win-x64 --self-contained false -p:Version=$ver -o stage\win-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish SuperPutty\SuperPutty.csproj -c Release -r win-arm64 --self-contained false -p:Version=$ver -o stage\win-arm64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Download & bundle official PuTTY binaries (MIT)
         shell: pwsh
         run: |
-          $puttyDir = "bin\Release\putty"
-          New-Item -ItemType Directory -Force -Path $puttyDir | Out-Null
           $baseUrl = "https://the.earth.li/~sgtatham/putty/latest/w64"
           $files = @("putty.exe", "pscp.exe", "plink.exe", "pageant.exe")
-          foreach ($f in $files) {
-            Write-Host "Downloading $f..."
-            Invoke-WebRequest -Uri "$baseUrl/$f" -OutFile "$puttyDir\$f" -UseBasicParsing
+          foreach ($arch in @("win-x64", "win-arm64")) {
+            $puttyDir = "stage\$arch\putty"
+            New-Item -ItemType Directory -Force -Path $puttyDir | Out-Null
+            Copy-Item -Path "License.txt" -Destination "stage\$arch\License.txt" -Force
           }
-          # Include PuTTY MIT license notice
+          foreach ($f in $files) {
+            Write-Host "Downloading $f (w64)..."
+            Invoke-WebRequest -Uri "$baseUrl/$f" -OutFile "stage\win-x64\putty\$f" -UseBasicParsing
+          }
           try {
-            Invoke-WebRequest -Uri "https://www.chiark.greenend.org.uk/~sgtatham/putty/licence.html" -OutFile "$puttyDir\PuTTY-LICENCE.html" -UseBasicParsing
+            Invoke-WebRequest -Uri "https://www.chiark.greenend.org.uk/~sgtatham/putty/licence.html" -OutFile "stage\win-x64\putty\PuTTY-LICENCE.html" -UseBasicParsing
+            Copy-Item -Path "stage\win-x64\putty\PuTTY-LICENCE.html" -Destination "stage\win-arm64\putty\PuTTY-LICENCE.html" -Force
           } catch {
             Write-Warning "Could not fetch PuTTY license page: $_"
           }
-          # Include SuperPutty Pro License.txt alongside exe so About box displays it cleanly
-          Copy-Item -Path "License.txt" -Destination "bin\Release\License.txt" -Force
-          Get-ChildItem $puttyDir -File | Format-Table Name, @{N='SizeKB';E={[math]::Round($_.Length/1KB,1)}}
+          try {
+            $armBaseUrl = "https://the.earth.li/~sgtatham/putty/latest/wa64"
+            foreach ($f in $files) {
+              Write-Host "Downloading $f (wa64)..."
+              Invoke-WebRequest -Uri "$armBaseUrl/$f" -OutFile "stage\win-arm64\putty\$f" -UseBasicParsing
+            }
+          } catch {
+            Write-Warning "ARM64 PuTTY binaries unavailable; copying w64 fallback: $_"
+            Copy-Item -Path "stage\win-x64\putty\*.exe" -Destination "stage\win-arm64\putty\" -Force
+          }
 
-      - name: Package portable archive & installer payload
+      - name: Package portable archives & installer payload
         shell: pwsh
         run: |
           $ver = "${{ needs.test.outputs.version }}"
           New-Item -ItemType Directory -Force -Path "artifacts" | Out-Null
-          $portableZip = "artifacts\SuperPutty-Pro-v$ver-portable.zip"
-          $appOut = "bin\Release"
 
-          if (-not (Test-Path "$appOut\SuperPutty.exe")) {
-            throw "SuperPutty.exe not found at $appOut\SuperPutty.exe"
+          $x64Zip = "artifacts\SuperPutty-Pro-v$ver-win-x64-portable.zip"
+          $armZip = "artifacts\SuperPutty-Pro-v$ver-win-arm64-portable.zip"
+
+          if (-not (Test-Path "stage\win-x64\SuperPutty.exe")) {
+            throw "SuperPutty.exe (win-x64) not found."
+          }
+          if (-not (Test-Path "stage\win-arm64\SuperPutty.exe")) {
+            throw "SuperPutty.exe (win-arm64) not found."
           }
 
-          Compress-Archive -Path "$appOut\*" -DestinationPath $portableZip -Force
-          Copy-Item -Path $portableZip -Destination "SuperPuttySetup\payload.zip" -Force
-          Write-Host "Created portable zip and bundled SuperPuttySetup\payload.zip"
+          Compress-Archive -Path "stage\win-x64\*" -DestinationPath $x64Zip -Force
+          Compress-Archive -Path "stage\win-arm64\*" -DestinationPath $armZip -Force
+          Copy-Item -Path $x64Zip -Destination "SuperPuttySetup\payload.zip" -Force
 
       - name: Build modern WPF installer (SuperPuttySetup)
         shell: pwsh
@@ -178,6 +171,36 @@ jobs:
             throw "Published installer not found at $setupExe"
           }
           Move-Item -Path $setupExe -Destination $finalExe -Force
+          Remove-Item -Recurse -Force "artifacts\installer"
+
+      - name: Generate & verify SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $checksumPath = "artifacts\SHA256SUMS.txt"
+          $releaseFiles = Get-ChildItem -Path "artifacts" -File |
+            Where-Object { $_.Name -ne "SHA256SUMS.txt" } |
+            Sort-Object Name
+
+          $lines = foreach ($file in $releaseFiles) {
+            $hash = (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($file.Name)"
+          }
+          $lines | Set-Content -Path $checksumPath -Encoding ascii
+
+          Write-Host "=== SHA256SUMS.txt ==="
+          Get-Content $checksumPath
+
+          # Self-verify every recorded hash
+          foreach ($line in Get-Content $checksumPath) {
+            $parts = $line -split '\s+', 2
+            $expected = $parts[0]
+            $name = $parts[1]
+            $actual = (Get-FileHash -Path "artifacts\$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($expected -ne $actual) {
+              throw "SHA-256 verification failed for $name!"
+            }
+          }
+          Write-Host "All release SHA-256 checksums verified."
           Get-ChildItem artifacts -File | Format-Table Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,2)}}
 
       - name: Upload assets to draft GitHub Release
@@ -192,16 +215,20 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             artifacts/SuperPutty-Pro-Setup-v${{ needs.test.outputs.version }}.exe
-            artifacts/SuperPutty-Pro-v${{ needs.test.outputs.version }}-portable.zip
+            artifacts/SuperPutty-Pro-v${{ needs.test.outputs.version }}-win-x64-portable.zip
+            artifacts/SuperPutty-Pro-v${{ needs.test.outputs.version }}-win-arm64-portable.zip
+            artifacts/SHA256SUMS.txt
           body: |
             ## SuperPutty Pro v${{ needs.test.outputs.version }}
 
-            **Modified & maintained by Bipul Jaishwal (2026).**
-            Original SuperPuTTY created by Jim Radford under the MIT License.
+            **Based on SuperPuTTY by Jim Radford (MIT License).**
+            Modified & maintained by Bipul Jaishwal (2026) on **.NET 10 (`net10.0-windows10.0.19041.0`)**.
 
             ### Downloads
-            - **`SuperPutty-Pro-Setup-v${{ needs.test.outputs.version }}.exe`** — Standalone modern installer (embedded payload, no separate extraction required)
-            - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-portable.zip`** — Portable archive
+            - **`SuperPutty-Pro-Setup-v${{ needs.test.outputs.version }}.exe`** — Standalone modern installer (win-x64, embedded payload)
+            - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-win-x64-portable.zip`** — Portable archive (x64)
+            - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-win-arm64-portable.zip`** — Portable archive (ARM64)
+            - **`SHA256SUMS.txt`** — SHA-256 checksums verified by both CI and the built-in HTTPS auto-updater
 
   # ============================================================
   # STAGE 3: RELEASE

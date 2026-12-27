@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -6,7 +6,9 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using log4net;
+using SuperPutty.Config;
 using SuperPutty.Data;
+using SuperPutty.Gui;
 using SuperPutty.Properties;
 using SuperPutty.Utils;
 using WeifenLuo.WinFormsUI.Docking;
@@ -16,6 +18,7 @@ using System.Drawing;
 using SuperPutty.Scp;
 using SuperPuTTY.Scripting;
 using System.Net;
+using System.Net.Http;
 
 namespace SuperPutty
 {
@@ -39,6 +42,9 @@ namespace SuperPutty
         public static void Initialize(string[] args)
         {
             Log.InfoFormat($"Initializing.  Version={Version}, UserSettings={Settings.SettingsFilePath}, SettingsFolder={Settings.SettingsFolder}");
+
+            ModernTheme.EnsureSystemThemeListener();
+            InitializeJsonConfig();
 
             Images = LoadImageList("default", false);
             ImagesWithStop = LoadImageList("default", true);
@@ -96,8 +102,8 @@ namespace SuperPutty
                 }
             }
 
-            // Register IpcChanncel for single instance support
-            SingleInstanceHelper.RegisterRemotingService();
+            // Register Named Pipe IPC server for single instance support
+            SingleInstanceHelper.RegisterSingleInstanceService();
             WindowEvents = new GlobalWindowEvents();
 
             Log.Info("Initialized");
@@ -106,7 +112,55 @@ namespace SuperPutty
         /// <summary>Called when application is shutting down, sends message to log.</summary>
         public static void Shutdown()
         {
+            ModernTheme.DetachSystemThemeListener();
+            SingleInstanceHelper.StopSingleInstanceService();
+            SaveJsonConfig();
             Log.Info("Shutting down...");
+        }
+
+        public static JsonSettingsStore ConfigStore { get; private set; }
+        public static AppConfigModel AppConfig { get; private set; } = JsonSettingsStore.CreateDefaultConfig();
+
+        private static void InitializeJsonConfig()
+        {
+            try
+            {
+                string configPath = JsonSettingsStore.GetDefaultConfigPath(Settings.SettingsFolder);
+                ConfigStore = new JsonSettingsStore(configPath);
+                AppConfig = ConfigStore.LoadOrCreate();
+
+                bool imported = LegacyConfigImporter.ImportIfNeeded(
+                    AppConfig,
+                    SessionsFileName,
+                    Settings.SettingsFilePath,
+                    readRegistryTheme: true);
+
+                if (imported || !File.Exists(configPath))
+                {
+                    ConfigStore.Save(AppConfig);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Failed to initialize versioned JSON configuration; continuing with defaults.", ex);
+                AppConfig = JsonSettingsStore.CreateDefaultConfig();
+            }
+        }
+
+        public static void SaveJsonConfig()
+        {
+            try
+            {
+                if (ConfigStore != null && AppConfig != null)
+                {
+                    AppConfig.ThemeMode = ModernTheme.CurrentMode.ToString();
+                    ConfigStore.Save(AppConfig);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Failed to save versioned JSON configuration.", ex);
+            }
         }
 
         /// <summary>Send status message to toolstrip</summary>
@@ -250,13 +304,32 @@ namespace SuperPutty
         public static void LoadLayoutInNewInstance(LayoutData layout)
         {
             ReportStatus($"Starting new instance with layout, {layout.Name}");
-            Process.Start(Assembly.GetExecutingAssembly().Location, "-layout \"" + layout.Name + "\"");
+            StartNewInstance("-layout", layout.Name);
         }
 
         public static void LoadSessionInNewInstance(string sessionId)
         {
             ReportStatus($"Starting session in new instance, {sessionId}");
-            Process.Start(Assembly.GetExecutingAssembly().Location, "-session \"" + sessionId + "\"");
+            StartNewInstance("-session", sessionId);
+        }
+
+        private static void StartNewInstance(string flag, string value)
+        {
+            string exePath = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exePath))
+            {
+                Log.Warn("Cannot determine current executable path for launching new instance.");
+                return;
+            }
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = exePath,
+                UseShellExecute = false
+            };
+            psi.ArgumentList.Add(flag);
+            psi.ArgumentList.Add(value ?? string.Empty);
+            Process.Start(psi);
         }
 
         public static void SetLayoutAsDefault(string layoutName)
@@ -436,7 +509,7 @@ namespace SuperPutty
                 // We use this to save the last docking location and to close the panel
                 PuttyClosedCallback callback = delegate
                 {
-                    if (panel != null)
+                    if (panel != null && !panel.IsDisposed)
                     {
                         // save the last dockstate (if it has been changed)
                         if (session.LastDockstate != panel.DockState
@@ -447,9 +520,16 @@ namespace SuperPutty
                             SaveSessions();
                         }
 
+                        if (!panel.IsUserClosing)
+                        {
+                            int? exitCode = panel.AppPanel != null ? panel.AppPanel.LastExitCode : null;
+                            panel.HandleProcessDisconnected(exitCode);
+                            return;
+                        }
+
                         if (panel.InvokeRequired)
                         {
-                            panel.BeginInvoke((MethodInvoker)delegate {
+                            panel.BeginInvoke((System.Windows.Forms.MethodInvoker)delegate {
                                 panel.Close();
                             });
                         }
@@ -477,15 +557,11 @@ namespace SuperPutty
                         {
                             try
                             {
-                                HttpWebRequest req = WebRequest.CreateHttp(fileName);
-                                var response = req.GetResponse();
-                                using (var stream = new StreamReader(response.GetResponseStream()))
-                                {
-                                    script = stream.ReadToEnd();
-                                }
+                                script = httpRequest.SharedClient.GetStringAsync(fileName).GetAwaiter().GetResult();
                             }
-                            catch(Exception)
+                            catch(Exception ex)
                             {
+                                Log.Warn($"Failed to download SPSL script from {SensitiveDataRedactor.Redact(fileName)}: {ex.Message}");
                                 script = String.Empty;
                             }
                         }

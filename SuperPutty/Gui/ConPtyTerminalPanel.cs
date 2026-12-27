@@ -1,0 +1,223 @@
+/*
+ * Copyright (c) 2009 - 2023 Jim Radford https://www.jimradford.com/
+ * Copyright (c) 2026 Bipul Jaishwal (SuperPutty Pro)
+ * Licensed under the MIT License (see License.txt).
+ */
+
+using System;
+using System.Drawing;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using SuperPutty.Core.Abstractions;
+using SuperPutty.Core.Models;
+using SuperPutty.Core.Security;
+using SuperPutty.Windows.ConPty;
+
+namespace SuperPutty.Gui
+{
+    /// <summary>
+    /// Tabbed terminal host backed by native Windows ConPTY and WebView2 (zero external CDN).
+    /// Supports OpenSSH (with ProxyJump / Agent / FIDO2), PowerShell 7, WSL2, and Git Bash.
+    /// </summary>
+    public sealed class ConPtyTerminalPanel : ToolWindowDocument
+    {
+        private readonly SessionRecord _sessionRecord;
+        private readonly ConPtyTerminalSession _terminalSession;
+        private readonly WebView2 _webView;
+        private readonly Panel _envAccentBar;
+        private readonly Label _fallbackLabel;
+        private bool _webViewReady;
+
+        public ConPtyTerminalPanel(SessionRecord sessionRecord, TerminalBackendKind backendKind)
+        {
+            _sessionRecord = sessionRecord ?? throw new ArgumentNullException(nameof(sessionRecord));
+            _terminalSession = new ConPtyTerminalSession(sessionRecord, backendKind);
+
+            ModernPalette p = ModernTheme.Palette;
+            this.Text = sessionRecord.SessionName;
+            this.TabText = FormatTabTitle(sessionRecord);
+            this.BackColor = p.WindowBg;
+
+            _envAccentBar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = EnvironmentVisuals.GetAccentColor(sessionRecord.Environment).HasValue ? 3 : 0,
+                BackColor = EnvironmentVisuals.GetAccentColor(sessionRecord.Environment) ?? Color.Transparent
+            };
+
+            _webView = new WebView2
+            {
+                Dock = DockStyle.Fill,
+                DefaultBackgroundColor = p.IsDark ? Color.FromArgb(20, 24, 30) : Color.FromArgb(248, 250, 252)
+            };
+
+            _fallbackLabel = new Label
+            {
+                Dock = DockStyle.Fill,
+                Visible = false,
+                ForeColor = p.TextPrimary,
+                BackColor = p.WindowBg,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Text = "WebView2 Runtime is required to render ConPTY tabs.\nInstall Microsoft Edge WebView2 Evergreen Runtime and reopen this tab."
+            };
+
+            this.Controls.Add(_webView);
+            this.Controls.Add(_fallbackLabel);
+            this.Controls.Add(_envAccentBar);
+
+            _terminalSession.OutputReceived += OnTerminalOutput;
+            _terminalSession.Exited += OnTerminalExited;
+
+            this.Load += async (s, e) => await InitializeAsync();
+        }
+
+        public ITerminalSession TerminalSession => _terminalSession;
+
+        private async Task InitializeAsync()
+        {
+            try
+            {
+                await _webView.EnsureCoreWebView2Async();
+                _webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
+                _webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
+                _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+
+                _webView.NavigateToString(BuildLocalTerminalHtml(ModernTheme.Palette));
+                _webViewReady = true;
+
+                await _terminalSession.StartAsync(new TerminalLaunchOptions(
+                    _sessionRecord,
+                    _terminalSession.BackendKind,
+                    Columns: 120,
+                    Rows: 32));
+            }
+            catch (WebView2RuntimeNotFoundException)
+            {
+                _webView.Visible = false;
+                _fallbackLabel.Visible = true;
+            }
+        }
+
+        private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+                string? type = doc.RootElement.TryGetProperty("type", out var t) ? t.GetString() : null;
+                if (type == "input" && doc.RootElement.TryGetProperty("data", out var data))
+                {
+                    string text = data.GetString() ?? string.Empty;
+                    SafetyDecision decision = SafetyGuardService.EvaluatePaste(_sessionRecord.Environment, text);
+                    if (!EnvironmentVisuals.ConfirmIfRequired(this, decision, "Confirm Multi-Line Paste — PROD"))
+                    {
+                        return;
+                    }
+                    await _terminalSession.SendTextAsync(text);
+                }
+                else if (type == "resize" &&
+                         doc.RootElement.TryGetProperty("cols", out var cols) &&
+                         doc.RootElement.TryGetProperty("rows", out var rows))
+                {
+                    await _terminalSession.ResizeAsync(cols.GetInt32(), rows.GetInt32());
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private void OnTerminalOutput(object? sender, ReadOnlyMemory<byte> bytes)
+        {
+            if (!_webViewReady || this.IsDisposed) return;
+            string text = Encoding.UTF8.GetString(bytes.Span);
+            string json = JsonSerializer.Serialize(new { type = "output", data = text });
+
+            if (this.InvokeRequired)
+            {
+                this.BeginInvoke(new Action(() =>
+                {
+                    if (!this.IsDisposed && _webView.CoreWebView2 != null)
+                    {
+                        _webView.CoreWebView2.PostWebMessageAsJson(json);
+                    }
+                }));
+            }
+            else if (_webView.CoreWebView2 != null)
+            {
+                _webView.CoreWebView2.PostWebMessageAsJson(json);
+            }
+        }
+
+        private void OnTerminalExited(object? sender, TerminalExitedEventArgs e)
+        {
+            string notice = $"\r\n[Process exited (code {e.ExitCode?.ToString() ?? "?"}). Press Enter to reconnect.]\r\n";
+            OnTerminalOutput(sender, Encoding.UTF8.GetBytes(notice));
+        }
+
+        private static string FormatTabTitle(SessionRecord session)
+        {
+            string badge = EnvironmentVisuals.GetBadgeText(session.Environment);
+            return string.IsNullOrEmpty(badge) ? session.SessionName : $"[{badge}] {session.SessionName}";
+        }
+
+        private static string BuildLocalTerminalHtml(ModernPalette p)
+        {
+            string bg = ColorTranslator.ToHtml(p.IsDark ? Color.FromArgb(20, 24, 30) : Color.FromArgb(248, 250, 252));
+            string fg = ColorTranslator.ToHtml(p.TextPrimary);
+            return $@"<!doctype html>
+<html>
+<head>
+<meta charset='utf-8'>
+<style>
+  html, body {{ margin: 0; padding: 0; height: 100%; background: {bg}; color: {fg}; overflow: hidden; font-family: 'Cascadia Mono', Consolas, monospace; font-size: 13px; }}
+  #term {{ box-sizing: border-box; height: 100%; width: 100%; padding: 8px 10px; overflow-y: auto; white-space: pre-wrap; word-break: break-all; outline: none; }}
+</style>
+</head>
+<body>
+  <div id='term' tabindex='0'></div>
+  <script>
+    const term = document.getElementById('term');
+    const stripAnsi = s => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '');
+    window.chrome.webview.addEventListener('message', ev => {{
+      if (ev.data && ev.data.type === 'output') {{
+        term.textContent += stripAnsi(ev.data.data);
+        term.scrollTop = term.scrollHeight;
+      }}
+    }});
+    term.addEventListener('keydown', e => {{
+      if (e.ctrlKey && e.key.toLowerCase() === 'v') return;
+      if (e.ctrlKey && e.key.toLowerCase() === 'c' && window.getSelection().toString()) return;
+      let data = null;
+      if (e.key === 'Enter') data = '\r';
+      else if (e.key === 'Backspace') data = '\x7f';
+      else if (e.key === 'Tab') data = '\t';
+      else if (e.key === 'Escape') data = '\x1b';
+      else if (e.ctrlKey && e.key.length === 1) data = String.fromCharCode(e.key.toUpperCase().charCodeAt(0) - 64);
+      else if (e.key.length === 1 && !e.ctrlKey && !e.altKey) data = e.key;
+      if (data !== null) {{
+        e.preventDefault();
+        window.chrome.webview.postMessage({{ type: 'input', data }});
+      }}
+    }});
+    term.addEventListener('paste', e => {{
+      e.preventDefault();
+      const text = (e.clipboardData || window.clipboardData).getData('text');
+      if (text) window.chrome.webview.postMessage({{ type: 'input', data: text }});
+    }});
+    term.focus();
+  </script>
+</body>
+</html>";
+        }
+
+        protected override async void OnFormClosing(FormClosingEventArgs e)
+        {
+            await _terminalSession.DisposeAsync();
+            base.OnFormClosing(e);
+        }
+    }
+}

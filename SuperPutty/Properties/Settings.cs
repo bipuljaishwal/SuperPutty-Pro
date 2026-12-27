@@ -40,9 +40,17 @@ namespace SuperPutty.Properties {
         }
         
         private void SettingChangingEventHandler(object sender, System.Configuration.SettingChangingEventArgs e) {
-            // Add code to handle the SettingChangingEvent event here.
-            Log.DebugFormat("SettingChanging: name={0}, oldVal={1}, newVal={2}", e.SettingName, this[e.SettingName], e.NewValue);
-
+            if (SensitiveDataRedactor.IsSensitiveSettingName(e.SettingName))
+            {
+                Log.DebugFormat("SettingChanging: name={0}, oldVal={1}, newVal={1}", e.SettingName, SensitiveDataRedactor.RedactedValue);
+            }
+            else
+            {
+                Log.DebugFormat("SettingChanging: name={0}, oldVal={1}, newVal={2}",
+                    e.SettingName,
+                    SensitiveDataRedactor.Redact(this[e.SettingName]?.ToString()),
+                    SensitiveDataRedactor.Redact(e.NewValue?.ToString()));
+            }
         }
         
         private void SettingsSavingEventHandler(object sender, System.ComponentModel.CancelEventArgs e) {

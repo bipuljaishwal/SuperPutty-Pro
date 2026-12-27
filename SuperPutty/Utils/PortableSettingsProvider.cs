@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2009 - 2015 Jim Radford http://www.jimradford.com
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -154,12 +154,12 @@ namespace SuperPutty.Utils
                 // If it doesnt exist then create a new one ready.
                 if (this.settingsXML == null)
                 {
-                    this.settingsXML = new XmlDocument();             
+                    this.settingsXML = new XmlDocument { XmlResolver = null };
                     string settingsFile = GetAppSettingsFilePath();
                     this.SettingsFilePath = settingsFile;
                     try
                     {
-                        this.settingsXML.Load( settingsFile );
+                        this.settingsXML = SafeXml.LoadDocument(settingsFile);
                         Log.InfoFormat("Loaded settings from {0}", settingsFile);
                     }
                     catch (Exception)

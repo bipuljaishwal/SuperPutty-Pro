@@ -349,7 +349,371 @@ namespace SuperPutty
             }
 
             this.viewToolStripMenuItem.DropDownItems.Add(new ToolStripSeparator());
+            var commandPaletteMenuItem = new ToolStripMenuItem("Command Palette...", null, (s, e) => OpenCommandPalette())
+            {
+                ShortcutKeyDisplayString = "Ctrl+K"
+            };
+            this.viewToolStripMenuItem.DropDownItems.Add(commandPaletteMenuItem);
             this.viewToolStripMenuItem.DropDownItems.Add(themeMenuRoot);
+        }
+
+        private void OpenCommandPalette()
+        {
+            var items = new List<CommandPaletteItem>();
+            ctlPuttyPanel activePanel = this.DockPanel.ActiveDocument as ctlPuttyPanel;
+
+            // 1. Open tabs
+            foreach (IDockContent doc in this.DockPanel.Documents)
+            {
+                if (doc is ctlPuttyPanel tabPanel)
+                {
+                    string status = tabPanel.IsDisconnected ? "Disconnected" : "Open Tab";
+                    items.Add(new CommandPaletteItem
+                    {
+                        Category = "TAB",
+                        Title = tabPanel.Text,
+                        Subtitle = $"{status} • {tabPanel.Session?.Host}:{tabPanel.Session?.Port}",
+                        Tags = tabPanel.Session?.Tags ?? string.Empty,
+                        PriorityBonus = 300,
+                        Execute = () => tabPanel.Activate()
+                    });
+                }
+            }
+
+            // 2. Active tab quick actions
+            if (activePanel != null)
+            {
+                items.Add(new CommandPaletteItem
+                {
+                    Category = "ACTION",
+                    Title = "Reconnect Active Session",
+                    Subtitle = activePanel.Text,
+                    PriorityBonus = activePanel.IsDisconnected ? 500 : 100,
+                    Execute = () => activePanel.ReconnectNow()
+                });
+            }
+
+            // 3. Saved sessions
+            foreach (SessionData session in SuperPuTTY.GetAllSessions())
+            {
+                SessionData captured = session;
+                items.Add(new CommandPaletteItem
+                {
+                    Category = "SESSION",
+                    Title = captured.SessionId,
+                    Subtitle = $"{captured.Proto} • {captured.Username}@{captured.Host}:{captured.Port}".TrimStart('@'),
+                    Tags = captured.Tags ?? string.Empty,
+                    PriorityBonus = 200,
+                    Execute = () => SuperPuTTY.OpenProtoSession(captured)
+                });
+            }
+
+            // 4. Saved snippets (with production multi-line confirmation gate)
+            if (SuperPuTTY.AppConfig?.Snippets != null)
+            {
+                foreach (var snippet in SuperPuTTY.AppConfig.Snippets)
+                {
+                    var capturedSnippet = snippet;
+                    items.Add(new CommandPaletteItem
+                    {
+                        Category = "SNIPPET",
+                        Title = capturedSnippet.Name,
+                        Subtitle = string.IsNullOrWhiteSpace(capturedSnippet.Description)
+                            ? capturedSnippet.CommandText.Replace("\r", " ").Replace("\n", " ↵ ")
+                            : capturedSnippet.Description,
+                        Tags = capturedSnippet.Tags ?? string.Empty,
+                        PriorityBonus = 150,
+                        Execute = () => ExecuteSnippetOnActiveSession(capturedSnippet)
+                    });
+                }
+            }
+
+            // 5. Phase 2: ConPTY profiles, Tunnel Manager, and Credential Vault
+            items.Add(new CommandPaletteItem
+            {
+                Category = "CONPTY",
+                Title = "Open PowerShell 7 (ConPTY)",
+                Subtitle = "Native Windows ConPTY tab",
+                PriorityBonus = 110,
+                Execute = () => OpenConPtyProfile("PowerShell 7", SuperPutty.Core.Models.TerminalBackendKind.ConPtyPowerShell)
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "CONPTY",
+                Title = "Open WSL2 (ConPTY)",
+                Subtitle = "Default Linux distribution via wsl.exe",
+                PriorityBonus = 109,
+                Execute = () => OpenConPtyProfile("WSL2", SuperPutty.Core.Models.TerminalBackendKind.ConPtyWsl)
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "CONPTY",
+                Title = "Open Git Bash (ConPTY)",
+                Subtitle = "Native Git Bash shell tab",
+                PriorityBonus = 108,
+                Execute = () => OpenConPtyProfile("Git Bash", SuperPutty.Core.Models.TerminalBackendKind.ConPtyGitBash)
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "ACTION",
+                Title = "Open SSH Tunnel Manager",
+                Subtitle = "Configure Local (-L), Remote (-R), and Dynamic SOCKS (-D) tunnels",
+                PriorityBonus = 95,
+                Execute = () => OpenTunnelManager()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "VAULT",
+                Title = "Unlock Local Credential Vault",
+                Subtitle = "AES-256-GCM + Argon2id with optional Windows Hello quick-unlock",
+                PriorityBonus = 94,
+                Execute = () => _ = OpenVaultUnlockAsync()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "CLOUD",
+                Title = "Open Dynamic Inventory (Docker / K8s / Tailscale / Cloud)",
+                Subtitle = "Read-only refreshable target discovery",
+                PriorityBonus = 92,
+                Execute = () => OpenDynamicInventory()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "AI",
+                Title = "Open AI Helper (Disabled by Default)",
+                Subtitle = "Local Ollama / LM Studio / BYOK — read-only with redaction",
+                PriorityBonus = 90,
+                Execute = () => OpenAiAssistant()
+            });
+
+            // 6. Quick actions (Theme, Session Manager, Options)
+            foreach (ModernThemeMode mode in Enum.GetValues(typeof(ModernThemeMode)))
+            {
+                ModernThemeMode capturedMode = mode;
+                items.Add(new CommandPaletteItem
+                {
+                    Category = "THEME",
+                    Title = "Switch Theme: " + ModernTheme.GetDisplayName(capturedMode),
+                    Subtitle = ModernTheme.CurrentMode == capturedMode ? "Active theme" : "Apply theme preference",
+                    PriorityBonus = 50,
+                    Execute = () =>
+                    {
+                        ModernTheme.SetTheme(capturedMode, persist: true);
+                        SuperPuTTY.SaveJsonConfig();
+                        SuperPuTTY.ReportStatus("Theme switched to " + ModernTheme.GetDisplayName(capturedMode));
+                    }
+                });
+            }
+
+            items.Add(new CommandPaletteItem
+            {
+                Category = "ACTION",
+                Title = "Open Session Manager",
+                Subtitle = "Manage, search, and import sessions",
+                PriorityBonus = 80,
+                Execute = () => OpenSessionManagerDialog()
+            });
+
+            items.Add(new CommandPaletteItem
+            {
+                Category = "ACTION",
+                Title = "Open Options / Settings",
+                Subtitle = "Configure PuTTY path, shortcuts, and preferences",
+                PriorityBonus = 70,
+                Execute = () => this.optionsToolStripMenuItem.PerformClick()
+            });
+
+            using (var palette = new CommandPaletteForm(items))
+            {
+                palette.ShowDialog(this);
+            }
+        }
+
+        private void ExecuteSnippetOnActiveSession(SuperPutty.Config.SavedSnippet snippet)
+        {
+            ctlPuttyPanel activePanel = this.DockPanel.ActiveDocument as ctlPuttyPanel;
+            if (activePanel == null || activePanel.AppPanel == null || snippet == null || string.IsNullOrEmpty(snippet.CommandText))
+            {
+                return;
+            }
+
+            bool isProd = activePanel.Session != null && activePanel.Session.IsProductionTagged();
+            if (FuzzyMatcher.RequiresProductionConfirmation(isProd, snippet.CommandText))
+            {
+                DialogResult confirm = MessageBox.Show(
+                    this,
+                    $"You are about to run a multi-line snippet on production-tagged session '{activePanel.Text}'.\n\nContinue?",
+                    "Confirm Multi-Line Snippet — Production",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2);
+                if (confirm != DialogResult.Yes)
+                {
+                    return;
+                }
+            }
+
+            string payload = snippet.AppendNewLine && !snippet.CommandText.EndsWith("\n")
+                ? snippet.CommandText + "\r"
+                : snippet.CommandText;
+            var cmd = new CommandData(payload);
+            cmd.SendToTerminal(activePanel.AppPanel.AppWindowHandle);
+        }
+
+        private TunnelManagerPanel tunnelManagerPanel;
+        private DynamicInventoryPanel dynamicInventoryPanel;
+        private AiAssistantPanel aiAssistantPanel;
+
+        private void OpenDynamicInventory()
+        {
+            if (dynamicInventoryPanel == null || dynamicInventoryPanel.IsDisposed)
+            {
+                dynamicInventoryPanel = new DynamicInventoryPanel(new SuperPutty.Core.Abstractions.IInventorySource[]
+                {
+                    new SuperPutty.Windows.Inventory.DockerInventorySource(),
+                    new SuperPutty.Windows.Inventory.KubernetesInventorySource(),
+                    new SuperPutty.Windows.Inventory.TailscaleInventorySource(),
+                    new SuperPutty.Windows.Inventory.AwsSsmInventorySource(),
+                    new SuperPutty.Windows.Inventory.AzureVmInventorySource()
+                });
+                dynamicInventoryPanel.ItemActivated += (s, item) =>
+                {
+                    OpenConPtyProfile(item.DisplayName, item.PreferredBackend, item.Host);
+                };
+            }
+            dynamicInventoryPanel.Show(this.DockPanel, DockState.DockLeft);
+        }
+
+        private void OpenAiAssistant()
+        {
+            if (aiAssistantPanel == null || aiAssistantPanel.IsDisposed)
+            {
+                var aiSettings = new SuperPutty.Core.Models.AiAssistantSettings { Enabled = false };
+                aiAssistantPanel = new AiAssistantPanel(aiSettings, text =>
+                {
+                    ctlPuttyPanel active = this.DockPanel.ActiveDocument as ctlPuttyPanel;
+                    if (active == null || active.AppPanel == null)
+                    {
+                        return false;
+                    }
+
+                    var decision = SuperPutty.Core.Security.SafetyGuardService.EvaluatePaste(
+                        EnvironmentVisuals.GetEnvironment(active.Session),
+                        text);
+                    if (!EnvironmentVisuals.ConfirmIfRequired(this, decision, "Confirm AI Text Insert — PROD"))
+                    {
+                        return false;
+                    }
+
+                    var cmd = new CommandData(text);
+                    cmd.SendToTerminal(active.AppPanel.AppWindowHandle);
+                    return true;
+                });
+            }
+            aiAssistantPanel.Show(this.DockPanel, DockState.DockRight);
+        }
+
+        private void OpenConPtyProfile(string title, SuperPutty.Core.Models.TerminalBackendKind backend, string host = "localhost")
+        {
+            var record = new SuperPutty.Core.Models.SessionRecord(
+                SessionId: $"ConPTY/{title}/{Guid.NewGuid():N}",
+                SessionName: title,
+                Host: host,
+                Port: 22,
+                Protocol: "ConPTY",
+                Username: string.Empty,
+                Environment: SuperPutty.Core.Models.EnvironmentTag.Dev,
+                Tags: new[] { "conpty" },
+                PreferredBackend: backend,
+                SshAuth: new SuperPutty.Core.Models.SshAuthOptions(),
+                Tunnels: Array.Empty<SuperPutty.Core.Models.TunnelDefinition>());
+
+            var panel = new ConPtyTerminalPanel(record, backend);
+            SuperPuTTY.ApplyDockRestrictions(panel);
+            panel.Show(this.DockPanel, DockState.Document);
+            SuperPuTTY.ReportStatus($"Opened ConPTY profile: {title}");
+        }
+
+        private void OpenTunnelManager()
+        {
+            if (tunnelManagerPanel == null || tunnelManagerPanel.IsDisposed)
+            {
+                tunnelManagerPanel = new TunnelManagerPanel();
+            }
+            tunnelManagerPanel.Show(this.DockPanel, DockState.DockBottom);
+        }
+
+        private async System.Threading.Tasks.Task OpenVaultUnlockAsync()
+        {
+            string baseDir = !string.IsNullOrWhiteSpace(SuperPuTTY.Settings.SettingsFolder)
+                ? SuperPuTTY.Settings.SettingsFolder
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SuperPuttyPro");
+            string vaultPath = Path.Combine(baseDir, "vault.spvault.json");
+            string helloKeyPath = Path.Combine(baseDir, "vault.hello.dpapi");
+
+            var vault = new SuperPutty.Security.Vault.AesGcmArgon2Vault(vaultPath);
+            var hello = new SuperPutty.Windows.Hello.WindowsHelloVaultUnlock(helloKeyPath);
+            bool helloAvailable = await hello.IsWindowsHelloAvailableAsync();
+
+            if (vault.VaultExists && hello.HasSealedKey && helloAvailable)
+            {
+                byte[] unsealed = await hello.TryUnsealWithHelloAsync(this.Handle);
+                if (unsealed != null)
+                {
+                    try
+                    {
+                        if (vault.UnlockWithMasterKey(unsealed))
+                        {
+                            SuperPuTTY.ReportStatus("Credential vault unlocked via Windows Hello.");
+                            return;
+                        }
+                    }
+                    finally
+                    {
+                        System.Security.Cryptography.CryptographicOperations.ZeroMemory(unsealed);
+                    }
+                }
+            }
+
+            using (var dlg = new VaultUnlockDialog(!vault.VaultExists, helloAvailable))
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK || string.IsNullOrEmpty(dlg.Passphrase))
+                {
+                    return;
+                }
+
+                bool ok;
+                if (!vault.VaultExists)
+                {
+                    vault.InitializeNew(dlg.Passphrase);
+                    ok = true;
+                }
+                else
+                {
+                    ok = vault.UnlockWithPassphrase(dlg.Passphrase);
+                }
+
+                if (!ok)
+                {
+                    MessageBox.Show(this, "Invalid master passphrase.", "Vault Unlock Failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                if (dlg.EnableWindowsHelloQuickUnlock && helloAvailable)
+                {
+                    byte[] keyCopy = vault.ExportMasterKeyCopy();
+                    try
+                    {
+                        hello.SealMasterKey(keyCopy);
+                    }
+                    finally
+                    {
+                        System.Security.Cryptography.CryptographicOperations.ZeroMemory(keyCopy);
+                    }
+                }
+
+                SuperPuTTY.ReportStatus("Credential vault unlocked.");
+            }
         }
 
         private void ModernTheme_ThemeChanged(object sender, EventArgs e)
@@ -1395,27 +1759,38 @@ namespace SuperPutty
 
             if(this.DockPanel.Contents.Count > 0)
             {
+                var targets = new List<ctlPuttyPanel>();
                 foreach (IDockContent doc in VisualOrderTabSwitchStrategy.GetDocuments(this.DockPanel))
                 {
-                    if (doc is ctlPuttyPanel)
+                    if (doc is ctlPuttyPanel panel)
                     {
-                        ctlPuttyPanel panel = doc as ctlPuttyPanel;
                         if (this.toolStripButtonChooseIconGroup.ImageKey != "" && this.toolStripButtonChooseIconGroup.ImageKey != "stop" && (panel.Session.ImageKey == "" || panel.Session.ImageKey != this.toolStripButtonChooseIconGroup.ImageKey))
                         {
                             continue;
                         }
                         if (this.sendCommandsDocumentSelector.IsDocumentSelected(panel))
                         {
-                            System.IntPtr hPtr = panel.AppPanel.AppWindowHandle;
-                            int handle = hPtr.ToInt32();
-                            //Log.InfoFormat("SendCommand: session={0}, command=[{1}], handle={2}", panel.Session.SessionId, command, handle);
-
-                            command.SendToTerminal(handle);
-
-                            sent++;                 
+                            targets.Add(panel);
                         }
                     }
-                }                 
+                }
+
+                if (targets.Count > 0)
+                {
+                    var decision = SuperPutty.Core.Security.SafetyGuardService.EvaluateBroadcast(
+                        targets.Select(t => EnvironmentVisuals.GetEnvironment(t.Session)),
+                        targets.Count);
+                    if (!EnvironmentVisuals.ConfirmIfRequired(this, decision, "Confirm Broadcast Command — PROD"))
+                    {
+                        return 0;
+                    }
+
+                    foreach (ctlPuttyPanel panel in targets)
+                    {
+                        command.SendToTerminal(panel.AppPanel.AppWindowHandle);
+                        sent++;
+                    }
+                }
 
                 if (sent > 0)
                 {
@@ -1539,6 +1914,13 @@ namespace SuperPutty
                                 return (IntPtr)1;
                             }
                         }
+                    }
+
+                    // Command Palette (Ctrl+K) works even when embedded PuTTY holds focus
+                    if (isKeyDown && isControlDown && !isAltDown && !isShiftDown && keys == Keys.K)
+                    {
+                        this.BeginInvoke(new Action(OpenCommandPalette));
+                        return (IntPtr)1;
                     }
 
                     // misc action handling (eat keyup and down)
@@ -1838,6 +2220,12 @@ namespace SuperPutty
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            if (keyData == (Keys.Control | Keys.K))
+            {
+                OpenCommandPalette();
+                return true;
+            }
+
             if ((keyData & Keys.Alt) == Keys.Alt)
             {
                 menuStrip1.Visible = true;
@@ -1980,59 +2368,84 @@ namespace SuperPutty
         /// <summary>Check for a newer version of the SuperPuTTY Application</summary>
         /// <param name="sender"></param>
         /// <param name="e"></param>
-        private void checkForUpdatesToolStripMenuItem_Click(object sender, EventArgs e)
+        private async void checkForUpdatesToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            Log.Info("Checking for application update");
-            try {
-                httpRequest httpUpdateRequest = new httpRequest();
-                httpUpdateRequest.MakeRequest("https://api.github.com/repos/jimradford/superputty/releases/latest", delegate (bool success, string content)
+            Log.Info("Checking for SuperPutty Pro update over HTTPS...");
+            bool isManualCheck = sender != null && string.Equals(sender.ToString(), checkForUpdatesToolStripMenuItem.Text, StringComparison.Ordinal);
+            try
+            {
+                using var updater = new SuperPutty.Windows.Updates.GitHubHttpsUpdater();
+                SuperPutty.Core.Updates.ReleaseMetadata latest = await updater.FetchLatestReleaseAsync();
+                if (latest == null)
                 {
-                    if (success)
+                    if (isManualCheck)
                     {
-                        DataContractJsonSerializer js = new DataContractJsonSerializer(typeof(GitRelease));
-                        MemoryStream ms = new MemoryStream(Encoding.ASCII.GetBytes(content));
-                        GitRelease latest = (GitRelease)js.ReadObject(ms);
-                        ms.Close();
-
-                        Version latest_version = new Version(latest.version.Trim());
-                        Version SuperPuTTY_version = new Version(SuperPuTTY.Version);
-
-                        if (latest_version.CompareTo(SuperPuTTY_version) > 0)
-                        {
-                            Log.Info("New Application version found! " + latest.version);
-
-                            if (MessageBox.Show("An updated version of SuperPuTTY (" + latest.version + ") is Available Would you like to visit the download page to upgrade?",
-                                "SuperPutty Update Found",
-                                MessageBoxButtons.YesNo,
-                                MessageBoxIcon.Question,
-                                MessageBoxDefaultButton.Button1,
-                                MessageBoxOptions.DefaultDesktopOnly) == DialogResult.Yes)
-                            {
-                                Process.Start(latest.release_url);
-                            }
-                        }
-                        else
-                        {
-                            if (sender.ToString().Equals(checkForUpdatesToolStripMenuItem.Text))
-                            {
-                                MessageBox.Show("You are running the latest version of SuperPutty", "SuperPuTTY Update Check", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                            }
-                        }
+                        MessageBox.Show(this, "Could not retrieve release information.", "Update Check", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     }
-                    else
+                    return;
+                }
+
+                if (SuperPutty.Core.Updates.ReleaseUpdateVerifier.IsNewerVersion(SuperPuTTY.Version, latest.TagName))
+                {
+                    Log.InfoFormat("New SuperPutty Pro version found: {0}", latest.TagName);
+                    string verNoV = latest.TagName.TrimStart('v', 'V');
+                    string setupAssetName = $"SuperPutty-Pro-Setup-v{verNoV}.exe";
+
+                    DialogResult choice = MessageBox.Show(
+                        this,
+                        $"SuperPutty Pro {latest.TagName} is available.\n\nDownload and verify SHA-256 checksum now?",
+                        "SuperPutty Pro Update Available",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question);
+
+                    if (choice != DialogResult.Yes)
                     {
-                        MessageBox.Show("There was an error while checking for updates. Please try again later.", "Error during update check", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        Log.Warn("An Error occurred trying to check for program updates: " + content);                        
+                        return;
                     }
-                });
+
+                    string updatesDir = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "SuperPuttyPro",
+                        "Updates");
+
+                    SuperPutty.Core.Updates.UpdateVerificationResult result =
+                        await updater.DownloadAndVerifyAssetAsync(latest, setupAssetName, updatesDir);
+
+                    if (!result.Succeeded)
+                    {
+                        MessageBox.Show(
+                            this,
+                            "Update verification failed and the download was removed.\n\n" + result.ErrorMessage,
+                            "Update Security Check Failed",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Error);
+                        return;
+                    }
+
+                    DialogResult runChoice = MessageBox.Show(
+                        this,
+                        $"Verified SHA-256:\n{result.ActualSha256}\n\nSaved to:\n{result.VerifiedFilePath}\n\nLaunch installer now?",
+                        "Update Verified",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Information);
+
+                    if (runChoice == DialogResult.Yes && !string.IsNullOrEmpty(result.VerifiedFilePath))
+                    {
+                        Process.Start(new ProcessStartInfo(result.VerifiedFilePath) { UseShellExecute = true });
+                    }
+                }
+                else if (isManualCheck)
+                {
+                    MessageBox.Show(this, $"You are running the latest version of SuperPutty Pro ({SuperPuTTY.Version}).", "Update Check", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
             }
-            catch (System.Net.WebException ex)
+            catch (Exception ex)
             {
-                Log.Warn("An Exception occurred while trying to check for program updates: " + ex.ToString());
-            }
-            catch (System.FormatException ex)
-            {
-                Log.Warn("An Exception occurred while trying to check for program updates: " + ex.ToString());
+                Log.Warn("Update check failed: " + SensitiveDataRedactor.Redact(ex.Message));
+                if (isManualCheck)
+                {
+                    MessageBox.Show(this, "Error checking for updates. Please try again later.", "Update Check Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
             }
         }
         #endregion

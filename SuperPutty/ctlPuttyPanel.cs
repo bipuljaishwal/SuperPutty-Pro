@@ -50,6 +50,19 @@ namespace SuperPutty
 
         private PuttyStartInfo m_puttyStartInfo;
         private PuttyClosedCallback m_ApplicationExit;
+        private Panel disconnectedOverlay;
+        private Label lblDisconnectedTitle;
+        private Label lblDisconnectedDetail;
+        private Button btnReconnectNow;
+        private Button btnCloseDisconnectedTab;
+        private CheckBox chkAutoReconnect;
+        private System.Windows.Forms.Timer reconnectCountdownTimer;
+        private int reconnectAttempt;
+        private int reconnectRemainingSeconds;
+        private bool isUserClosing;
+
+        public bool IsDisconnected { get; private set; }
+        public bool IsUserClosing { get { return isUserClosing; } }
 
         public ctlPuttyPanel(SessionData session, PuttyClosedCallback callback)
         {
@@ -58,6 +71,7 @@ namespace SuperPutty
             m_puttyStartInfo = new PuttyStartInfo(session);
 
             InitializeComponent();
+            this.KeyPreview = true;
 
             this.Text = session.SessionName;
             this.TabText = session.SessionName;
@@ -108,7 +122,339 @@ namespace SuperPutty
             this.AppPanel.m_CloseCallback = this.m_ApplicationExit;
             this.Controls.Add(this.AppPanel);
 
+            var env = EnvironmentVisuals.GetEnvironment(this.Session);
+            System.Drawing.Color? envColor = EnvironmentVisuals.GetAccentColor(env);
+            if (envColor.HasValue)
+            {
+                var envStrip = new Panel
+                {
+                    Dock = DockStyle.Top,
+                    Height = 3,
+                    BackColor = envColor.Value
+                };
+                this.Controls.Add(envStrip);
+                string badge = EnvironmentVisuals.GetBadgeText(env);
+                if (!string.IsNullOrEmpty(badge) && !this.TabText.StartsWith("["))
+                {
+                    this.TabText = $"[{badge}] {this.TabText}";
+                }
+            }
+
             this.ResumeLayout();
+        }
+
+        public void HandleProcessDisconnected(int? exitCode = null)
+        {
+            if (isUserClosing || this.IsDisposed)
+            {
+                return;
+            }
+
+            if (this.InvokeRequired)
+            {
+                this.BeginInvoke(new Action<int?>(HandleProcessDisconnected), exitCode);
+                return;
+            }
+
+            IsDisconnected = true;
+            EnsureDisconnectedOverlay();
+
+            if (this.AppPanel != null)
+            {
+                this.AppPanel.Visible = false;
+            }
+
+            string hostSummary = string.IsNullOrWhiteSpace(Session?.Host)
+                ? (Session?.SessionName ?? "session")
+                : $"{Session.Host}:{Session.Port}";
+            string exitText = exitCode.HasValue ? $" (exit code {exitCode.Value})" : string.Empty;
+
+            lblDisconnectedTitle.Text = "Session Disconnected";
+            lblDisconnectedDetail.Text = $"{hostSummary}{exitText}\r\nPress Enter to reconnect immediately, or Escape to stop auto-reconnect.";
+
+            disconnectedOverlay.Visible = true;
+            disconnectedOverlay.BringToFront();
+            btnReconnectNow.Focus();
+
+            ScheduleAutoReconnectIfEnabled();
+        }
+
+        public void ReconnectNow()
+        {
+            if (isUserClosing || this.IsDisposed)
+            {
+                return;
+            }
+
+            CancelAutoReconnect();
+            IsDisconnected = false;
+            reconnectAttempt = 0;
+
+            if (disconnectedOverlay != null)
+            {
+                disconnectedOverlay.Visible = false;
+            }
+
+            this.SuspendLayout();
+            try
+            {
+                if (this.AppPanel != null)
+                {
+                    ApplicationPanel oldPanel = this.AppPanel;
+                    oldPanel.SuppressExitCallback();
+                    this.Controls.Remove(oldPanel);
+                    oldPanel.Dispose();
+                    this.AppPanel = null;
+                }
+
+                m_puttyStartInfo = new PuttyStartInfo(Session);
+                CreatePanel();
+                this.AppPanel.Visible = true;
+            }
+            finally
+            {
+                this.ResumeLayout(true);
+            }
+
+            SuperPuTTY.ReportStatus($"Reconnected session: {Session.SessionId} [{Session.Proto}]");
+        }
+
+        private void EnsureDisconnectedOverlay()
+        {
+            if (disconnectedOverlay != null)
+            {
+                return;
+            }
+
+            ModernPalette p = ModernTheme.Palette;
+
+            disconnectedOverlay = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = p.WindowBg,
+                Visible = false
+            };
+
+            var card = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = p.SurfaceBg,
+                Padding = new Padding(28, 22, 28, 22),
+                ColumnCount = 1,
+                RowCount = 4
+            };
+
+            lblDisconnectedTitle = new Label
+            {
+                Text = "Session Disconnected",
+                Font = new System.Drawing.Font("Segoe UI", 14F, System.Drawing.FontStyle.Bold),
+                ForeColor = p.TextPrimary,
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 8)
+            };
+
+            lblDisconnectedDetail = new Label
+            {
+                Text = "Press Enter to reconnect.",
+                Font = new System.Drawing.Font("Segoe UI", 9.5F),
+                ForeColor = p.TextSecondary,
+                AutoSize = true,
+                MaximumSize = new System.Drawing.Size(460, 0),
+                Margin = new Padding(0, 0, 0, 16)
+            };
+
+            var btnFlow = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Margin = new Padding(0, 0, 0, 12)
+            };
+
+            btnReconnectNow = new Button
+            {
+                Text = "Reconnect (Enter)",
+                AutoSize = true,
+                Padding = new Padding(12, 5, 12, 5),
+                BackColor = p.Accent,
+                ForeColor = p.AccentText,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 0, 10, 0)
+            };
+            btnReconnectNow.FlatAppearance.BorderSize = 0;
+            btnReconnectNow.Click += (s, e) => ReconnectNow();
+
+            btnCloseDisconnectedTab = new Button
+            {
+                Text = "Close Tab",
+                AutoSize = true,
+                Padding = new Padding(12, 5, 12, 5),
+                BackColor = p.SurfaceAltBg,
+                ForeColor = p.TextPrimary,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+            btnCloseDisconnectedTab.FlatAppearance.BorderColor = p.Border;
+            btnCloseDisconnectedTab.Click += (s, e) =>
+            {
+                isUserClosing = true;
+                CancelAutoReconnect();
+                this.Close();
+            };
+
+            btnFlow.Controls.Add(btnReconnectNow);
+            btnFlow.Controls.Add(btnCloseDisconnectedTab);
+
+            chkAutoReconnect = new CheckBox
+            {
+                Text = "Auto-reconnect with exponential backoff",
+                AutoSize = true,
+                ForeColor = p.TextSecondary,
+                Checked = SuperPuTTY.AppConfig != null && SuperPuTTY.AppConfig.AutoReconnectEnabled
+            };
+            chkAutoReconnect.CheckedChanged += (s, e) =>
+            {
+                if (SuperPuTTY.AppConfig != null)
+                {
+                    SuperPuTTY.AppConfig.AutoReconnectEnabled = chkAutoReconnect.Checked;
+                    SuperPuTTY.SaveJsonConfig();
+                }
+
+                if (chkAutoReconnect.Checked && IsDisconnected)
+                {
+                    ScheduleAutoReconnectIfEnabled();
+                }
+                else
+                {
+                    CancelAutoReconnect();
+                }
+            };
+
+            card.Controls.Add(lblDisconnectedTitle, 0, 0);
+            card.Controls.Add(lblDisconnectedDetail, 0, 1);
+            card.Controls.Add(btnFlow, 0, 2);
+            card.Controls.Add(chkAutoReconnect, 0, 3);
+
+            disconnectedOverlay.Controls.Add(card);
+            disconnectedOverlay.Resize += (s, e) =>
+            {
+                card.Left = Math.Max(12, (disconnectedOverlay.ClientSize.Width - card.Width) / 2);
+                card.Top = Math.Max(12, (disconnectedOverlay.ClientSize.Height - card.Height) / 2);
+            };
+            disconnectedOverlay.Layout += (s, e) =>
+            {
+                card.Left = Math.Max(12, (disconnectedOverlay.ClientSize.Width - card.Width) / 2);
+                card.Top = Math.Max(12, (disconnectedOverlay.ClientSize.Height - card.Height) / 2);
+            };
+
+            this.Controls.Add(disconnectedOverlay);
+        }
+
+        private void ScheduleAutoReconnectIfEnabled()
+        {
+            CancelAutoReconnect();
+
+            var cfg = SuperPuTTY.AppConfig;
+            if (cfg == null || !cfg.AutoReconnectEnabled || (chkAutoReconnect != null && !chkAutoReconnect.Checked))
+            {
+                return;
+            }
+
+            var policy = new ReconnectPolicy(
+                baseDelayMs: cfg.ReconnectBaseDelayMs,
+                maxDelayMs: cfg.ReconnectMaxDelayMs,
+                maxAttempts: cfg.ReconnectMaxAttempts);
+
+            int nextAttempt = reconnectAttempt + 1;
+            if (!policy.ShouldRetry(nextAttempt))
+            {
+                lblDisconnectedDetail.Text = $"{Session.Host}:{Session.Port}\r\nAuto-reconnect stopped after {cfg.ReconnectMaxAttempts} attempts. Press Enter to retry manually.";
+                return;
+            }
+
+            reconnectAttempt = nextAttempt;
+            TimeSpan delay = policy.GetDelay(reconnectAttempt);
+            reconnectRemainingSeconds = Math.Max(1, (int)Math.Ceiling(delay.TotalSeconds));
+
+            UpdateCountdownText(cfg.ReconnectMaxAttempts);
+
+            reconnectCountdownTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+            reconnectCountdownTimer.Tick += (s, e) =>
+            {
+                if (!IsDisconnected || isUserClosing || this.IsDisposed)
+                {
+                    CancelAutoReconnect();
+                    return;
+                }
+
+                reconnectRemainingSeconds--;
+                if (reconnectRemainingSeconds <= 0)
+                {
+                    CancelAutoReconnect();
+                    ReconnectNow();
+                }
+                else
+                {
+                    UpdateCountdownText(cfg.ReconnectMaxAttempts);
+                }
+            };
+            reconnectCountdownTimer.Start();
+        }
+
+        private void UpdateCountdownText(int maxAttempts)
+        {
+            if (lblDisconnectedDetail != null)
+            {
+                lblDisconnectedDetail.Text =
+                    $"{Session.Host}:{Session.Port}\r\n" +
+                    $"Reconnecting in {reconnectRemainingSeconds}s (attempt {reconnectAttempt} of {maxAttempts})...\r\n" +
+                    "Press Enter to reconnect now, or Escape to cancel auto-reconnect.";
+            }
+        }
+
+        private void CancelAutoReconnect()
+        {
+            if (reconnectCountdownTimer != null)
+            {
+                reconnectCountdownTimer.Stop();
+                reconnectCountdownTimer.Dispose();
+                reconnectCountdownTimer = null;
+            }
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (IsDisconnected)
+            {
+                if (keyData == Keys.Enter)
+                {
+                    ReconnectNow();
+                    return true;
+                }
+                if (keyData == Keys.Escape)
+                {
+                    CancelAutoReconnect();
+                    if (lblDisconnectedDetail != null)
+                    {
+                        lblDisconnectedDetail.Text = $"{Session.Host}:{Session.Port}\r\nAuto-reconnect paused. Press Enter to reconnect.";
+                    }
+                    return true;
+                }
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            isUserClosing = true;
+            CancelAutoReconnect();
+            if (this.AppPanel != null)
+            {
+                this.AppPanel.SuppressExitCallback();
+            }
+            base.OnFormClosing(e);
         }
 
         void AdjustMenu()

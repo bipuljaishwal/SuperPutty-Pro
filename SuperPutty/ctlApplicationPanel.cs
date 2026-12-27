@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2009 Jim Radford http://www.jimradford.com
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -57,6 +57,14 @@ namespace SuperPutty
         private SuperPutty.Data.ConnectionProtocol proto;
 
         internal PuttyClosedCallback m_CloseCallback;
+        private volatile bool m_SuppressExitCallback;
+
+        public int? LastExitCode { get; private set; }
+
+        public void SuppressExitCallback()
+        {
+            m_SuppressExitCallback = true;
+        }
 
         /// <summary>Set the name of the application executable to launch</summary>
         [Category("Data"), Description("The path/file to launch"), DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
@@ -386,7 +394,7 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
 
         private void UpdateTitle()
         {
-            int length = NativeMethods.SendMessage(m_AppWin, NativeMethods.WM_GETTEXTLENGTH, 0, 0) + 1;
+            int length = (int)NativeMethods.SendMessage(m_AppWin, NativeMethods.WM_GETTEXTLENGTH, 0, 0L) + 1;
             StringBuilder sb = new StringBuilder(length + 1);
             NativeMethods.SendMessage(m_AppWin, NativeMethods.WM_GETTEXT, sb.Capacity, sb);
             string controlText = sb.ToString();
@@ -466,7 +474,17 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
                     }
 
                     m_Process.Exited += delegate {
-                        m_CloseCallback(true);
+                        try
+                        {
+                            LastExitCode = m_Process?.ExitCode;
+                        }
+                        catch
+                        {
+                        }
+                        if (!m_SuppressExitCallback && m_CloseCallback != null)
+                        {
+                            m_CloseCallback(true);
+                        }
                     };
 
                     m_Process.Start();
@@ -570,6 +588,7 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
         /// <param name="e"></param>
         protected override void OnHandleDestroyed(EventArgs e)
         {
+            m_SuppressExitCallback = true;
             if (this.ExternalProcessCaptured)
             {
                 // Send WM_DESTROY instead of WM_CLOSE, so that the Client doesn't

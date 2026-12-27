@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2009 Jim Radford http://www.jimradford.com
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -20,6 +20,7 @@
  */
 
 using System;
+using SuperPutty.Utils;
 
 namespace SuperPutty
 {
@@ -31,18 +32,18 @@ namespace SuperPutty
         public static void Log(string logLine)
         {
             if (OnLog != null)
-                OnLog(logLine);
+                OnLog(SensitiveDataRedactor.Redact(logLine));
         }
         public static void Log(Exception e)
         {
             if (OnLog != null)
-                OnLog(e.Message);
+                OnLog(SensitiveDataRedactor.Redact(e?.Message));
         }
 
         public static void Log(string format, params object[] arg)
         {
             if (OnLog != null)
-                OnLog(String.Format(format, arg));
+                OnLog(SensitiveDataRedactor.Redact(String.Format(format, arg)));
         }
     }
 }

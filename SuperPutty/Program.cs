@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2009 Jim Radford http://www.jimradford.com
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -49,8 +49,6 @@ namespace SuperPutty
         [STAThread]
         static void Main(string[] args)
         {
-            System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
-
             // send log to console
             log4net.Config.BasicConfigurator.Configure();
 
@@ -63,7 +61,7 @@ namespace SuperPutty
             if ((EnforceSingleInstance  || SuperPuTTY.Settings.SingleInstanceMode) && !SuperPuTTY.IsFirstRun && !onlyInstance)
             {
                 SingleInstanceHelper.LaunchInExistingInstance(args);
-                Log.InfoFormat("Sent Command to Existing Instance: [{0}]", String.Join(" ", args));
+                Log.InfoFormat("Sent Command to Existing Instance: [{0}]", SensitiveDataRedactor.RedactArgs(args));
                 Environment.Exit(0);
             }
 
@@ -115,8 +113,12 @@ namespace SuperPutty
                     form.Icon = new Icon(iconFile);
                 }
 
-                FieldInfo field = typeof(Form).GetField("defaultIcon", BindingFlags.NonPublic | BindingFlags.Static);
-                field.SetValue(null, form.Icon);
+                FieldInfo field = typeof(Form).GetField("s_defaultIcon", BindingFlags.NonPublic | BindingFlags.Static)
+                    ?? typeof(Form).GetField("defaultIcon", BindingFlags.NonPublic | BindingFlags.Static);
+                if (field != null && form.Icon != null)
+                {
+                    field.SetValue(null, form.Icon);
+                }
             }
             catch (Exception ex)
             {
@@ -126,31 +128,17 @@ namespace SuperPutty
 
         static void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
         {
-            String msg = String.Format("CurrentDomain_UnhandledException: IsTerminating={0}, ex={1}", e.IsTerminating, e.ExceptionObject);
-            MessageBox.Show(msg, "Unhandled Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            String msg = SensitiveDataRedactor.Redact(
+                String.Format("CurrentDomain_UnhandledException: IsTerminating={0}, ex={1}", e.IsTerminating, e.ExceptionObject));
             Log.Error(msg);
+            MessageBox.Show(msg, "Unhandled Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
-        /// <summary>
-        /// For issue 218:
-        /// http://stackoverflow.com/questions/295161/how-to-avoid-filenotfoundexception-if-net-3-5-is-not-installed
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
         static void Application_ThreadException(object sender, ThreadExceptionEventArgs e)
         {
-            StringBuilder sb = new StringBuilder();
-            if (e.Exception.Message.Contains("Could not load file or assembly 'System.Core, Version=3.5.0.0"))
-            {
-                sb.Append("SuperPutty requires the Microsoft .NET Framework version 3.5, or greater, in order to run.\n\nPlease contact your System Administrator for more information.");
-            }
-            else
-            {
-                sb.Append(e.Exception);
-            }
-
-            Log.Error("Application_ThreadException", e.Exception);
-            MessageBox.Show(sb.ToString(), "Application_ThreadException", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            string safeMessage = SensitiveDataRedactor.Redact(e.Exception.ToString());
+            Log.Error("Application_ThreadException: " + safeMessage);
+            MessageBox.Show(safeMessage, "SuperPutty Pro - Unexpected Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
 

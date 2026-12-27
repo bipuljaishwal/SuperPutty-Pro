@@ -1,4 +1,4 @@
-﻿using log4net;
+using log4net;
 using Renci.SshNet;
 using SuperPutty.Data;
 using SuperPutty.Utils;
@@ -41,20 +41,30 @@ namespace SuperPutty
 
         private void CreatePanel()
         {
-            Session.Password = "something";
-            Renci.SshNet.SshClient sshClient = new SshClient(Session.Host, Session.Username, Session.Password);            
+            if (string.IsNullOrEmpty(Session.Host) || string.IsNullOrEmpty(Session.Username))
+            {
+                Log.Warn("Cannot open SSH.NET panel without host and username.");
+                return;
+            }
+
+            if (string.IsNullOrEmpty(Session.Password))
+            {
+                Log.Warn("SSH.NET panel requires interactive credentials or key-based authentication; no hardcoded password is used.");
+                return;
+            }
+
+            Renci.SshNet.SshClient sshClient = new SshClient(Session.Host, Session.Port > 0 ? Session.Port : 22, Session.Username, Session.Password);
             try
             {
                 sshClient.Connect();
             }
             catch (Exception ex)
             {
-                Console.WriteLine(ex);
+                Log.Error("SSH.NET connection failed.", ex);
+                return;
             }
-            var shell = sshClient.CreateShellStream("Test", 80, 50, 800, 600, 1024);
+            var shell = sshClient.CreateShellStream("xterm", 80, 50, 800, 600, 1024);
             shell.DataReceived += Shell_DataReceived;
-
-            shell.WriteAsync(Encoding.UTF8.GetBytes("ls"), 0, 2);
         }
 
         private void Shell_DataReceived(object sender, Renci.SshNet.Common.ShellDataEventArgs e)

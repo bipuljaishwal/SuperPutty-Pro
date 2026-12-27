@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2009 - 2015 Jim Radford http://www.jimradford.com
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"}, to deal
@@ -77,27 +77,34 @@ namespace SuperPutty.Utils
         /// <param name="handle">The Windows Handle to send to</param>
         public void SendToTerminal(int handle)
         {
-            Log.InfoFormat("SendToTerminal: Handle={0}, Command=[{1}]", handle, this);
+            SendToTerminal((IntPtr)handle);
+        }
+
+        /// <summary>Send commands and keystrokes to the specified 64-bit safe window handle</summary>
+        /// <param name="handle">The Windows Handle to send to</param>
+        public void SendToTerminal(IntPtr handle)
+        {
+            Log.InfoFormat("SendToTerminal: Handle={0}", handle);
             if (!string.IsNullOrEmpty(this.Command))
             {
                 // send normal string command
                 foreach (Char c in this.Command)
                 {
-                    NativeMethods.SendMessage(handle, NativeMethods.WM_CHAR, (int)c, 0);
+                    NativeMethods.SendMessage(handle, (uint)NativeMethods.WM_CHAR, (long)c, 0);
                 }
             }
 
             if (this.KeyData != null)
             {
                 // special keys
-                if (this.KeyData.Control) { NativeMethods.PostMessage(handle, NativeMethods.WM_KEYDOWN, NativeMethods.VK_CONTROL, 0); }
-                if (this.KeyData.Shift) { NativeMethods.PostMessage(handle, NativeMethods.WM_KEYDOWN, NativeMethods.VK_SHIFT, 0); }
+                if (this.KeyData.Control) { NativeMethods.PostMessage(handle, (uint)NativeMethods.WM_KEYDOWN, NativeMethods.VK_CONTROL, 0); }
+                if (this.KeyData.Shift) { NativeMethods.PostMessage(handle, (uint)NativeMethods.WM_KEYDOWN, NativeMethods.VK_SHIFT, 0); }
 
                 char charStr = Convert.ToChar(this.KeyData.KeyCode);
-                NativeMethods.PostMessage(handle, NativeMethods.WM_KEYDOWN, (int)charStr, 0);
+                NativeMethods.PostMessage(handle, (uint)NativeMethods.WM_KEYDOWN, (long)charStr, 0);
 
-                if (this.KeyData.Shift) { NativeMethods.PostMessage(handle, NativeMethods.WM_KEYUP, NativeMethods.VK_SHIFT, 0); }
-                if (this.KeyData.Control) { NativeMethods.PostMessage(handle, NativeMethods.WM_KEYUP, NativeMethods.VK_CONTROL, 0); }
+                if (this.KeyData.Shift) { NativeMethods.PostMessage(handle, (uint)NativeMethods.WM_KEYUP, NativeMethods.VK_SHIFT, 0); }
+                if (this.KeyData.Control) { NativeMethods.PostMessage(handle, (uint)NativeMethods.WM_KEYUP, NativeMethods.VK_CONTROL, 0); }
             }
 
             if (this.Delay > TimeSpan.Zero)

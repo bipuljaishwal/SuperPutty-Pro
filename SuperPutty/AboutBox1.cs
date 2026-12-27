@@ -88,8 +88,10 @@ namespace SuperPutty
             this.textBox1.BorderStyle = BorderStyle.None;
             this.textBox1.Font = new Font("Segoe UI", 9.25F);
             this.textBox1.Text =
-                "SuperPutty Pro is a modern tabbed SSH, Telnet, SCP, and RDP session manager for Windows.\r\n\r\n" +
+                "SuperPutty Pro is a modern tabbed SSH, Telnet, SCP, and RDP session manager for Windows.\r\n" +
+                "Based on SuperPuTTY by Jim Radford (MIT License).\r\n\r\n" +
                 "Highlights:\r\n" +
+                "  • Built on .NET 10 (Windows) for x64 and ARM64\r\n" +
                 "  • Windows Terminal-style tab bar with quick-launch menu & drag-to-reorder\r\n" +
                 "  • Built-in Session Manager with instant search & one-click PuTTY session import\r\n" +
                 "  • Bundled PuTTY binaries (auto-detected on first launch — zero manual setup)\r\n" +
@@ -206,7 +208,7 @@ namespace SuperPutty
             sb.AppendLine("PuTTY Executable       : " + (string.IsNullOrEmpty(SuperPuTTY.Settings.PuttyExe) ? "(not configured)" : SuperPuTTY.Settings.PuttyExe));
             sb.AppendLine("PSCP Executable        : " + (string.IsNullOrEmpty(SuperPuTTY.Settings.PscpExe) ? "(not configured)" : SuperPuTTY.Settings.PscpExe));
             sb.AppendLine("Operating System       : " + Environment.OSVersion.VersionString + (Environment.Is64BitOperatingSystem ? " (64-bit)" : " (32-bit)"));
-            sb.AppendLine(".NET Runtime           : " + Environment.Version);
+            sb.AppendLine(".NET Runtime           : " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
             sb.AppendLine();
             sb.AppendLine("Loaded Assemblies:");
             foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies())
@@ -248,7 +250,7 @@ namespace SuperPutty
                         return titleAttribute.Title;
                     }
                 }
-                return Path.GetFileNameWithoutExtension(Assembly.GetExecutingAssembly().CodeBase);
+                return Assembly.GetExecutingAssembly().GetName().Name ?? "SuperPutty Pro";
             }
         }
 

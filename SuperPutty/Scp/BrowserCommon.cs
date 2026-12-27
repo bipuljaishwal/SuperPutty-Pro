@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Text;
@@ -172,7 +172,9 @@ namespace SuperPutty.Scp
             Source = SourceType.Local;
             try
             {
-                FileSecurity fs = File.GetAccessControl(fsi.FullName);
+                FileSystemSecurity fs = fsi is DirectoryInfo di
+                    ? (FileSystemSecurity)di.GetAccessControl()
+                    : ((FileInfo)fsi).GetAccessControl();
                 Owner = fs.GetOwner(typeof(NTAccount)).ToString();
                 Group = fs.GetGroup(typeof(NTAccount)).ToString();
             }
