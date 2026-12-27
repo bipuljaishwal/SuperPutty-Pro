@@ -317,11 +317,12 @@ public partial class MainWindow : Window
 
         try
         {
-            await ReportStepAsync(8, "Preparing environment...", "Validating destination directory",
+            await ReportStepAsync(8, "Preparing environment...", "Checking for running instances",
                 $"[INIT] Target directory: {targetDir}");
 
             if (_payloadMode != PayloadMode.PreviewOnly)
             {
+                await EnsureAppClosedAsync();
                 Directory.CreateDirectory(targetDir);
             }
 
@@ -429,7 +430,51 @@ public partial class MainWindow : Window
             FooterStatusText.Text = "Installation failed";
             BtnCancel.Visibility = Visibility.Visible;
             BtnCancel.Content = "CLOSE";
+            BtnNext.Visibility = Visibility.Collapsed;
         }
+    }
+
+    private async Task EnsureAppClosedAsync()
+    {
+        var running = Process.GetProcessesByName("SuperPutty");
+        if (running.Length == 0) return;
+
+        var answer = MessageBox.Show(
+            "SuperPutty Pro is currently running and locking files (such as log4net.dll).\n\nClose SuperPutty Pro automatically to continue installing?",
+            "SuperPutty Pro Installer",
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Information);
+
+        if (answer != MessageBoxResult.OK)
+        {
+            throw new InvalidOperationException("Please close SuperPutty Pro and run the installer again.");
+        }
+
+        AppendLog("[INIT] Closing running SuperPutty Pro process(es)...");
+        foreach (var proc in running)
+        {
+            try
+            {
+                if (!proc.HasExited)
+                {
+                    proc.CloseMainWindow();
+                    if (!proc.WaitForExit(2500))
+                    {
+                        proc.Kill(entireProcessTree: true);
+                        proc.WaitForExit(2000);
+                    }
+                }
+            }
+            catch { /* ignore already-exited processes */ }
+            finally
+            {
+                proc.Dispose();
+            }
+        }
+
+        // Brief pause so Windows releases DLL file handles
+        await Task.Delay(500);
+        AppendLog("[INIT] SuperPutty Pro closed. Continuing installation.");
     }
 
     private async Task ReportStepAsync(double percent, string action, string detail, string logLine)
@@ -480,7 +525,18 @@ public partial class MainWindow : Window
             if (!destPath.StartsWith(Path.GetFullPath(targetDir), StringComparison.OrdinalIgnoreCase)) continue;
 
             Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
-            entry.ExtractToFile(destPath, overwrite: true);
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    entry.ExtractToFile(destPath, overwrite: true);
+                    break;
+                }
+                catch (IOException) when (attempt < 4)
+                {
+                    Thread.Sleep(400);
+                }
+            }
         }
     }
 
@@ -518,7 +574,7 @@ public partial class MainWindow : Window
 
         using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\SuperPuTTY");
         key.SetValue("DisplayName", "SuperPutty Pro");
-        key.SetValue("DisplayVersion", "1.6.0.0");
+        key.SetValue("DisplayVersion", "1.6.1.0");
         key.SetValue("Publisher", "Bipul Jaishwal");
         key.SetValue("InstallLocation", targetDir);
         key.SetValue("DisplayIcon", Path.Combine(targetDir, "SuperPutty.exe"));

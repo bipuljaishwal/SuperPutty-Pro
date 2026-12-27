@@ -57,7 +57,7 @@
                     <TextBlock Text="  •  INSTALLER" Foreground="{StaticResource TextMutedBrush}"
                                FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <Border Background="#FF1C232B" CornerRadius="3" Padding="6,2" Margin="12,0,0,0">
-                        <TextBlock Text="v1.6.0.0" Foreground="{StaticResource AccentBrush}" FontSize="10" FontWeight="SemiBold" />
+                        <TextBlock Text="v1.6.1.0" Foreground="{StaticResource AccentBrush}" FontSize="10" FontWeight="SemiBold" />
                     </Border>
                 </StackPanel>
 

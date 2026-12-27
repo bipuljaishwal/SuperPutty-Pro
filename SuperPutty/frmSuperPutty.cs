@@ -95,9 +95,12 @@ namespace SuperPutty
 
             FixDpiScalingIssues();
 
-            // force toolbar locations with airy spacing for modern menus & toolbars
-            this.tsConnect.Location = new System.Drawing.Point(0, 28);
-            this.tsCommands.Location = new System.Drawing.Point(0, 56);
+            // Order top bars cleanly: Menu (top) -> Connect -> Commands
+            this.toolStripContainer1.TopToolStripPanel.SuspendLayout();
+            this.menuStrip1.Location = new System.Drawing.Point(0, 0);
+            this.tsConnect.Location = new System.Drawing.Point(0, 26);
+            this.tsCommands.Location = new System.Drawing.Point(0, 58);
+            this.toolStripContainer1.TopToolStripPanel.ResumeLayout();
 
             // Apply modern theme & add View -> Theme submenu
             this.InitializeThemeMenu();
@@ -191,6 +194,13 @@ namespace SuperPutty
             // Apply Settings
             this.ApplySettings();
             this.ApplySettingsToToolbars();
+
+            // Re-enforce clean top-to-bottom toolbar order (Menu -> Connect -> Commands)
+            this.toolStripContainer1.TopToolStripPanel.SuspendLayout();
+            this.menuStrip1.Location = new System.Drawing.Point(0, 0);
+            this.tsConnect.Location = new System.Drawing.Point(0, this.menuStrip1.Bottom);
+            this.tsCommands.Location = new System.Drawing.Point(0, this.tsConnect.Bottom);
+            this.toolStripContainer1.TopToolStripPanel.ResumeLayout();
 
             this.DockPanel.ContentAdded += DockPanel_ContentAdded;
             this.DockPanel.ContentRemoved += DockPanel_ContentRemoved;
@@ -311,8 +321,27 @@ namespace SuperPutty
                 item.Checked = (ModernTheme.CurrentMode == mode);
                 item.Click += (s, e) =>
                 {
+                    if (ModernTheme.CurrentMode == capturedMode) return;
                     ModernTheme.SetTheme(capturedMode, persist: true);
-                    SuperPuTTY.ReportStatus("Theme switched to " + ModernTheme.GetDisplayName(capturedMode) + " (restart to refresh docked tab strips)");
+                    string themeName = ModernTheme.GetDisplayName(capturedMode);
+                    SuperPuTTY.ReportStatus("Theme switched to " + themeName);
+
+                    DialogResult res = MessageBox.Show(
+                        this,
+                        "To apply the full " + themeName + " theme to all docked panels, tabs, and headers, SuperPutty Pro needs to restart.\n\nRestart now?",
+                        "Apply Theme — SuperPutty Pro",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question);
+                    if (res == DialogResult.Yes)
+                    {
+                        try
+                        {
+                            SuperPuTTY.SaveSessions();
+                        }
+                        catch { }
+                        forceClose = true;
+                        Application.Restart();
+                    }
                 };
                 themeMenuRoot.DropDownItems.Add(item);
             }

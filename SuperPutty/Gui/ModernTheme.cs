@@ -29,6 +29,8 @@ namespace SuperPutty.Gui
         public Color SurfaceAltBg { get; set; }
         public Color ChromeBg { get; set; }
         public Color InputBg { get; set; }
+        public Color InputBorder { get; set; }
+        public Color InputBorderHover { get; set; }
         public Color HoverBg { get; set; }
         public Color PressedBg { get; set; }
         public Color SelectedBg { get; set; }
@@ -172,15 +174,17 @@ namespace SuperPutty.Gui
                         Mode = mode,
                         IsDark = true,
                         WindowBg = Color.FromArgb(24, 29, 36),
-                        SurfaceBg = Color.FromArgb(30, 36, 45),
-                        SurfaceAltBg = Color.FromArgb(37, 44, 55),
+                        SurfaceBg = Color.FromArgb(30, 36, 44),
+                        SurfaceAltBg = Color.FromArgb(37, 44, 54),
                         ChromeBg = Color.FromArgb(22, 27, 34),
-                        InputBg = Color.FromArgb(18, 22, 28),
+                        InputBg = Color.FromArgb(28, 34, 42),
+                        InputBorder = Color.FromArgb(46, 54, 66),
+                        InputBorderHover = Color.FromArgb(84, 100, 122),
                         HoverBg = Color.FromArgb(46, 56, 70),
                         PressedBg = Color.FromArgb(56, 68, 86),
                         SelectedBg = Color.FromArgb(37, 78, 128),
-                        Border = Color.FromArgb(55, 65, 81),
-                        BorderSoft = Color.FromArgb(42, 50, 62),
+                        Border = Color.FromArgb(52, 61, 74),
+                        BorderSoft = Color.FromArgb(40, 48, 59),
                         TextPrimary = Color.FromArgb(230, 237, 243),
                         TextSecondary = Color.FromArgb(166, 178, 193),
                         TextMuted = Color.FromArgb(118, 131, 148),
@@ -188,8 +192,8 @@ namespace SuperPutty.Gui
                         AccentHover = Color.FromArgb(98, 162, 236),
                         AccentText = Color.White,
                         HighlightMatch = Color.FromArgb(115, 74, 144, 226),
-                        StatusBg = Color.FromArgb(20, 25, 32),
-                        StatusText = Color.FromArgb(180, 194, 210)
+                        StatusBg = Color.FromArgb(19, 24, 30),
+                        StatusText = Color.FromArgb(168, 182, 198)
                     };
 
                 case ModernThemeMode.SlateBlue:
@@ -197,11 +201,13 @@ namespace SuperPutty.Gui
                     {
                         Mode = mode,
                         IsDark = false,
-                        WindowBg = Color.FromArgb(235, 240, 247),
+                        WindowBg = Color.FromArgb(236, 241, 248),
                         SurfaceBg = Color.FromArgb(248, 250, 253),
                         SurfaceAltBg = Color.FromArgb(226, 234, 244),
-                        ChromeBg = Color.FromArgb(44, 62, 88),
-                        InputBg = Color.White,
+                        ChromeBg = Color.FromArgb(41, 56, 78),
+                        InputBg = Color.FromArgb(50, 67, 92),
+                        InputBorder = Color.FromArgb(66, 86, 114),
+                        InputBorderHover = Color.FromArgb(112, 142, 182),
                         HoverBg = Color.FromArgb(215, 227, 244),
                         PressedBg = Color.FromArgb(196, 214, 238),
                         SelectedBg = Color.FromArgb(205, 223, 247),
@@ -210,12 +216,12 @@ namespace SuperPutty.Gui
                         TextPrimary = Color.FromArgb(26, 36, 51),
                         TextSecondary = Color.FromArgb(76, 92, 114),
                         TextMuted = Color.FromArgb(119, 134, 154),
-                        Accent = Color.FromArgb(37, 99, 235),
-                        AccentHover = Color.FromArgb(29, 78, 216),
+                        Accent = Color.FromArgb(64, 134, 244),
+                        AccentHover = Color.FromArgb(48, 116, 226),
                         AccentText = Color.White,
                         HighlightMatch = Color.FromArgb(90, 37, 99, 235),
-                        StatusBg = Color.FromArgb(44, 62, 88),
-                        StatusText = Color.FromArgb(226, 235, 248)
+                        StatusBg = Color.FromArgb(41, 56, 78),
+                        StatusText = Color.FromArgb(220, 231, 245)
                     };
 
                 default: // SoftLight
@@ -223,16 +229,18 @@ namespace SuperPutty.Gui
                     {
                         Mode = mode,
                         IsDark = false,
-                        WindowBg = Color.FromArgb(244, 246, 249),
+                        WindowBg = Color.FromArgb(245, 247, 250),
                         SurfaceBg = Color.White,
-                        SurfaceAltBg = Color.FromArgb(237, 241, 246),
+                        SurfaceAltBg = Color.FromArgb(238, 242, 247),
                         ChromeBg = Color.FromArgb(248, 250, 252),
-                        InputBg = Color.White,
+                        InputBg = Color.FromArgb(252, 253, 254),
+                        InputBorder = Color.FromArgb(222, 227, 234),
+                        InputBorderHover = Color.FromArgb(164, 178, 196),
                         HoverBg = Color.FromArgb(228, 236, 247),
                         PressedBg = Color.FromArgb(212, 226, 244),
                         SelectedBg = Color.FromArgb(220, 234, 252),
                         Border = Color.FromArgb(214, 222, 232),
-                        BorderSoft = Color.FromArgb(230, 235, 241),
+                        BorderSoft = Color.FromArgb(232, 236, 242),
                         TextPrimary = Color.FromArgb(28, 37, 48),
                         TextSecondary = Color.FromArgb(88, 100, 117),
                         TextMuted = Color.FromArgb(132, 144, 160),
@@ -240,7 +248,7 @@ namespace SuperPutty.Gui
                         AccentHover = Color.FromArgb(29, 78, 216),
                         AccentText = Color.White,
                         HighlightMatch = Color.FromArgb(85, 37, 99, 235),
-                        StatusBg = Color.FromArgb(240, 243, 248),
+                        StatusBg = Color.FromArgb(242, 245, 249),
                         StatusText = Color.FromArgb(74, 86, 104)
                     };
             }
@@ -282,9 +290,17 @@ namespace SuperPutty.Gui
                     continue;
                 }
 
-                // Never interfere with embedded PuTTY terminal windows or DockPanel internals.
-                if (ctrl is ApplicationPanel || ctrl is DockPanel)
+                // Never interfere with embedded PuTTY terminal windows.
+                if (ctrl is ApplicationPanel)
                 {
+                    continue;
+                }
+
+                DockPanel dp = ctrl as DockPanel;
+                if (dp != null)
+                {
+                    dp.BackColor = p.WindowBg;
+                    dp.DockBackColor = p.WindowBg;
                     continue;
                 }
 
@@ -358,8 +374,11 @@ namespace SuperPutty.Gui
                 strip.BackColor = p.ChromeBg;
                 strip.ForeColor = stripText;
                 strip.GripStyle = ToolStripGripStyle.Hidden;
-                strip.Padding = new Padding(6, 4, 6, 4);
+                strip.AutoSize = false;
+                strip.Height = 32;
+                strip.Padding = new Padding(8, 3, 8, 3);
                 StyleToolStripItems(strip.Items, p, stripText);
+                AttachSoftInputPainting(strip);
                 return;
             }
 
@@ -518,8 +537,97 @@ namespace SuperPutty.Gui
             }
         }
 
+        private static readonly System.Collections.Generic.HashSet<int> WiredStrips =
+            new System.Collections.Generic.HashSet<int>();
+        private static readonly System.Collections.Generic.HashSet<int> WiredInputItems =
+            new System.Collections.Generic.HashSet<int>();
+        private static readonly System.Collections.Generic.HashSet<int> HoveredInputItems =
+            new System.Collections.Generic.HashSet<int>();
+
+        private static void AttachSoftInputPainting(ToolStrip strip)
+        {
+            int stripId = strip.GetHashCode();
+            if (!WiredStrips.Contains(stripId))
+            {
+                WiredStrips.Add(stripId);
+                strip.Paint += ToolStrip_PaintSoftInputs;
+                strip.Disposed += (s, e) => WiredStrips.Remove(stripId);
+            }
+        }
+
+        private static void WireInputHoverFocus(ToolStripItem item, Control inner)
+        {
+            if (inner == null) return;
+            int id = item.GetHashCode();
+            if (WiredInputItems.Contains(id)) return;
+            WiredInputItems.Add(id);
+
+            EventHandler invalidate = (s, e) =>
+            {
+                if (item.Owner != null && !item.Owner.IsDisposed)
+                {
+                    item.Owner.Invalidate();
+                }
+            };
+
+            inner.MouseEnter += (s, e) => { HoveredInputItems.Add(id); invalidate(s, e); };
+            inner.MouseLeave += (s, e) => { HoveredInputItems.Remove(id); invalidate(s, e); };
+            inner.GotFocus += invalidate;
+            inner.LostFocus += invalidate;
+            inner.Disposed += (s, e) =>
+            {
+                WiredInputItems.Remove(id);
+                HoveredInputItems.Remove(id);
+            };
+        }
+
+        private static void ToolStrip_PaintSoftInputs(object sender, PaintEventArgs e)
+        {
+            ToolStrip strip = sender as ToolStrip;
+            if (strip == null) return;
+
+            ModernPalette p = currentPalette;
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            foreach (ToolStripItem item in strip.Items)
+            {
+                bool isInput = (item is ToolStripTextBox) || (item is ToolStripComboBox);
+                if (!isInput || !item.Visible) continue;
+
+                Control inner = null;
+                ToolStripTextBox tst = item as ToolStripTextBox;
+                ToolStripComboBox tscb = item as ToolStripComboBox;
+                if (tst != null) inner = tst.TextBox;
+                else if (tscb != null) inner = tscb.ComboBox;
+                if (inner == null) continue;
+
+                Rectangle r = Rectangle.Inflate(item.Bounds, 3, 2);
+                if (r.Width <= 2 || r.Height <= 2) continue;
+
+                bool focused = inner.Focused;
+                bool hovered = HoveredInputItems.Contains(item.GetHashCode());
+
+                Color borderColor = focused
+                    ? p.Accent
+                    : (hovered ? p.InputBorderHover : p.InputBorder);
+                float thickness = focused ? 1.5f : 1f;
+
+                using (GraphicsPath path = ModernIcons.RoundedRect(r, 4))
+                using (SolidBrush fill = new SolidBrush(p.InputBg))
+                using (Pen pen = new Pen(borderColor, thickness))
+                {
+                    g.FillPath(fill, path);
+                    g.DrawPath(pen, path);
+                }
+            }
+        }
+
         private static void StyleToolStripItems(ToolStripItemCollection items, ModernPalette p, Color fgColor)
         {
+            bool chromeDark = (p.Mode == ModernThemeMode.SlateBlue) || p.IsDark;
+            Color inputText = chromeDark ? Color.FromArgb(236, 242, 249) : p.TextPrimary;
+
             foreach (ToolStripItem item in items)
             {
                 if (ShouldUpgradeFont(item.Font))
@@ -531,9 +639,16 @@ namespace SuperPutty.Gui
                 if (tst != null)
                 {
                     tst.BackColor = p.InputBg;
-                    tst.ForeColor = p.TextPrimary;
-                    tst.BorderStyle = BorderStyle.FixedSingle;
-                    tst.Margin = new Padding(3, 2, 3, 2);
+                    tst.ForeColor = inputText;
+                    tst.BorderStyle = BorderStyle.None;
+                    tst.Margin = new Padding(6, 5, 6, 5);
+                    if (tst.TextBox != null)
+                    {
+                        tst.TextBox.BackColor = p.InputBg;
+                        tst.TextBox.ForeColor = inputText;
+                        tst.TextBox.BorderStyle = BorderStyle.None;
+                        WireInputHoverFocus(tst, tst.TextBox);
+                    }
                     continue;
                 }
 
@@ -541,9 +656,15 @@ namespace SuperPutty.Gui
                 if (tscb != null)
                 {
                     tscb.BackColor = p.InputBg;
-                    tscb.ForeColor = p.TextPrimary;
+                    tscb.ForeColor = inputText;
                     tscb.FlatStyle = FlatStyle.Flat;
-                    tscb.Margin = new Padding(3, 2, 3, 2);
+                    tscb.Margin = new Padding(6, 3, 6, 3);
+                    if (tscb.ComboBox != null)
+                    {
+                        tscb.ComboBox.BackColor = p.InputBg;
+                        tscb.ComboBox.ForeColor = inputText;
+                        WireInputHoverFocus(tscb, tscb.ComboBox);
+                    }
                     continue;
                 }
 
