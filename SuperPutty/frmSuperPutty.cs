@@ -319,11 +319,53 @@ namespace SuperPutty
             }
         }
 
+        private DialogResult ShowModalSafely(Func<DialogResult> showModal)
+        {
+            bool restoreTopMost = this.TopMost;
+            if (restoreTopMost)
+            {
+                // Lower TopMost while any modal dialog is open so the dialog can never hide behind
+                // a disabled MainForm (freezing input) or trap other windows behind the app.
+                this.TopMost = false;
+            }
+
+            try
+            {
+                return showModal();
+            }
+            finally
+            {
+                if (restoreTopMost && !this.IsDisposed && SuperPuTTY.Settings.AlwaysOnTop)
+                {
+                    this.TopMost = true;
+                }
+            }
+        }
+
+        private DialogResult ShowModalSafely(Form dialog)
+        {
+            if (dialog == null)
+            {
+                throw new ArgumentNullException(nameof(dialog));
+            }
+
+            dialog.Shown += (s, e) =>
+            {
+                if (!dialog.IsDisposed)
+                {
+                    dialog.BringToFront();
+                    dialog.Activate();
+                }
+            };
+
+            return ShowModalSafely(() => dialog.ShowDialog(this));
+        }
+
         private void OpenSessionManagerDialog()
         {
             using (dlgSessionManager dlg = new dlgSessionManager())
             {
-                dlg.ShowDialog(this);
+                ShowModalSafely(dlg);
             }
         }
 
@@ -332,7 +374,7 @@ namespace SuperPutty
             using (dlgSessionManager dlg = new dlgSessionManager())
             {
                 dlg.Shown += (s, e) => dlg.ImportFromPutty();
-                dlg.ShowDialog(this);
+                ShowModalSafely(dlg);
             }
         }
 
@@ -568,6 +610,7 @@ namespace SuperPutty
                     this.TopMost = false;
                 }
             };
+            palette.TopMost = this.TopMost;
             palette.PositionOverOwner(this);
             palette.Show(this);
         }
@@ -720,7 +763,7 @@ namespace SuperPutty
 
             using (var dlg = new VaultUnlockDialog(!vault.VaultExists, helloAvailable))
             {
-                if (dlg.ShowDialog(this) != DialogResult.OK || string.IsNullOrEmpty(dlg.Passphrase))
+                if (ShowModalSafely(dlg) != DialogResult.OK || string.IsNullOrEmpty(dlg.Passphrase))
                 {
                     return;
                 }
@@ -963,7 +1006,7 @@ namespace SuperPutty
                 FileName = "Sessions.XML",
                 InitialDirectory = Application.StartupPath
             };
-            if (saveDialog.ShowDialog(this) == DialogResult.OK)
+            if (ShowModalSafely(() => saveDialog.ShowDialog(this)) == DialogResult.OK)
             {
                 SessionData.SaveSessionsToFile(SuperPuTTY.GetAllSessions(), saveDialog.FileName);
             }
@@ -978,7 +1021,7 @@ namespace SuperPutty
                 CheckFileExists = true,
                 InitialDirectory = Application.StartupPath
             };
-            if (openDialog.ShowDialog(this) == DialogResult.OK)
+            if (ShowModalSafely(() => openDialog.ShowDialog(this)) == DialogResult.OK)
             {
                 SuperPuTTY.ImportSessionsFromFile(openDialog.FileName);
             }
@@ -994,7 +1037,7 @@ namespace SuperPutty
                 CheckFileExists = true,
                 InitialDirectory = Application.StartupPath
             };
-            if (openDialog.ShowDialog(this) == DialogResult.OK)
+            if (ShowModalSafely(() => openDialog.ShowDialog(this)) == DialogResult.OK)
             {
                 SuperPuTTY.ImportSessionsFromPuttyCM(openDialog.FileName);
             }
@@ -1021,7 +1064,7 @@ namespace SuperPutty
                 ShowNewFolderButton = false,
                 RootFolder = Environment.SpecialFolder.MyComputer
             };
-            if (openDialog.ShowDialog(this) == DialogResult.OK)
+            if (ShowModalSafely(() => openDialog.ShowDialog(this)) == DialogResult.OK)
             {
                 SuperPuTTY.ImportSessionsFromFolder(openDialog.SelectedPath);
             }
@@ -1063,7 +1106,7 @@ namespace SuperPutty
             };
 
             QuickSelector d = new QuickSelector();
-            if (d.ShowDialog(this, data, opt) == DialogResult.OK)
+            if (ShowModalSafely(() => d.ShowDialog(this, data, opt)) == DialogResult.OK)
             {
                 SuperPuTTY.OpenProtoSession(d.SelectedItem.Detail);
             }
@@ -1099,7 +1142,7 @@ namespace SuperPutty
             };
 
             QuickSelector d = new QuickSelector();
-            if (d.ShowDialog(this, data, opt) == DialogResult.OK)
+            if (ShowModalSafely(() => d.ShowDialog(this, data, opt)) == DialogResult.OK)
             {
                 ctlPuttyPanel panel = (ctlPuttyPanel)d.SelectedItem.Tag;
                 panel.Activate();
@@ -1485,7 +1528,7 @@ namespace SuperPutty
 
         private void saveLayoutAsToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            if (DialogResult.OK == this.saveFileDialogLayout.ShowDialog(this))
+            if (DialogResult.OK == ShowModalSafely(() => this.saveFileDialogLayout.ShowDialog(this)))
             {
                 String file = this.saveFileDialogLayout.FileName;
                 SaveLayout(file, string.Format("Saving layout as: {0}", file));
@@ -1549,7 +1592,7 @@ namespace SuperPutty
             SuperPuTTY.ReportStatus("Editing Options");
 
             dlgFindPutty dialog = new dlgFindPutty();
-            if (dialog.ShowDialog(this) == DialogResult.OK)
+            if (ShowModalSafely(dialog) == DialogResult.OK)
             {
                 ApplySettings();
             }
@@ -1575,9 +1618,10 @@ namespace SuperPutty
         #region Help Menu
         private void aboutSuperPuttyToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            AboutBox1 about = new AboutBox1();
-            about.ShowDialog(this);
-            about = null;
+            using (AboutBox1 about = new AboutBox1())
+            {
+                ShowModalSafely(about);
+            }
         }
 
         private void superPuttyWebsiteToolStripMenuItem_Click(object sender, EventArgs e)
@@ -2246,7 +2290,7 @@ namespace SuperPutty
                             DetailName = activePanel.Session.SessionId
                         };
 
-                        if (dialog.ShowDialog(this) == DialogResult.OK)
+                        if (ShowModalSafely(dialog) == DialogResult.OK)
                         {
                             activePanel.Text = activePanel.TextOverride = dialog.ItemName;                            
                         }                        

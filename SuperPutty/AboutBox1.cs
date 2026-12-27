@@ -23,6 +23,7 @@ namespace SuperPutty
         {
             InitializeComponent();
             ModernTheme.ApplyTheme(this);
+            this.HandleCreated += (s, e) => ModernTheme.ApplyDwmWindowStyle(this, ModernTheme.Palette.IsDark);
             ModernPalette p = ModernTheme.Palette;
 
             this.Text = "About " + AssemblyTitle;
