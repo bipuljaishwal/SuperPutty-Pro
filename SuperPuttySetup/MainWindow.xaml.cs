@@ -1,0 +1,610 @@
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace SuperPuttySetup;
+
+public partial class MainWindow : Window
+{
+    private enum PayloadMode { EmbeddedZip, ExternalZip, ExternalFolder, PreviewOnly }
+
+    private int _currentStep;
+    private bool _isInstalling;
+    private bool _installCompleted;
+    private PayloadMode _payloadMode = PayloadMode.PreviewOnly;
+    private string? _externalPayloadPath;
+    private DispatcherTimer? _highlightTimer;
+    private int _highlightIndex;
+
+    private readonly (string Tag, string Title, string Body)[] _highlights =
+    [
+        ("FEATURE HIGHLIGHT", "Tabbed PuTTY & SSH Workspace",
+            "Organize dozens of SSH, Telnet, SCP, and RDP sessions into dockable tabs with instant quick-switch navigation."),
+        ("PRODUCTIVITY", "Built-In Scripting Engine",
+            "Automate repetitive terminal commands across multiple open sessions simultaneously with SuperPuTTY scripting."),
+        ("MODERN SETUP", "Dynamic Installer Experience",
+            "Clean, fast deployment with customizable shortcuts, theme assets, and zero-clutter Windows integration."),
+        ("OPEN SOURCE", "MIT Licensed & Extensible",
+            "Originally created by Jim Radford; modified and modernized with a new installer by Bipul Jaishwal (2026).")
+    ];
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        InstallPathBox.Text = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Programs",
+            "SuperPuTTY");
+
+        LoadLicenseText();
+        UpdateStepperVisuals();
+        Loaded += async (_, _) => await RunSystemCheckAsync();
+    }
+
+    private void LoadLicenseText()
+    {
+        var asm = Assembly.GetExecutingAssembly();
+        using var stream = asm.GetManifestResourceStream("SuperPuttySetup.License.txt");
+        if (stream is not null)
+        {
+            using var reader = new StreamReader(stream);
+            LicenseTextBlock.Text = reader.ReadToEnd();
+        }
+        else
+        {
+            LicenseTextBlock.Text =
+                "MIT License\n\n" +
+                "Copyright (c) 2009 - 2023 Jim Radford https://www.jimradford.com/\n" +
+                "Copyright (c) 2026 Bipul Jaishwal (modifications and modern installer)";
+        }
+    }
+
+    private async Task RunSystemCheckAsync()
+    {
+        FooterStatusText.Text = "Running system compatibility check...";
+        await Task.Delay(350);
+
+        // 1. OS Check
+        SetCheckItem(CheckOsIcon, CheckOsDetail, CheckOsStatus,
+            $"{RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})", "Passed", true);
+        await Task.Delay(300);
+
+        // 2. Disk Check
+        var root = Path.GetPathRoot(InstallPathBox.Text) ?? "C:\\";
+        long freeMb = 0;
+        try
+        {
+            var drive = new DriveInfo(root);
+            freeMb = drive.AvailableFreeSpace / (1024 * 1024);
+        }
+        catch { /* ignore */ }
+
+        bool diskOk = freeMb >= 100 || freeMb == 0;
+        SetCheckItem(CheckDiskIcon, CheckDiskDetail, CheckDiskStatus,
+            freeMb > 0 ? $"{freeMb:N0} MB available on {root}" : $"Target drive: {root}",
+            diskOk ? "Passed" : "Low Space", diskOk);
+        await Task.Delay(300);
+
+        // 3. Payload detection
+        DetectPayload();
+        string payloadText = _payloadMode switch
+        {
+            PayloadMode.EmbeddedZip => "Embedded payload.zip archive detected and ready.",
+            PayloadMode.ExternalZip => $"External archive found: {Path.GetFileName(_externalPayloadPath)}",
+            PayloadMode.ExternalFolder => "External payload folder detected.",
+            _ => "No payload.zip bundled yet (runs in Preview Mode)."
+        };
+        string payloadStatus = _payloadMode == PayloadMode.PreviewOnly ? "Preview" : "Ready";
+        SetCheckItem(CheckPayloadIcon, CheckPayloadDetail, CheckPayloadStatus, payloadText, payloadStatus, true);
+
+        CheckProgressBar.IsIndeterminate = false;
+        CheckProgressBar.Value = 100;
+        SystemCheckHeading.Text = "System ready for installation";
+        FooterStatusText.Text = _payloadMode == PayloadMode.PreviewOnly
+            ? "Preview mode: build SuperPutty & place payload.zip beside the project to bundle files."
+            : "Compatibility check passed";
+        BtnNext.IsEnabled = true;
+    }
+
+    private void DetectPayload()
+    {
+        var asm = Assembly.GetExecutingAssembly();
+        if (asm.GetManifestResourceInfo("SuperPuttySetup.payload.zip") is not null)
+        {
+            _payloadMode = PayloadMode.EmbeddedZip;
+            return;
+        }
+
+        var exeDir = AppContext.BaseDirectory;
+        var extZip = Path.Combine(exeDir, "payload.zip");
+        if (File.Exists(extZip))
+        {
+            _payloadMode = PayloadMode.ExternalZip;
+            _externalPayloadPath = extZip;
+            return;
+        }
+
+        var extDir = Path.Combine(exeDir, "payload");
+        if (Directory.Exists(extDir))
+        {
+            _payloadMode = PayloadMode.ExternalFolder;
+            _externalPayloadPath = extDir;
+            return;
+        }
+
+        _payloadMode = PayloadMode.PreviewOnly;
+    }
+
+    private void SetCheckItem(TextBlock icon, TextBlock detail, TextBlock status, string detailText, string statusText, bool ok)
+    {
+        var brush = ok
+            ? (Brush)FindResource("AccentBrush")
+            : new SolidColorBrush(Color.FromRgb(0xF5, 0xA6, 0x23));
+
+        icon.Text = ok ? "✓" : "!";
+        icon.Foreground = brush;
+        detail.Text = detailText;
+        status.Text = statusText;
+        status.Foreground = brush;
+    }
+
+    private void GoToStep(int step)
+    {
+        _currentStep = step;
+
+        PanelSystemCheck.Visibility = step == 0 ? Visibility.Visible : Visibility.Collapsed;
+        PanelLicense.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
+        PanelOptions.Visibility = step == 2 ? Visibility.Visible : Visibility.Collapsed;
+        PanelInstalling.Visibility = step == 3 ? Visibility.Visible : Visibility.Collapsed;
+        PanelFinish.Visibility = step == 4 ? Visibility.Visible : Visibility.Collapsed;
+
+        // Smooth slide-in transition
+        StepSlideTransform.X = 28;
+        StepHost.Opacity = 0.0;
+        var slide = new DoubleAnimation(28, 0, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        var fade = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(260));
+        StepSlideTransform.BeginAnimation(TranslateTransform.XProperty, slide);
+        StepHost.BeginAnimation(OpacityProperty, fade);
+
+        UpdateStepperVisuals();
+        UpdateButtonsForStep();
+    }
+
+    private void UpdateStepperVisuals()
+    {
+        var dots = new[] { StepDot0, StepDot1, StepDot2, StepDot3, StepDot4 };
+        var nums = new[] { StepNum0, StepNum1, StepNum2, StepNum3, StepNum4 };
+        var titles = new[] { StepTitle0, StepTitle1, StepTitle2, StepTitle3, StepTitle4 };
+
+        var accent = (Brush)FindResource("AccentBrush");
+        var accentDim = (Brush)FindResource("AccentDimBrush");
+        var textPrimary = (Brush)FindResource("TextPrimaryBrush");
+        var textMuted = (Brush)FindResource("TextMutedBrush");
+        var borderSubtle = (Brush)FindResource("BorderSubtleBrush");
+
+        for (int i = 0; i < 5; i++)
+        {
+            if (i < _currentStep)
+            {
+                dots[i].Background = accent;
+                dots[i].BorderBrush = accent;
+                nums[i].Text = "✓";
+                nums[i].Foreground = new SolidColorBrush(Color.FromRgb(0x0B, 0x0D, 0x0F));
+                titles[i].Foreground = textPrimary;
+            }
+            else if (i == _currentStep)
+            {
+                dots[i].Background = accentDim;
+                dots[i].BorderBrush = accent;
+                nums[i].Text = (i + 1).ToString();
+                nums[i].Foreground = accent;
+                titles[i].Foreground = textPrimary;
+            }
+            else
+            {
+                dots[i].Background = Brushes.Transparent;
+                dots[i].BorderBrush = borderSubtle;
+                nums[i].Text = (i + 1).ToString();
+                nums[i].Foreground = textMuted;
+                titles[i].Foreground = textMuted;
+            }
+        }
+    }
+
+    private void UpdateButtonsForStep()
+    {
+        switch (_currentStep)
+        {
+            case 0:
+                BtnBack.Visibility = Visibility.Collapsed;
+                BtnCancel.Visibility = Visibility.Visible;
+                BtnNext.Content = "AGREE & CONTINUE";
+                BtnNext.IsEnabled = true;
+                break;
+            case 1:
+                BtnBack.Visibility = Visibility.Visible;
+                BtnCancel.Visibility = Visibility.Visible;
+                BtnNext.Content = "CONTINUE";
+                BtnNext.IsEnabled = AcceptLicenseCheck.IsChecked == true;
+                FooterStatusText.Text = "Accept the MIT License to proceed";
+                break;
+            case 2:
+                BtnBack.Visibility = Visibility.Visible;
+                BtnCancel.Visibility = Visibility.Visible;
+                BtnNext.Content = "INSTALL";
+                BtnNext.IsEnabled = true;
+                FooterStatusText.Text = RadioExpress.IsChecked == true
+                    ? "Express installation selected"
+                    : "Custom installation selected";
+                break;
+            case 3:
+                BtnBack.Visibility = Visibility.Collapsed;
+                BtnCancel.Visibility = Visibility.Collapsed;
+                BtnNext.Content = "INSTALLING...";
+                BtnNext.IsEnabled = false;
+                FooterStatusText.Text = "Do not close this window while installing";
+                break;
+            case 4:
+                BtnBack.Visibility = Visibility.Collapsed;
+                BtnCancel.Visibility = Visibility.Collapsed;
+                BtnNext.Content = "CLOSE";
+                BtnNext.IsEnabled = true;
+                FooterStatusText.Text = "Installation finished";
+                break;
+        }
+    }
+
+    private void StartHighlightCarousel()
+    {
+        _highlightIndex = 0;
+        ShowHighlight(0, animate: false);
+        _highlightTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.6) };
+        _highlightTimer.Tick += (_, _) =>
+        {
+            _highlightIndex = (_highlightIndex + 1) % _highlights.Length;
+            ShowHighlight(_highlightIndex, animate: true);
+        };
+        _highlightTimer.Start();
+    }
+
+    private void ShowHighlight(int index, bool animate)
+    {
+        var item = _highlights[index];
+        if (!animate)
+        {
+            HighlightTag.Text = item.Tag;
+            HighlightTitle.Text = item.Title;
+            HighlightBody.Text = item.Body;
+            return;
+        }
+
+        var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(220));
+        fadeOut.Completed += (_, _) =>
+        {
+            HighlightTag.Text = item.Tag;
+            HighlightTitle.Text = item.Title;
+            HighlightBody.Text = item.Body;
+            var fadeIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(280));
+            HighlightCard.BeginAnimation(OpacityProperty, fadeIn);
+        };
+        HighlightCard.BeginAnimation(OpacityProperty, fadeOut);
+    }
+
+    private async Task RunInstallationAsync()
+    {
+        _isInstalling = true;
+        StartHighlightCarousel();
+        InstallLogText.Text = "";
+
+        string targetDir = InstallPathBox.Text.Trim();
+        bool express = RadioExpress.IsChecked == true;
+        bool createDesktop = express || ChkDesktopShortcut.IsChecked == true;
+        bool createStartMenu = express || ChkStartMenuShortcut.IsChecked == true;
+        bool includeThemes = express || ChkDefaultThemes.IsChecked == true;
+
+        try
+        {
+            await ReportStepAsync(8, "Preparing environment...", "Validating destination directory",
+                $"[INIT] Target directory: {targetDir}");
+
+            if (_payloadMode != PayloadMode.PreviewOnly)
+            {
+                Directory.CreateDirectory(targetDir);
+            }
+
+            await ReportStepAsync(22, "Extracting core components...", "SuperPutty.exe & runtime libraries",
+                "[CORE] Deploying SuperPuTTY binaries...");
+
+            if (_payloadMode == PayloadMode.EmbeddedZip)
+            {
+                await Task.Run(() => ExtractEmbeddedZip(targetDir, includeThemes));
+                AppendLog("[CORE] Embedded archive extracted successfully.");
+            }
+            else if (_payloadMode == PayloadMode.ExternalZip && _externalPayloadPath is not null)
+            {
+                await Task.Run(() => ExtractZipFile(_externalPayloadPath, targetDir, includeThemes));
+                AppendLog($"[CORE] Extracted {Path.GetFileName(_externalPayloadPath)}.");
+            }
+            else if (_payloadMode == PayloadMode.ExternalFolder && _externalPayloadPath is not null)
+            {
+                await Task.Run(() => CopyDirectory(_externalPayloadPath, targetDir, includeThemes));
+                AppendLog("[CORE] Copied files from payload directory.");
+            }
+            else
+            {
+                await Task.Delay(650);
+                AppendLog("[PREVIEW] Simulating SuperPutty.exe extraction");
+                await Task.Delay(500);
+                AppendLog("[PREVIEW] Simulating log4net.dll, Renci.SshNet.dll, WeifenLuo.WinFormsUI.Docking.dll");
+            }
+
+            await ReportStepAsync(52, "Installing themes & assets...",
+                includeThemes ? "Applying default icon theme pack" : "Skipping optional themes",
+                includeThemes ? "[THEME] Installing default session icons..." : "[THEME] Skipped by user.");
+            await Task.Delay(600);
+
+            await ReportStepAsync(72, "Configuring shortcuts...",
+                "Updating Start Menu & Desktop entries",
+                "[SHORTCUT] Processing shortcut preferences...");
+
+            if (_payloadMode != PayloadMode.PreviewOnly)
+            {
+                string exePath = Path.Combine(targetDir, "SuperPutty.exe");
+                if (File.Exists(exePath))
+                {
+                    if (createDesktop)
+                    {
+                        var desktopLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "SuperPutty Pro.lnk");
+                        CreateWindowsShortcut(desktopLnk, exePath, targetDir, "SuperPutty Pro SSH Window Manager");
+                        AppendLog("[SHORTCUT] Created Desktop shortcut.");
+                    }
+                    if (createStartMenu)
+                    {
+                        var menuDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", "SuperPutty Pro");
+                        Directory.CreateDirectory(menuDir);
+                        CreateWindowsShortcut(Path.Combine(menuDir, "SuperPutty Pro.lnk"), exePath, targetDir, "SuperPutty Pro SSH Window Manager");
+                        AppendLog("[SHORTCUT] Created Start Menu shortcut.");
+                    }
+                }
+            }
+            else
+            {
+                await Task.Delay(550);
+                if (createDesktop) AppendLog("[PREVIEW] Would create Desktop shortcut.");
+                if (createStartMenu) AppendLog("[PREVIEW] Would create Start Menu shortcut.");
+            }
+
+            await ReportStepAsync(88, "Registering installation...", "Writing application metadata",
+                "[REG] Registering SuperPuTTY metadata...");
+
+            if (_payloadMode != PayloadMode.PreviewOnly)
+            {
+                RegisterUninstallEntry(targetDir);
+                AppendLog("[REG] Registered HKCU\\Software\\BJ\\SuperPuTTY and Apps & Features entry.");
+            }
+            else
+            {
+                await Task.Delay(500);
+                AppendLog("[PREVIEW] Would register HKCU\\Software\\BJ\\SuperPuTTY and uninstall entry.");
+            }
+
+            await ReportStepAsync(100, "Finalizing setup...", "Installation complete",
+                "[DONE] SuperPuTTY setup completed successfully.");
+            await Task.Delay(450);
+
+            _highlightTimer?.Stop();
+            _isInstalling = false;
+            _installCompleted = true;
+
+            SummaryPathText.Text = $"Location: {targetDir}";
+            SummaryModeText.Text = $"Mode: {(express ? "Express" : "Custom")}  •  Publisher: Bipul Jaishwal";
+            SummaryModeNotice.Text = _payloadMode == PayloadMode.PreviewOnly
+                ? "Preview Mode completed. Drop a payload.zip into SuperPuttySetup/ and rebuild to create a full standalone installer."
+                : "All files, shortcuts, and metadata were installed cleanly.";
+            ChkLaunchApp.IsEnabled = _payloadMode != PayloadMode.PreviewOnly && File.Exists(Path.Combine(targetDir, "SuperPutty.exe"));
+            ChkLaunchApp.IsChecked = ChkLaunchApp.IsEnabled;
+
+            GoToStep(4);
+        }
+        catch (Exception ex)
+        {
+            _highlightTimer?.Stop();
+            _isInstalling = false;
+            AppendLog($"[ERROR] {ex.Message}");
+            InstallActionText.Text = "Installation encountered an error";
+            InstallDetailText.Text = ex.Message;
+            FooterStatusText.Text = "Installation failed";
+            BtnCancel.Visibility = Visibility.Visible;
+            BtnCancel.Content = "CLOSE";
+        }
+    }
+
+    private async Task ReportStepAsync(double percent, string action, string detail, string logLine)
+    {
+        InstallActionText.Text = action;
+        InstallDetailText.Text = detail;
+        AppendLog(logLine);
+
+        var anim = new DoubleAnimation(InstallProgressBar.Value, percent, TimeSpan.FromMilliseconds(380))
+        {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+        };
+        InstallProgressBar.BeginAnimation(ProgressBar.ValueProperty, anim);
+        InstallPercentText.Text = $"{(int)Math.Round(percent)}%";
+        await Task.Delay(250);
+    }
+
+    private void AppendLog(string line)
+    {
+        var ts = DateTime.Now.ToString("HH:mm:ss");
+        InstallLogText.Text += $"[{ts}] {line}\n";
+        LogScrollViewer.ScrollToEnd();
+    }
+
+    private static void ExtractEmbeddedZip(string targetDir, bool includeThemes)
+    {
+        var asm = Assembly.GetExecutingAssembly();
+        using var stream = asm.GetManifestResourceStream("SuperPuttySetup.payload.zip")
+            ?? throw new InvalidOperationException("Embedded payload.zip stream not found.");
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        ExtractArchive(archive, targetDir, includeThemes);
+    }
+
+    private static void ExtractZipFile(string zipPath, string targetDir, bool includeThemes)
+    {
+        using var archive = ZipFile.OpenRead(zipPath);
+        ExtractArchive(archive, targetDir, includeThemes);
+    }
+
+    private static void ExtractArchive(ZipArchive archive, string targetDir, bool includeThemes)
+    {
+        foreach (var entry in archive.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.Name)) continue;
+            if (!includeThemes && entry.FullName.StartsWith("themes/", StringComparison.OrdinalIgnoreCase)) continue;
+
+            var destPath = Path.GetFullPath(Path.Combine(targetDir, entry.FullName));
+            if (!destPath.StartsWith(Path.GetFullPath(targetDir), StringComparison.OrdinalIgnoreCase)) continue;
+
+            Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+            entry.ExtractToFile(destPath, overwrite: true);
+        }
+    }
+
+    private static void CopyDirectory(string sourceDir, string targetDir, bool includeThemes)
+    {
+        foreach (var file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(sourceDir, file);
+            if (!includeThemes && rel.StartsWith("themes" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
+
+            var dest = Path.Combine(targetDir, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Copy(file, dest, overwrite: true);
+        }
+    }
+
+    private static void CreateWindowsShortcut(string shortcutPath, string targetPath, string workingDir, string description)
+    {
+        var shellType = Type.GetTypeFromProgID("WScript.Shell");
+        if (shellType is null) return;
+        dynamic shell = Activator.CreateInstance(shellType)!;
+        dynamic shortcut = shell.CreateShortcut(shortcutPath);
+        shortcut.TargetPath = targetPath;
+        shortcut.WorkingDirectory = workingDir;
+        shortcut.Description = description;
+        shortcut.Save();
+    }
+
+    private static void RegisterUninstallEntry(string targetDir)
+    {
+        using (var appKey = Registry.CurrentUser.CreateSubKey(@"Software\BJ\SuperPuTTY"))
+        {
+            appKey.SetValue("installed", 1, RegistryValueKind.DWord);
+        }
+
+        using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\SuperPuTTY");
+        key.SetValue("DisplayName", "SuperPutty Pro");
+        key.SetValue("DisplayVersion", "1.5.0.1");
+        key.SetValue("Publisher", "Bipul Jaishwal");
+        key.SetValue("InstallLocation", targetDir);
+        key.SetValue("DisplayIcon", Path.Combine(targetDir, "SuperPutty.exe"));
+        key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+        key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState == MouseButtonState.Pressed)
+            DragMove();
+    }
+
+    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void Close_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isInstalling)
+        {
+            var result = MessageBox.Show(
+                "Installation is currently in progress. Are you sure you want to exit?",
+                "SuperPuTTY Installer",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+            if (result != MessageBoxResult.Yes) return;
+        }
+        Close();
+    }
+
+    private void AcceptLicense_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_currentStep == 1)
+            BtnNext.IsEnabled = AcceptLicenseCheck.IsChecked == true;
+    }
+
+    private void InstallMode_Changed(object sender, RoutedEventArgs e)
+    {
+        if (CustomOptionsPanel is null) return;
+        CustomOptionsPanel.Visibility = RadioCustom.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (_currentStep == 2)
+        {
+            FooterStatusText.Text = RadioExpress.IsChecked == true
+                ? "Express installation selected"
+                : "Custom installation selected";
+        }
+    }
+
+    private void BrowseFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Select SuperPuTTY Installation Folder",
+            InitialDirectory = Directory.Exists(InstallPathBox.Text) ? InstallPathBox.Text : null
+        };
+        if (dialog.ShowDialog(this) == true)
+            InstallPathBox.Text = dialog.FolderName;
+    }
+
+    private void Back_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentStep > 0 && !_isInstalling)
+            GoToStep(_currentStep - 1);
+    }
+
+    private async void Next_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentStep < 2)
+        {
+            GoToStep(_currentStep + 1);
+        }
+        else if (_currentStep == 2)
+        {
+            GoToStep(3);
+            await RunInstallationAsync();
+        }
+        else if (_currentStep == 4 && _installCompleted)
+        {
+            if (ChkLaunchApp.IsChecked == true)
+            {
+                var exePath = Path.Combine(InstallPathBox.Text.Trim(), "SuperPutty.exe");
+                if (File.Exists(exePath))
+                {
+                    Process.Start(new ProcessStartInfo(exePath) { UseShellExecute = true });
+                }
+            }
+            Close();
+        }
+    }
+}

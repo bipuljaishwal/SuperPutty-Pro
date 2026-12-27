@@ -1,4 +1,4 @@
-﻿/*
+/*
  *  https://github.com/jimradford/superputty/blob/master/License.txt
  */
 
@@ -22,6 +22,8 @@ namespace SuperPutty
             this.linkLabelCompany2.Text = "https://github.com/jimradford/superputty";            
 
             textBoxSupportText.AppendText("SuperPuTTY Version: " + SuperPuTTY.Version + System.Environment.NewLine);
+            textBoxSupportText.AppendText("Modified & Maintained by: Bipul Jaishwal (2026)" + System.Environment.NewLine);
+            textBoxSupportText.AppendText("Original Author: Jim Radford (MIT License)" + System.Environment.NewLine + System.Environment.NewLine);
             Assembly[] asms = AppDomain.CurrentDomain.GetAssemblies();
             foreach(var a in asms)
             {                

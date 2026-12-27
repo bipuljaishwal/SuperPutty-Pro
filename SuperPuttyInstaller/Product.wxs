@@ -2,7 +2,7 @@
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
      xmlns:util="http://schemas.microsoft.com/wix/UtilExtension"
      xmlns:netfx="http://schemas.microsoft.com/wix/NetFxExtension">  
-  <Product Id="*" Name="SuperPuTTY" Language="1033" Version="!(bind.fileVersion.ProductExe)" Manufacturer="Jim Radford" UpgradeCode="42567f59-2f27-4e5b-a900-9141dc2dd929">    
+  <Product Id="*" Name="SuperPutty Pro" Language="1033" Version="!(bind.fileVersion.ProductExe)" Manufacturer="Bipul Jaishwal" UpgradeCode="42567f59-2f27-4e5b-a900-9141dc2dd929">    
     <Package InstallerVersion="200" Compressed="yes" InstallScope="perMachine" />
 
     <Icon Id="ProductIcon" SourceFile="$(var.SuperPutty.ProjectDir)Apps-utilities-terminal.ico"/>
@@ -34,7 +34,7 @@
             Event="DoAction" 
             Value="LaunchApplication">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed</Publish>
     </UI>
-    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch SuperPuTTY" />    
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch SuperPutty Pro" />    
     <Property Id="WixShellExecTarget" Value="[#ProductExe]" />
     <CustomAction Id="LaunchApplication"
         BinaryKey="WixCA"
@@ -76,7 +76,7 @@
             Description="Uninstalls SuperPuTTY" />
 
             <RegistryValue Root="HKCU" 
-                           Key="Software\Jim Radford\SuperPuTTY"
+                           Key="Software\BJ\SuperPuTTY"
                            Name="installed" 
                            Type="integer" 
                            Value="1" 

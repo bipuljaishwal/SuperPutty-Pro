@@ -1,0 +1,203 @@
+name: SuperPutty Pro CI/CD
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.5.0.1). Leave blank to use AssemblyInfo.cs version.'
+        required: false
+        type: string
+        default: ''
+      create_release:
+        description: 'Publish a GitHub Release after build succeeds'
+        required: false
+        type: boolean
+        default: true
+      prerelease:
+        description: 'Mark GitHub Release as pre-release'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  # ============================================================
+  # STAGE 1: TEST
+  # Builds SuperPutty & SuperPuttyUnitTests and runs unit tests.
+  # If this job fails, build and release stages will not run.
+  # ============================================================
+  test:
+    name: 1. Test
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.resolve_version.outputs.version }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: resolve_version
+        shell: pwsh
+        run: |
+          $inputVersion = "${{ inputs.version }}".Trim()
+          if ([string]::IsNullOrWhiteSpace($inputVersion)) {
+            $asmInfo = Get-Content "SuperPutty\Properties\AssemblyInfo.cs" -Raw
+            if ($asmInfo -match 'AssemblyVersion\("([^"]+)"\)') {
+              $inputVersion = $Matches[1]
+            } else {
+              $inputVersion = "1.5.0.1"
+            }
+          }
+          Write-Host "Resolved version: $inputVersion"
+          "version=$inputVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Setup NuGet
+        uses: nuget/setup-nuget@v2
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Setup VSTest
+        uses: darenm/Setup-VSTest@v1
+
+      - name: Restore NuGet packages
+        run: nuget restore SuperPutty.sln
+
+      - name: Build unit test project (Release)
+        run: msbuild SuperPuttyUnitTests\SuperPuttyUnitTests.csproj /p:Configuration=Release /p:Platform="Any CPU" /m
+
+      - name: Run unit tests (excluding NetworkTest)
+        shell: pwsh
+        run: |
+          $testExe = Get-ChildItem -Path "SuperPuttyUnitTests\bin\Release" -Filter "SuperPuttyUnitTests.exe" -Recurse | Select-Object -First 1
+          if (-not $testExe) {
+            throw "SuperPuttyUnitTests.exe was not found in SuperPuttyUnitTests\bin\Release."
+          }
+          Write-Host "Running tests from: $($testExe.FullName)"
+          vstest.console.exe "$($testExe.FullName)" /TestCaseFilter:"TestCategory!=NetworkTest" /Logger:trx
+
+  # ============================================================
+  # STAGE 2: BUILD
+  # Builds SuperPutty Pro, bundles payload.zip into the modern
+  # NVIDIA-style WPF installer (SuperPuttySetup), and uploads
+  # both artifacts. Stops immediately on any failure.
+  # ============================================================
+  build:
+    name: 2. Build
+    needs: test
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup NuGet
+        uses: nuget/setup-nuget@v2
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore NuGet packages
+        run: nuget restore SuperPutty.sln
+
+      - name: Build SuperPutty Pro (Release)
+        run: msbuild SuperPutty\SuperPutty.csproj /p:Configuration=Release /p:Platform="Any CPU" /m
+
+      - name: Package portable archive & installer payload
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.test.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path "artifacts" | Out-Null
+          $portableZip = "artifacts\SuperPutty-Pro-v$ver-portable.zip"
+          $appOut = "SuperPutty\bin\Release"
+
+          if (-not (Test-Path "$appOut\SuperPutty.exe")) {
+            throw "SuperPutty.exe not found at $appOut\SuperPutty.exe"
+          }
+
+          Compress-Archive -Path "$appOut\*" -DestinationPath $portableZip -Force
+          Copy-Item -Path $portableZip -Destination "SuperPuttySetup\payload.zip" -Force
+          Write-Host "Created portable zip and bundled SuperPuttySetup\payload.zip"
+
+      - name: Build modern WPF installer (SuperPuttySetup)
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.test.outputs.version }}"
+          dotnet publish SuperPuttySetup\SuperPuttySetup.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:Version=$ver `
+            -o artifacts\installer
+
+          $setupExe = "artifacts\installer\SuperPuttySetup.exe"
+          $finalExe = "artifacts\SuperPutty-Pro-Setup-v$ver.exe"
+          if (-not (Test-Path $setupExe)) {
+            throw "Published installer not found at $setupExe"
+          }
+          Move-Item -Path $setupExe -Destination $finalExe -Force
+          Write-Host "Installer ready: $finalExe"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: superputty-pro-v${{ needs.test.outputs.version }}
+          if-no-files-found: error
+          path: |
+            artifacts\SuperPutty-Pro-Setup-v${{ needs.test.outputs.version }}.exe
+            artifacts\SuperPutty-Pro-v${{ needs.test.outputs.version }}-portable.zip
+
+  # ============================================================
+  # STAGE 3: RELEASE
+  # Creates a GitHub Release with installer + portable zip.
+  # Runs only when Test and Build both succeed and
+  # 'create_release' input is true.
+  # ============================================================
+  release:
+    name: 3. Release
+    needs: [test, build]
+    if: ${{ inputs.create_release == true }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: superputty-pro-v${{ needs.test.outputs.version }}
+          path: release-assets
+
+      - name: List release assets
+        run: ls -la release-assets
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.test.outputs.version }}
+          name: SuperPutty Pro v${{ needs.test.outputs.version }}
+          prerelease: ${{ inputs.prerelease }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/SuperPutty-Pro-Setup-v${{ needs.test.outputs.version }}.exe
+            release-assets/SuperPutty-Pro-v${{ needs.test.outputs.version }}-portable.zip
+          body: |
+            ## SuperPutty Pro v${{ needs.test.outputs.version }}
+
+            **Modified & maintained by Bipul Jaishwal (2026).**
+            Original SuperPuTTY created by Jim Radford under the MIT License.
+
+            ### Downloads
+            - **`SuperPutty-Pro-Setup-v${{ needs.test.outputs.version }}.exe`** — Standalone modern installer (embedded payload, no separate extraction required)
+            - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-portable.zip`** — Portable archive

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Configuration;
 using System.IO;
@@ -56,7 +56,7 @@ namespace SuperPutty.Properties {
         public void ImportFromRegistry()
         {
             // Get Registry Entry for Putty Exe
-            RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Jim Radford\SuperPuTTY\Settings");
+            RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\BJ\SuperPuTTY\Settings");
             if (key != null)
             {
                 string puttyExe = key.GetValue("PuTTYExe", "").ToString();

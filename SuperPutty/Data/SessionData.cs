@@ -385,7 +385,7 @@ namespace SuperPutty.Data
         {
             Log.Info("LoadSessionsFromRegistry...");
             List<SessionData> sessionList = new List<SessionData>();
-            RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Jim Radford\SuperPuTTY\Sessions");
+            RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\BJ\SuperPuTTY\Sessions");
             if (key != null)
             {
                 string[] sessionKeys = key.GetSubKeyNames();

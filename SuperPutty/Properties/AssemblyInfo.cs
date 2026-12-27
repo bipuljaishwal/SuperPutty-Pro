@@ -1,15 +1,15 @@
-﻿using System.Reflection;
+using System.Reflection;
 using System.Runtime.InteropServices;
 
 // General Information about an assembly is controlled through the following 
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
-[assembly: AssemblyTitle("SuperPuTTY")]
+[assembly: AssemblyTitle("SuperPutty Pro")]
 [assembly: AssemblyDescription("PuTTY Window Manager")]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("https://www.jimradford.com/")]
-[assembly: AssemblyProduct("SuperPuTTY")]
-[assembly: AssemblyCopyright("Copyright © 2009 - 2026 Jim Radford")]
+[assembly: AssemblyCompany("Bipul Jaishwal")]
+[assembly: AssemblyProduct("SuperPutty Pro")]
+[assembly: AssemblyCopyright("Copyright © 2009 - 2023 Jim Radford; © 2026 Bipul Jaishwal")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 
