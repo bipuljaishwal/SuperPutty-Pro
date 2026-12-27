@@ -834,7 +834,8 @@ namespace SuperPutty.Gui
 
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
-            e.ArrowColor = (e.ToolStrip is ToolStripDropDown || (!palette.IsDark && palette.Mode != ModernThemeMode.SlateBlue))
+            bool inDropDown = e.Item != null && e.Item.Owner is ToolStripDropDown;
+            e.ArrowColor = (inDropDown || (!palette.IsDark && palette.Mode != ModernThemeMode.SlateBlue))
                 ? palette.TextSecondary
                 : Color.FromArgb(220, 230, 244);
             base.OnRenderArrow(e);
