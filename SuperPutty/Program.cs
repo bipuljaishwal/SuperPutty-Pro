@@ -49,6 +49,12 @@ namespace SuperPutty
         [STAThread]
         static void Main(string[] args)
         {
+            // Must run before any window, MessageBox, or ImageList is created;
+            // otherwise custom Main() ignores <ApplicationHighDpiMode> and renders blurry (DPI-unaware).
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
             // send log to console
             log4net.Config.BasicConfigurator.Configure();
 
@@ -84,8 +90,6 @@ namespace SuperPutty
 
                 AppDomain.CurrentDomain.UnhandledException += new UnhandledExceptionEventHandler(CurrentDomain_UnhandledException);
                 Application.ThreadException += new ThreadExceptionEventHandler(Application_ThreadException);
-                Application.EnableVisualStyles();
-                Application.SetCompatibleTextRenderingDefault(false);
 
                 frmSuperPutty mainForm = new frmSuperPutty();
                 SetDefaultIcon(mainForm);

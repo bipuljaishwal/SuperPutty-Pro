@@ -177,7 +177,7 @@ jobs:
         run: |
           $ver = "${{ needs.test.outputs.version }}"
           $identityName = if ($env:MSIX_IDENTITY_NAME) { $env:MSIX_IDENTITY_NAME } else { "BipulJaishwal.SuperPuttyPro" }
-          $publisher = if ($env:MSIX_PUBLISHER) { $env:MSIX_PUBLISHER } else { "CN=Bipul Jaishwal" }
+          $publisher = if ($env:MSIX_PUBLISHER) { $env:MSIX_PUBLISHER } else { "CN=0EE57830-659C-4E8A-8802-E195E5A0F221" }
           $displayName = if ($env:MSIX_PUBLISHER_DISPLAY_NAME) { $env:MSIX_PUBLISHER_DISPLAY_NAME } else { "Bipul Jaishwal" }
 
           & packaging\msix\build-msix.ps1 -Version $ver -Architecture x64 -PayloadDir "stage\win-x64" -OutputFile "artifacts\SuperPutty-Pro-v$ver-x64.msix" -IdentityName $identityName -Publisher $publisher -PublisherDisplayName $displayName

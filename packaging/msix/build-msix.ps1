@@ -4,7 +4,7 @@ param(
   [Parameter(Mandatory = $true)][string]$PayloadDir,
   [Parameter(Mandatory = $true)][string]$OutputFile,
   [string]$IdentityName = "BipulJaishwal.SuperPuttyPro",
-  [string]$Publisher = "CN=Bipul Jaishwal",
+  [string]$Publisher = "CN=0EE57830-659C-4E8A-8802-E195E5A0F221",
   [string]$PublisherDisplayName = "Bipul Jaishwal"
 )
 
