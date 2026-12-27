@@ -682,15 +682,125 @@ public partial class MainWindow : Window
             appKey.SetValue("installed", 1, RegistryValueKind.DWord);
         }
 
-        var appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.8.1.0";
+        // Write a real, self-cleaning uninstaller so Windows Settings & Control Panel enable Uninstall.
+        WriteUninstallerScripts(targetDir);
+        string uninstallCmd = Path.Combine(targetDir, "uninstall.cmd");
+
+        // Compute installed size in KB for Windows Apps & Features / Control Panel.
+        long totalBytes = 0;
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(targetDir, "*", SearchOption.AllDirectories))
+            {
+                try { totalBytes += new FileInfo(file).Length; } catch { }
+            }
+        }
+        catch { }
+        int estimatedSizeKb = (int)Math.Clamp(totalBytes / 1024, 1, int.MaxValue);
+
+        var appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.8.10.0";
         using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\SuperPuttyPro");
         key.SetValue("DisplayName", "SuperPutty Pro");
         key.SetValue("DisplayVersion", appVersion);
         key.SetValue("Publisher", "Bipul Jaishwal");
         key.SetValue("InstallLocation", targetDir);
-        key.SetValue("DisplayIcon", Path.Combine(targetDir, "SuperPuttyPro.exe"));
+        key.SetValue("DisplayIcon", Path.Combine(targetDir, "SuperPuttyPro.exe") + ",0");
+        key.SetValue("UninstallString", $"\"{uninstallCmd}\"");
+        key.SetValue("QuietUninstallString", $"\"{uninstallCmd}\" /quiet");
+        key.SetValue("EstimatedSize", estimatedSizeKb, RegistryValueKind.DWord);
+        key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"), RegistryValueKind.String);
+        key.SetValue("URLInfoAbout", "https://github.com/bipuljaishwal/SuperPutty-Pro", RegistryValueKind.String);
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
         key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+
+        // Remove stale duplicate "SuperPutty Pro" entries left by older installers (e.g., 1.6.2.0)
+        // without ever touching Jim Radford's original "SuperPuTTY" (1.5.0.1).
+        CleanupLegacyProUninstallEntries();
+    }
+
+    private static void WriteUninstallerScripts(string targetDir)
+    {
+        string psScriptPath = Path.Combine(targetDir, "Uninstall-SuperPuttyPro.ps1");
+        string cmdPath = Path.Combine(targetDir, "uninstall.cmd");
+
+        string psScript = """
+param([switch]$Quiet)
+$ErrorActionPreference = 'SilentlyContinue'
+$targetDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+if (-not $Quiet) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $res = [System.Windows.Forms.MessageBox]::Show(
+        "Uninstall SuperPutty Pro?`n`nYour saved sessions, layouts, settings, and vault will be preserved.",
+        "Uninstall SuperPutty Pro",
+        [System.Windows.Forms.MessageBoxButtons]::YesNo,
+        [System.Windows.Forms.MessageBoxIcon]::Question)
+    if ($res -ne [System.Windows.Forms.DialogResult]::Yes) {
+        exit 0
+    }
+}
+
+Get-Process -Name 'SuperPuttyPro' | Where-Object {
+    try { $_.MainModule.FileName -like "$targetDir*" } catch { $false }
+} | Stop-Process -Force
+
+$desktopLnk = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'SuperPutty Pro.lnk'
+if (Test-Path $desktopLnk) { Remove-Item $desktopLnk -Force }
+
+$startMenuDir = Join-Path ([Environment]::GetFolderPath('Programs')) 'SuperPutty Pro'
+if (Test-Path $startMenuDir) { Remove-Item $startMenuDir -Recurse -Force }
+
+Remove-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SuperPuttyPro' -Recurse -Force
+Remove-Item 'HKCU:\Software\BJ\SuperPuttyPro' -Recurse -Force
+
+# Delete the install folder after this PowerShell process exits.
+$escaped = $targetDir.Replace('"', '""')
+Start-Process -FilePath 'cmd.exe' -ArgumentList "/c timeout /t 2 /nobreak >nul & rmdir /s /q `"$escaped`"" -WindowStyle Hidden
+""";
+        // Write UTF-8 without BOM; trim leading blank line.
+        File.WriteAllText(psScriptPath, psScript.TrimStart('\r', '\n') + Environment.NewLine, new System.Text.UTF8Encoding(false));
+
+        string cmdContent = "@echo off\r\n" +
+                            "set QUIET=\r\n" +
+                            "if /I \"%~1\"==\"/quiet\" set QUIET=-Quiet\r\n" +
+                            "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"%~dp0Uninstall-SuperPuttyPro.ps1\" %QUIET%\r\n";
+        File.WriteAllText(cmdPath, cmdContent, System.Text.Encoding.ASCII);
+    }
+
+    private static void CleanupLegacyProUninstallEntries()
+    {
+        try
+        {
+            using var root = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall", writable: true);
+            if (root == null) return;
+
+            foreach (string subName in root.GetSubKeyNames())
+            {
+                if (string.Equals(subName, "SuperPuttyPro", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                bool shouldDelete = false;
+                using (var sub = root.OpenSubKey(subName))
+                {
+                    if (sub == null) continue;
+                    string? name = sub.GetValue("DisplayName") as string;
+                    string? pub = sub.GetValue("Publisher") as string;
+                    if (string.Equals(name, "SuperPutty Pro", StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(pub, "Bipul Jaishwal", StringComparison.OrdinalIgnoreCase))
+                    {
+                        shouldDelete = true;
+                    }
+                }
+
+                if (shouldDelete)
+                {
+                    root.DeleteSubKeyTree(subName, throwOnMissingSubKey: false);
+                }
+            }
+        }
+        catch
+        {
+        }
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
