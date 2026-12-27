@@ -149,7 +149,8 @@ namespace SuperPutty.Gui
 
             protected override void EnsureTabVisible(IDockContent content) { }
             protected override int HitTest(Point point) { return -1; }
-            protected override System.Drawing.Drawing2D.GraphicsPath GetOutline(int index) { return new System.Drawing.Drawing2D.GraphicsPath(); }
+            public override System.Drawing.Drawing2D.GraphicsPath GetOutline(int index) { return new System.Drawing.Drawing2D.GraphicsPath(); }
+            public override Rectangle GetTabBounds(Tab tab) { return Rectangle.Empty; }
             protected override void OnRefreshChanges() { }
         }
 
