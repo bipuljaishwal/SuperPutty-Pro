@@ -68,9 +68,14 @@ jobs:
         run: nuget restore SuperPutty.sln
 
       - name: Build SuperPutty & unit tests (Release)
+        shell: pwsh
         run: |
           msbuild SuperPutty\SuperPutty.csproj /p:Configuration=Release /p:Platform=AnyCPU /m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force -Path "SuperPutty\bin\x86\Release" | Out-Null
+          Copy-Item -Path "bin\Release\*" -Destination "SuperPutty\bin\x86\Release\" -Recurse -Force
           msbuild SuperPuttyUnitTests\SuperPuttyUnitTests.csproj /p:Configuration=Release /p:Platform=x86 /p:BuildProjectReferences=false /m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run unit tests (excluding NetworkTest)
         shell: pwsh
