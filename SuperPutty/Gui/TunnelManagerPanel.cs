@@ -202,6 +202,16 @@ namespace SuperPutty.Gui
             }
         }
 
+        public void SelectVaultEntry(string? referenceId)
+        {
+            if (IsDisposed || string.IsNullOrWhiteSpace(referenceId)) return;
+            RefreshVaultEntries();
+            if (_vaultBox.Items.Contains(referenceId))
+            {
+                _vaultBox.SelectedItem = referenceId;
+            }
+        }
+
         public void PrefillConnection(string? host, int port, string? username)
         {
             if (string.IsNullOrWhiteSpace(_sshHostBox.Text) && !string.IsNullOrWhiteSpace(host))

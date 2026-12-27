@@ -163,6 +163,14 @@ namespace SuperPutty
             SuperPuTTY.ReportStatus("Ready");
 
 
+            // Wire Edit Session Vault Reference dropdown to the active unlocked Vault.
+            dlgEditSession.VaultReferenceProvider = () =>
+            {
+                var v = GetActiveVault();
+                if (!v.IsUnlocked) return Array.Empty<string>();
+                return v.ListEntries().Select(e => e.ReferenceId).ToList();
+            };
+
             // Check for updates silently after render — GitHub/standalone builds only (never Microsoft Store/MSIX).
             bool isStoreBuild = AppPackageDetector.IsStorePackaged();
             if (isStoreBuild)
@@ -819,9 +827,92 @@ namespace SuperPutty
             sftpDockWindow.AttachVault(GetActiveVault());
             if (this.DockPanel.ActiveDocument is ctlPuttyPanel active && active.Session != null)
             {
-                sftpDockWindow.PrefillConnection(active.Session.Host, active.Session.Port, active.Session.Username);
+                var resolved = ResolveEffectiveEndpoint(active.Session);
+                sftpDockWindow.PrefillConnection(resolved.Host, resolved.Port, resolved.Username);
+                sftpDockWindow.SelectVaultEntry(active.Session.VaultReferenceId);
             }
             sftpDockWindow.Show(this.DockPanel, DockState.DockRight);
+        }
+
+        private (string Host, int Port, string Username, string PuttyProfile) ResolveEffectiveEndpoint(SessionData session)
+        {
+            string host = session?.Host ?? string.Empty;
+            int port = session != null && session.Port > 0 ? session.Port : 22;
+            string user = session?.Username ?? string.Empty;
+            string profile = session?.PuttySession ?? string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(profile))
+            {
+                try
+                {
+                    using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\SimonTatham\PuTTY\Sessions\" + profile))
+                    {
+                        if (key != null)
+                        {
+                            if (string.IsNullOrWhiteSpace(host))
+                                host = Convert.ToString(key.GetValue("HostName")) ?? string.Empty;
+                            if (string.IsNullOrWhiteSpace(user))
+                                user = Convert.ToString(key.GetValue("UserName")) ?? string.Empty;
+                            object regPort = key.GetValue("PortNumber");
+                            if (regPort != null && string.IsNullOrWhiteSpace(session?.Host) && int.TryParse(regPort.ToString(), out int p) && p > 0)
+                                port = p;
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            return (host, port, user, profile);
+        }
+
+        private string FindPlinkExecutable()
+        {
+            string puttyExe = SuperPuTTY.Settings.PuttyExe;
+            if (!string.IsNullOrWhiteSpace(puttyExe))
+            {
+                string dir = Path.GetDirectoryName(puttyExe);
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    string sibling = Path.Combine(dir, "plink.exe");
+                    if (File.Exists(sibling)) return sibling;
+                }
+            }
+            return null;
+        }
+
+        private async System.Threading.Tasks.Task<SuperPutty.Core.Models.TelemetrySnapshot> ProbeViaPlinkAsync(string plinkExe, string puttyProfile)
+        {
+            return await System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    using var proc = new Process
+                    {
+                        StartInfo = new ProcessStartInfo
+                        {
+                            FileName = plinkExe,
+                            Arguments = $"-batch -load \"{puttyProfile}\" \"{SuperPutty.Core.Telemetry.LinuxTelemetryParser.ProbeCommand}\"",
+                            RedirectStandardOutput = true,
+                            RedirectStandardError = true,
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        }
+                    };
+                    if (!proc.Start()) return null;
+                    string output = proc.StandardOutput.ReadToEnd();
+                    if (!proc.WaitForExit(5000))
+                    {
+                        try { proc.Kill(entireProcessTree: true); } catch { }
+                        return null;
+                    }
+                    if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(output)) return null;
+                    return SuperPutty.Core.Telemetry.LinuxTelemetryParser.Parse(output);
+                }
+                catch
+                {
+                    return null;
+                }
+            });
         }
 
         private void ToggleTelemetryBar()
@@ -844,61 +935,115 @@ namespace SuperPutty
             if (show)
             {
                 telemetryBar.UpdateSnapshot(null);
-                SuperPuTTY.ReportStatus("Telemetry bar enabled (connect via active SSH session or Vault secret when available).");
                 StartTelemetryPollingIfConfigured();
             }
             else
             {
                 StopTelemetryPolling();
+                telemetryBar.SetSourceText(string.Empty);
                 SuperPuTTY.ReportStatus("Telemetry bar hidden.");
             }
         }
 
+        private bool telemetryPollInFlight;
+
         private void StartTelemetryPollingIfConfigured()
         {
             StopTelemetryPolling();
-            if (!(this.DockPanel.ActiveDocument is ctlPuttyPanel active) || active.Session == null ||
-                string.IsNullOrWhiteSpace(active.Session.Host))
+            if (telemetryBar == null || telemetryBar.IsDisposed || !telemetryBar.Visible)
             {
                 return;
             }
 
+            if (!(this.DockPanel.ActiveDocument is ctlPuttyPanel active) || active.Session == null)
+            {
+                telemetryBar.UpdateSnapshot(null);
+                telemetryBar.SetSourceText("No active SSH tab.");
+                return;
+            }
+
+            var resolved = ResolveEffectiveEndpoint(active.Session);
+            string plinkExe = FindPlinkExecutable();
+            bool canUsePlink = !string.IsNullOrEmpty(plinkExe) &&
+                               !string.IsNullOrWhiteSpace(resolved.PuttyProfile) &&
+                               !string.Equals(resolved.PuttyProfile, PuttyDataHelper.SessionDefaultSettings, StringComparison.OrdinalIgnoreCase);
+
             var vault = GetActiveVault();
+            string vaultRef = active.Session.VaultReferenceId;
             string secret = null;
             if (vault.IsUnlocked)
             {
-                secret = vault.GetSecretString(active.Session.SessionId)
-                      ?? vault.GetSecretString(active.Session.SessionName);
+                if (!string.IsNullOrWhiteSpace(vaultRef))
+                {
+                    secret = vault.GetSecretString(vaultRef);
+                }
+                if (secret == null)
+                {
+                    secret = vault.GetSecretString(active.Session.SessionId)
+                          ?? vault.GetSecretString(active.Session.SessionName);
+                }
             }
 
-            if (string.IsNullOrEmpty(secret))
+            if (!canUsePlink && (string.IsNullOrWhiteSpace(resolved.Host) || string.IsNullOrEmpty(secret)))
             {
-                SuperPuTTY.ReportStatus($"Telemetry bar visible — save a Vault secret named '{active.Session.SessionName}' to poll {active.Session.Host}.");
+                telemetryBar.UpdateSnapshot(null);
+                telemetryBar.SetSourceText($"Telemetry idle — install plink.exe beside putty.exe or bind a Vault Secret on '{active.Session.SessionName}'.");
                 return;
             }
 
-            try
-            {
-                string user = string.IsNullOrWhiteSpace(active.Session.Username) ? Environment.UserName : active.Session.Username;
-                telemetryCollector = SuperPutty.Windows.Ssh.SshNetTelemetryCollector.Create(
-                    active.Session.Host, active.Session.Port, user, password: secret);
+            string sourceLabel = canUsePlink
+                ? $"[plink: {resolved.PuttyProfile}]"
+                : $"[SSH.NET: {resolved.Host}:{resolved.Port}]";
+            telemetryBar.SetSourceText($"{sourceLabel} polling...");
 
-                telemetryTimer = new System.Windows.Forms.Timer { Interval = 5000 };
-                telemetryTimer.Tick += async (s, e) =>
-                {
-                    if (telemetryCollector == null || telemetryBar == null || telemetryBar.IsDisposed || !telemetryBar.Visible)
-                    {
-                        return;
-                    }
-                    var snap = await telemetryCollector.CollectAsync();
-                    telemetryBar.UpdateSnapshot(snap);
-                };
-                telemetryTimer.Start();
-            }
-            catch (Exception ex)
+            if (!canUsePlink)
             {
-                SuperPuTTY.ReportStatus("Telemetry connect skipped: " + SensitiveDataRedactor.Redact(ex.Message));
+                try
+                {
+                    string user = string.IsNullOrWhiteSpace(resolved.Username) ? Environment.UserName : resolved.Username;
+                    telemetryCollector = SuperPutty.Windows.Ssh.SshNetTelemetryCollector.Create(
+                        resolved.Host, resolved.Port, user, password: secret);
+                }
+                catch (Exception ex)
+                {
+                    telemetryBar.SetSourceText("Telemetry error: " + SensitiveDataRedactor.Redact(ex.Message));
+                    return;
+                }
             }
+
+            Func<System.Threading.Tasks.Task> pollOnce = async () =>
+            {
+                if (telemetryPollInFlight || telemetryBar == null || telemetryBar.IsDisposed || !telemetryBar.Visible)
+                {
+                    return;
+                }
+                telemetryPollInFlight = true;
+                try
+                {
+                    SuperPutty.Core.Models.TelemetrySnapshot snap = canUsePlink
+                        ? await ProbeViaPlinkAsync(plinkExe, resolved.PuttyProfile)
+                        : (telemetryCollector != null ? await telemetryCollector.CollectAsync() : null);
+
+                    if (snap != null)
+                    {
+                        telemetryBar.UpdateSnapshot(snap);
+                        telemetryBar.SetSourceText($"{sourceLabel} live");
+                    }
+                    else
+                    {
+                        telemetryBar.SetSourceText($"{sourceLabel} no response");
+                    }
+                }
+                finally
+                {
+                    telemetryPollInFlight = false;
+                }
+            };
+
+            telemetryTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+            telemetryTimer.Tick += async (s, e) => await pollOnce();
+            telemetryTimer.Start();
+            _ = pollOnce();
         }
 
         private void StopTelemetryPolling()
@@ -1156,7 +1301,9 @@ namespace SuperPutty
             tunnelManagerPanel.AttachVault(GetActiveVault());
             if (this.DockPanel.ActiveDocument is ctlPuttyPanel active && active.Session != null)
             {
-                tunnelManagerPanel.PrefillConnection(active.Session.Host, active.Session.Port, active.Session.Username);
+                var resolved = ResolveEffectiveEndpoint(active.Session);
+                tunnelManagerPanel.PrefillConnection(resolved.Host, resolved.Port, resolved.Username);
+                tunnelManagerPanel.SelectVaultEntry(active.Session.VaultReferenceId);
             }
             tunnelManagerPanel.Show(this.DockPanel, DockState.DockBottom);
         }
@@ -1395,6 +1542,10 @@ namespace SuperPutty
         private void dockPanel1_ActiveDocumentChanged(object sender, EventArgs e)
         {            
             FocusActiveDocument("ActiveDocumentChanged");
+            if (telemetryBar != null && !telemetryBar.IsDisposed && telemetryBar.Visible)
+            {
+                StartTelemetryPollingIfConfigured();
+            }
         }
 
         public void FocusActiveDocument(string caller)

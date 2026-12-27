@@ -37,6 +37,12 @@ namespace SuperPutty
 
         public delegate bool SessionNameValidationHandler(string name, out string error);
 
+        /// <summary>
+        /// Supplied by the main form so Edit Session lists available Reference IDs when the Vault is unlocked.
+        /// </summary>
+        public static Func<System.Collections.Generic.IReadOnlyList<string>> VaultReferenceProvider { get; set; }
+
+        private ComboBox comboVaultRef;
         private SessionData Session;
         private String OldHostname;
         private bool isInitialized = false;
@@ -98,6 +104,47 @@ namespace SuperPutty
                 ? SessionTreeview.ImageKeySession
                 : Session.ImageKey;
             this.toolTip.SetToolTip(this.buttonImageSelect, buttonImageSelect.ImageKey);
+
+            // Add Vault Secret Reference binding row below File Transfer Options
+            this.ClientSize = new Size(this.ClientSize.Width, this.ClientSize.Height + 38);
+            var p = ModernTheme.Palette;
+            var lblVault = new Label
+            {
+                AutoSize = true,
+                Text = "Vault Secret",
+                Font = new Font("Segoe UI", 9F),
+                ForeColor = p.TextPrimary,
+                Location = new Point(14, 464)
+            };
+            comboVaultRef = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDown,
+                Location = new Point(105, 460),
+                Size = new Size(369, 23),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                BackColor = p.InputBg,
+                ForeColor = p.TextPrimary
+            };
+            comboVaultRef.Items.Add(string.Empty);
+            try
+            {
+                var refs = VaultReferenceProvider?.Invoke();
+                if (refs != null)
+                {
+                    foreach (string r in refs)
+                    {
+                        comboVaultRef.Items.Add(r);
+                    }
+                }
+            }
+            catch { }
+            comboVaultRef.Text = Session.VaultReferenceId ?? string.Empty;
+            this.toolTip.SetToolTip(comboVaultRef,
+                "Optional Vault Reference ID (non-sensitive name only). Used by SSH Tunnel Manager, SFTP, and Telemetry. Never stores plaintext passwords.");
+            this.toolTip.SetToolTip(this.textBoxExtraArgs,
+                "Note: -pw is blocked in SuperPutty Pro for security. Use SSH keys / Pageant or pick a Vault Secret below.");
+            this.Controls.Add(lblVault);
+            this.Controls.Add(comboVaultRef);
 
             this.isInitialized = true;
         }
@@ -173,6 +220,9 @@ namespace SuperPutty
             Session.RemotePath = textBoxRemotePathSesion.Text.Trim();
             Session.LocalPath = textBoxLocalPathSesion.Text.Trim();
             Session.Note = textBoxNote.Text.Trim();
+            Session.VaultReferenceId = comboVaultRef != null && !string.IsNullOrWhiteSpace(comboVaultRef.Text)
+                ? comboVaultRef.Text.Trim()
+                : null;
 
             if (this.protoTypesMap.ContainsKey(comboBoxProto.SelectedItem))
                 Session.Proto = (ConnectionProtocol)this.protoTypesMap[comboBoxProto.SelectedItem];
@@ -405,8 +455,10 @@ namespace SuperPutty
 
        private void textBoxExtraArgs_TextChanged(object sender, EventArgs e)
        {
-           //if extra Args contains a password, change the backgroudn
-           textBoxExtraArgs.BackColor = String.IsNullOrEmpty(CommandLineOptions.getcommand(textBoxExtraArgs.Text, "-pw")) ? Color.White : Color.LightCoral;
+           // Highlight legacy -pw in red (SuperPutty Pro blocks -pw at launch for security).
+           textBoxExtraArgs.BackColor = String.IsNullOrEmpty(CommandLineOptions.getcommand(textBoxExtraArgs.Text, "-pw"))
+               ? ModernTheme.Palette.InputBg
+               : Color.LightCoral;
        }
     }
 }

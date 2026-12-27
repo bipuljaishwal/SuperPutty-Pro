@@ -346,6 +346,11 @@ namespace SuperPutty.Data
         [Description("Comma-separated session tags (e.g. prod, web, db).")]
         public string Tags { get; set; }
 
+        [XmlAttribute]
+        [DisplayName("Vault Reference ID")]
+        [Description("Optional non-sensitive Credential Vault reference ID used by SSH Tunnel Manager, SFTP, and Telemetry.")]
+        public string VaultReferenceId { get; set; }
+
         public bool HasTag(string tag)
         {
             if (string.IsNullOrWhiteSpace(tag) || string.IsNullOrWhiteSpace(this.Tags))

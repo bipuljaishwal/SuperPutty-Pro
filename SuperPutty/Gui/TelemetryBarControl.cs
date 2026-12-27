@@ -20,6 +20,7 @@ namespace SuperPutty.Gui
         private readonly Label _lblRam;
         private readonly Label _lblDisk;
         private readonly Label _lblUptime;
+        private readonly Label _lblSource;
 
         public TelemetryBarControl()
         {
@@ -42,6 +43,14 @@ namespace SuperPutty.Gui
             _lblRam = CreateMetricLabel("RAM: --", p);
             _lblDisk = CreateMetricLabel("Disk: --", p);
             _lblUptime = CreateMetricLabel("Uptime: --", p);
+            _lblSource = new Label
+            {
+                Text = string.Empty,
+                AutoSize = true,
+                ForeColor = p.TextMuted,
+                Font = new Font("Segoe UI", 8.0F, FontStyle.Italic),
+                Margin = new Padding(14, 4, 4, 0)
+            };
 
             layout.Controls.Add(_lblCpu);
             layout.Controls.Add(CreateSeparator(p));
@@ -50,6 +59,7 @@ namespace SuperPutty.Gui
             layout.Controls.Add(_lblDisk);
             layout.Controls.Add(CreateSeparator(p));
             layout.Controls.Add(_lblUptime);
+            layout.Controls.Add(_lblSource);
 
             this.Controls.Add(layout);
         }
@@ -95,6 +105,17 @@ namespace SuperPutty.Gui
             _lblUptime.Text = !string.IsNullOrWhiteSpace(snapshot.UptimeDisplay)
                 ? snapshot.UptimeDisplay
                 : "Uptime: --";
+        }
+
+        public void SetSourceText(string text)
+        {
+            if (this.IsDisposed) return;
+            if (this.InvokeRequired)
+            {
+                this.BeginInvoke(new Action<string>(SetSourceText), text);
+                return;
+            }
+            _lblSource.Text = text ?? string.Empty;
         }
 
         private static Label CreateMetricLabel(string text, ModernPalette p)

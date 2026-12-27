@@ -16,7 +16,7 @@ namespace SuperPutty.Gui
 {
     /// <summary>
     /// Full Credential Vault Manager dock panel: unlock/lock (Argon2id + optional Windows Hello),
-    /// list stored entry IDs, add/update secrets, copy a secret to clipboard, and delete entries.
+    /// list stored entry IDs, add/edit/rename entries, copy Reference ID or Secret, and delete entries.
     /// Secrets are never shown in clear text in the table and are zeroed in memory after use.
     /// </summary>
     public sealed class CredentialVaultPanel : ToolWindow
@@ -29,6 +29,8 @@ namespace SuperPutty.Gui
         private readonly ComboBox _kindBox;
         private readonly TextBox _secretBox;
         private readonly Button _btnSave;
+        private readonly Button _btnEdit;
+        private readonly Button _btnCopyRef;
         private readonly Button _btnCopy;
         private readonly Button _btnDelete;
         private readonly ListView _listView;
@@ -80,7 +82,7 @@ namespace SuperPutty.Gui
             headerBar.Controls.Add(_btnUnlockLock);
             headerBar.Controls.Add(_statusLabel);
 
-            // Row 2: Add / Update / Copy / Delete entry controls
+            // Row 2: Add / Edit / Copy Ref ID / Copy Secret / Delete controls
             var editBar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
@@ -91,11 +93,11 @@ namespace SuperPutty.Gui
                 WrapContents = true
             };
 
-            _refIdBox = new TextBox { Width = 140, PlaceholderText = "Entry ID (e.g. prod-ssh)" };
+            _refIdBox = new TextBox { Width = 136, PlaceholderText = "Entry ID (e.g. prod-ssh)" };
             _kindBox = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Width = 110,
+                Width = 108,
                 Items =
                 {
                     CredentialKind.Password,
@@ -105,11 +107,17 @@ namespace SuperPutty.Gui
                 }
             };
             _kindBox.SelectedIndex = 0;
-            _secretBox = new TextBox { Width = 150, UseSystemPasswordChar = true, PlaceholderText = "Secret value" };
+            _secretBox = new TextBox { Width = 140, UseSystemPasswordChar = true, PlaceholderText = "Secret value" };
 
             _btnSave = new Button { Text = "Save", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = p.Accent, ForeColor = p.AccentText };
             _btnSave.FlatAppearance.BorderSize = 0;
             _btnSave.Click += (s, e) => SaveEntry();
+
+            _btnEdit = new Button { Text = "Edit...", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = p.SurfaceBg, ForeColor = p.TextPrimary };
+            _btnEdit.Click += (s, e) => EditSelectedEntry();
+
+            _btnCopyRef = new Button { Text = "Copy Ref ID", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = p.SurfaceBg, ForeColor = p.TextPrimary };
+            _btnCopyRef.Click += (s, e) => CopySelectedReferenceId();
 
             _btnCopy = new Button { Text = "Copy Secret", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = p.SurfaceBg, ForeColor = p.TextPrimary };
             _btnCopy.Click += (s, e) => CopySelectedSecret();
@@ -121,8 +129,17 @@ namespace SuperPutty.Gui
             editBar.Controls.Add(_kindBox);
             editBar.Controls.Add(_secretBox);
             editBar.Controls.Add(_btnSave);
+            editBar.Controls.Add(_btnEdit);
+            editBar.Controls.Add(_btnCopyRef);
             editBar.Controls.Add(_btnCopy);
             editBar.Controls.Add(_btnDelete);
+
+            var ctxMenu = new ContextMenuStrip();
+            ctxMenu.Items.Add("Edit Entry...", null, (s, e) => EditSelectedEntry());
+            ctxMenu.Items.Add("Copy Reference ID", null, (s, e) => CopySelectedReferenceId());
+            ctxMenu.Items.Add("Copy Secret", null, (s, e) => CopySelectedSecret());
+            ctxMenu.Items.Add(new ToolStripSeparator());
+            ctxMenu.Items.Add("Delete Entry", null, (s, e) => DeleteSelectedEntry());
 
             _listView = new ListView
             {
@@ -132,9 +149,10 @@ namespace SuperPutty.Gui
                 GridLines = true,
                 BackColor = p.SurfaceBg,
                 ForeColor = p.TextPrimary,
-                BorderStyle = BorderStyle.None
+                BorderStyle = BorderStyle.None,
+                ContextMenuStrip = ctxMenu
             };
-            _listView.Columns.Add("Reference ID", 200);
+            _listView.Columns.Add("Reference ID", 220);
             _listView.Columns.Add("Kind", 140);
             _listView.Columns.Add("Updated (UTC)", 160);
             _listView.SelectedIndexChanged += (s, e) =>
@@ -145,6 +163,7 @@ namespace SuperPutty.Gui
                     _kindBox.SelectedItem = summary.Kind;
                 }
             };
+            _listView.DoubleClick += (s, e) => EditSelectedEntry();
 
             this.Controls.Add(_listView);
             this.Controls.Add(editBar);
@@ -168,6 +187,8 @@ namespace SuperPutty.Gui
             _kindBox.Enabled = unlocked;
             _secretBox.Enabled = unlocked;
             _btnSave.Enabled = unlocked;
+            _btnEdit.Enabled = unlocked;
+            _btnCopyRef.Enabled = unlocked;
             _btnCopy.Enabled = unlocked;
             _btnDelete.Enabled = unlocked;
 
@@ -235,6 +256,53 @@ namespace SuperPutty.Gui
             VaultStateChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        private void EditSelectedEntry()
+        {
+            if (!_vault.IsUnlocked || _listView.SelectedItems.Count == 0) return;
+            if (_listView.SelectedItems[0].Tag is not VaultEntrySummary summary) return;
+
+            string? currentSecret = _vault.GetSecretString(summary.ReferenceId);
+            using var dlg = new EditVaultEntryDialog(summary.ReferenceId, summary.Kind, currentSecret ?? string.Empty);
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+            string newRefId = dlg.ReferenceId;
+            if (string.IsNullOrWhiteSpace(newRefId) || string.IsNullOrEmpty(dlg.SecretValue))
+            {
+                _statusLabel.Text = "Reference ID and Secret value cannot be empty.";
+                _statusLabel.ForeColor = Color.IndianRed;
+                return;
+            }
+
+            byte[] utf8 = Encoding.UTF8.GetBytes(dlg.SecretValue);
+            try
+            {
+                _vault.SetSecret(newRefId, dlg.Kind, utf8);
+                if (!string.Equals(newRefId, summary.ReferenceId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _vault.DeleteSecret(summary.ReferenceId);
+                }
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(utf8);
+            }
+
+            RefreshUi();
+            _statusLabel.Text = $"Updated '{newRefId}'.";
+            _statusLabel.ForeColor = Color.MediumSeaGreen;
+            VaultStateChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void CopySelectedReferenceId()
+        {
+            if (!_vault.IsUnlocked || _listView.SelectedItems.Count == 0) return;
+            if (_listView.SelectedItems[0].Tag is not VaultEntrySummary summary) return;
+
+            Clipboard.SetText(summary.ReferenceId);
+            _statusLabel.Text = $"Copied Reference ID '{summary.ReferenceId}' to clipboard.";
+            _statusLabel.ForeColor = Color.MediumSeaGreen;
+        }
+
         private void CopySelectedSecret()
         {
             if (!_vault.IsUnlocked || _listView.SelectedItems.Count == 0) return;
@@ -244,7 +312,7 @@ namespace SuperPutty.Gui
             if (value == null) return;
 
             Clipboard.SetText(value);
-            _statusLabel.Text = $"Copied '{summary.ReferenceId}' to clipboard.";
+            _statusLabel.Text = $"Copied secret for '{summary.ReferenceId}' to clipboard.";
             _statusLabel.ForeColor = Color.MediumSeaGreen;
         }
 
@@ -265,6 +333,75 @@ namespace SuperPutty.Gui
             _vault.DeleteSecret(summary.ReferenceId);
             RefreshUi();
             VaultStateChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private sealed class EditVaultEntryDialog : Form
+        {
+            private readonly TextBox _refBox;
+            private readonly ComboBox _kindBox;
+            private readonly TextBox _secretBox;
+
+            public string ReferenceId => _refBox.Text.Trim();
+            public CredentialKind Kind => _kindBox.SelectedItem is CredentialKind k ? k : CredentialKind.Password;
+            public string SecretValue => _secretBox.Text;
+
+            public EditVaultEntryDialog(string refId, CredentialKind kind, string secretValue)
+            {
+                ModernPalette p = ModernTheme.Palette;
+                Text = "Edit Vault Entry";
+                FormBorderStyle = FormBorderStyle.FixedDialog;
+                StartPosition = FormStartPosition.CenterParent;
+                MaximizeBox = false;
+                MinimizeBox = false;
+                ClientSize = new Size(420, 236);
+                BackColor = p.SurfaceBg;
+                ForeColor = p.TextPrimary;
+
+                Controls.Add(new Label { Text = "Reference ID", Location = new Point(20, 18), AutoSize = true, ForeColor = p.TextSecondary });
+                _refBox = new TextBox { Text = refId, Location = new Point(20, 38), Size = new Size(380, 26), BackColor = p.InputBg, ForeColor = p.TextPrimary };
+                Controls.Add(_refBox);
+
+                Controls.Add(new Label { Text = "Kind", Location = new Point(20, 72), AutoSize = true, ForeColor = p.TextSecondary });
+                _kindBox = new ComboBox
+                {
+                    DropDownStyle = ComboBoxStyle.DropDownList,
+                    Location = new Point(20, 92),
+                    Size = new Size(380, 26),
+                    Items =
+                    {
+                        CredentialKind.Password,
+                        CredentialKind.Passphrase,
+                        CredentialKind.PrivateKeyPath,
+                        CredentialKind.ApiToken
+                    }
+                };
+                _kindBox.SelectedItem = kind;
+                Controls.Add(_kindBox);
+
+                Controls.Add(new Label { Text = "Secret Value", Location = new Point(20, 126), AutoSize = true, ForeColor = p.TextSecondary });
+                _secretBox = new TextBox { Text = secretValue, UseSystemPasswordChar = true, Location = new Point(20, 146), Size = new Size(310, 26), BackColor = p.InputBg, ForeColor = p.TextPrimary };
+                Controls.Add(_secretBox);
+
+                var chkShow = new CheckBox { Text = "Show", Location = new Point(338, 149), AutoSize = true, ForeColor = p.TextSecondary };
+                chkShow.CheckedChanged += (s, e) => _secretBox.UseSystemPasswordChar = !chkShow.Checked;
+                Controls.Add(chkShow);
+
+                var btnSave = new Button { Text = "Save", DialogResult = DialogResult.OK, Location = new Point(222, 188), Size = new Size(88, 32), BackColor = p.Accent, ForeColor = p.AccentText, FlatStyle = FlatStyle.Flat };
+                btnSave.FlatAppearance.BorderSize = 0;
+                var btnCancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(318, 188), Size = new Size(82, 32), BackColor = p.SurfaceAltBg, ForeColor = p.TextPrimary, FlatStyle = FlatStyle.Flat };
+                btnCancel.FlatAppearance.BorderColor = p.Border;
+
+                Controls.Add(btnSave);
+                Controls.Add(btnCancel);
+                AcceptButton = btnSave;
+                CancelButton = btnCancel;
+            }
+
+            protected override void OnHandleCreated(EventArgs e)
+            {
+                base.OnHandleCreated(e);
+                ModernTheme.ApplyDwmWindowStyle(this, ModernTheme.Palette.IsDark);
+            }
         }
     }
 }
