@@ -3117,8 +3117,43 @@ namespace SuperPutty
             }
         }
 
+        private string verifiedUpdatePath;
+        private bool isDownloadingUpdate;
+
+        private void SetHeaderUpdateText(string text, bool enabled = true)
+        {
+            if (btnHeaderUpdateAvailable == null || IsDisposed) return;
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action(() => SetHeaderUpdateText(text, enabled)));
+                return;
+            }
+            btnHeaderUpdateAvailable.Text = text;
+            btnHeaderUpdateAvailable.Enabled = enabled;
+            btnHeaderUpdateAvailable.ForeColor = ModernTheme.Palette.Accent;
+            btnHeaderUpdateAvailable.Visible = true;
+        }
+
         private async System.Threading.Tasks.Task PromptAndInstallReleaseAsync(SuperPutty.Core.Updates.ReleaseMetadata latest)
         {
+            if (isDownloadingUpdate) return;
+
+            if (!string.IsNullOrEmpty(verifiedUpdatePath) && File.Exists(verifiedUpdatePath))
+            {
+                DialogResult launchNow = MessageBox.Show(
+                    this,
+                    $"SuperPutty Pro {latest.TagName} is already downloaded and verified.\n\nLaunch installer and close SuperPutty Pro now?",
+                    "Ready to Install Update",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Information);
+                if (launchNow == DialogResult.Yes && SafeProcessLauncher.OpenUrlOrFile(this, verifiedUpdatePath, "Launch Installer"))
+                {
+                    forceClose = true;
+                    Application.Exit();
+                }
+                return;
+            }
+
             string verNoV = latest.TagName.TrimStart('v', 'V');
             string setupAssetName = $"SuperPutty-Pro-Setup-v{verNoV}.exe";
 
@@ -3134,6 +3169,9 @@ namespace SuperPutty
                 return;
             }
 
+            isDownloadingUpdate = true;
+            SetHeaderUpdateText($"↓ Downloading {latest.TagName}...", enabled: false);
+
             try
             {
                 using var updater = new SuperPutty.Windows.Updates.GitHubHttpsUpdater();
@@ -3142,11 +3180,32 @@ namespace SuperPutty
                     "SuperPuttyPro",
                     "Updates");
 
+                var progress = new Progress<(long BytesRead, long? TotalBytes)>(p =>
+                {
+                    double readMb = p.BytesRead / (1024.0 * 1024.0);
+                    if (p.TotalBytes.HasValue && p.TotalBytes.Value > 0)
+                    {
+                        int pct = (int)Math.Clamp(p.BytesRead * 100 / p.TotalBytes.Value, 0, 100);
+                        double totalMb = p.TotalBytes.Value / (1024.0 * 1024.0);
+                        SetHeaderUpdateText($"↓ Downloading {latest.TagName}: {pct}% ({readMb:0.0}/{totalMb:0.0} MB)", enabled: false);
+                    }
+                    else
+                    {
+                        SetHeaderUpdateText($"↓ Downloading {latest.TagName}: {readMb:0.0} MB", enabled: false);
+                    }
+                });
+
                 SuperPutty.Core.Updates.UpdateVerificationResult result =
-                    await updater.DownloadAndVerifyAssetAsync(latest, setupAssetName, updatesDir);
+                    await updater.DownloadAndVerifyAssetAsync(
+                        latest,
+                        setupAssetName,
+                        updatesDir,
+                        progress: progress,
+                        onVerifying: () => SetHeaderUpdateText($"Verifying SHA-256 ({latest.TagName})...", enabled: false));
 
                 if (!result.Succeeded)
                 {
+                    SetHeaderUpdateText($"↑ Update {latest.TagName} failed — retry", enabled: true);
                     MessageBox.Show(
                         this,
                         "Update verification failed and the download was removed.\n\n" + result.ErrorMessage,
@@ -3156,22 +3215,34 @@ namespace SuperPutty
                     return;
                 }
 
+                verifiedUpdatePath = result.VerifiedFilePath;
+                SetHeaderUpdateText($"✓ Install {latest.TagName} (verified)", enabled: true);
+
                 DialogResult runChoice = MessageBox.Show(
                     this,
-                    $"Verified SHA-256:\n{result.ActualSha256}\n\nSaved to:\n{result.VerifiedFilePath}\n\nLaunch installer now?",
+                    $"Verified SHA-256:\n{result.ActualSha256}\n\nSaved to:\n{result.VerifiedFilePath}\n\nLaunch installer and close SuperPutty Pro now?",
                     "Update Verified",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Information);
 
                 if (runChoice == DialogResult.Yes && !string.IsNullOrEmpty(result.VerifiedFilePath))
                 {
-                    SafeProcessLauncher.OpenUrlOrFile(this, result.VerifiedFilePath, "Launch Installer");
+                    if (SafeProcessLauncher.OpenUrlOrFile(this, result.VerifiedFilePath, "Launch Installer"))
+                    {
+                        forceClose = true;
+                        Application.Exit();
+                    }
                 }
             }
             catch (Exception ex)
             {
+                SetHeaderUpdateText($"↑ Update {latest.TagName} failed — retry", enabled: true);
                 MessageBox.Show(this, "Update download failed:\n" + SensitiveDataRedactor.Redact(ex.Message),
                     "Update Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally
+            {
+                isDownloadingUpdate = false;
             }
         }
 

@@ -81,7 +81,9 @@ namespace SuperPutty.Windows.Updates
             ReleaseMetadata release,
             string targetAssetName,
             string destinationDirectory,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            IProgress<(long BytesRead, long? TotalBytes)>? progress = null,
+            Action? onVerifying = null)
         {
             if (release == null) throw new ArgumentNullException(nameof(release));
 
@@ -120,11 +122,40 @@ namespace SuperPutty.Windows.Updates
                 using (HttpResponseMessage resp = await _httpClient.GetAsync(targetUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
                 {
                     resp.EnsureSuccessStatusCode();
+                    long? totalBytes = resp.Content.Headers.ContentLength ?? (targetAsset.SizeBytes > 0 ? targetAsset.SizeBytes : null);
+
                     await using var remoteStream = await resp.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
                     await using var localStream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-                    await remoteStream.CopyToAsync(localStream, cancellationToken).ConfigureAwait(false);
+
+                    byte[] buffer = new byte[65536];
+                    long bytesReadTotal = 0;
+                    int lastReportedPct = -1;
+                    long lastReportedTick = 0;
+                    int read;
+                    while ((read = await remoteStream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
+                    {
+                        await localStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                        bytesReadTotal += read;
+
+                        if (progress != null)
+                        {
+                            long now = Environment.TickCount64;
+                            int pct = totalBytes.HasValue && totalBytes.Value > 0
+                                ? (int)Math.Clamp(bytesReadTotal * 100 / totalBytes.Value, 0, 100)
+                                : -1;
+                            if (pct != lastReportedPct || (now - lastReportedTick) >= 120)
+                            {
+                                lastReportedPct = pct;
+                                lastReportedTick = now;
+                                progress.Report((bytesReadTotal, totalBytes));
+                            }
+                        }
+                    }
+
+                    progress?.Report((bytesReadTotal, totalBytes ?? bytesReadTotal));
                 }
 
+                onVerifying?.Invoke();
                 UpdateVerificationResult verification = await ReleaseUpdateVerifier.VerifyFileAsync(
                     tempPath, targetAsset.Name, checksumsContent, cancellationToken).ConfigureAwait(false);
 

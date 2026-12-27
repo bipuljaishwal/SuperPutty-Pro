@@ -490,52 +490,82 @@ public partial class MainWindow : Window
         }
 
         AppendLog($"[INIT] Closing {running.Count} running SuperPutty Pro process(es)...");
+        int selfPid = Environment.ProcessId;
         foreach (var proc in running)
         {
             try
             {
+                if (proc.Id == selfPid) continue;
                 if (!proc.HasExited)
                 {
                     try { proc.CloseMainWindow(); } catch { }
-                    if (!proc.WaitForExit(2000))
+                    if (!proc.WaitForExit(1500))
                     {
-                        proc.Kill(entireProcessTree: true);
-                        proc.WaitForExit(5000);
+                        // Do NOT pass entireProcessTree: true — if the updater launched this installer,
+                        // killing the parent's process tree would kill the installer itself.
+                        try
+                        {
+                            proc.Kill();
+                            proc.WaitForExit(5000);
+                        }
+                        catch (Exception killEx)
+                        {
+                            AppendLog($"[WARN] Direct kill failed for PID {proc.Id} ({killEx.Message}); trying taskkill...");
+                            try
+                            {
+                                using var tk = Process.Start(new ProcessStartInfo
+                                {
+                                    FileName = "taskkill.exe",
+                                    Arguments = $"/F /PID {proc.Id}",
+                                    UseShellExecute = false,
+                                    CreateNoWindow = true
+                                });
+                                tk?.WaitForExit(5000);
+                            }
+                            catch (Exception tkEx)
+                            {
+                                AppendLog($"[WARN] taskkill failed for PID {proc.Id}: {tkEx.Message}");
+                            }
+                        }
                     }
                 }
             }
-            catch { /* ignore already-exited processes */ }
+            catch (Exception ex)
+            {
+                AppendLog($"[WARN] Error closing process: {ex.Message}");
+            }
             finally
             {
                 proc.Dispose();
             }
         }
 
-        // Wait until locked DLL file handles are actually released by Windows
+        // Wait until locked DLL file handles are actually released by Windows; fail clearly if still locked.
         string lockProbe = Path.Combine(targetDir, "log4net.dll");
-        for (int attempt = 0; attempt < 10 && File.Exists(lockProbe); attempt++)
+        bool unlocked = !File.Exists(lockProbe);
+        for (int attempt = 0; attempt < 15 && !unlocked; attempt++)
         {
             try
             {
                 using var fs = new FileStream(lockProbe, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-                break;
+                unlocked = true;
             }
             catch (IOException)
             {
-                if (attempt == 3)
+                if (attempt == 3 || attempt == 8)
                 {
-                    // Second pass: force-kill any stubborn instance still inside targetDir
                     foreach (var name in new[] { "SuperPuttyPro", "SuperPutty" })
                     {
                         foreach (var p in Process.GetProcessesByName(name))
                         {
                             try
                             {
+                                if (p.Id == selfPid) continue;
                                 string? exePath = p.MainModule?.FileName;
                                 if (!string.IsNullOrEmpty(exePath) &&
                                     exePath.StartsWith(normalizedTarget, StringComparison.OrdinalIgnoreCase))
                                 {
-                                    p.Kill(entireProcessTree: true);
+                                    p.Kill();
                                     p.WaitForExit(3000);
                                 }
                             }
@@ -548,7 +578,13 @@ public partial class MainWindow : Window
             }
         }
 
-        AppendLog("[INIT] SuperPutty Pro closed. Continuing installation.");
+        if (!unlocked)
+        {
+            throw new IOException(
+                $"'{lockProbe}' is still locked by another process. Please close SuperPutty Pro manually and click Install again.");
+        }
+
+        AppendLog("[INIT] SuperPutty Pro closed and files unlocked. Continuing installation.");
     }
 
     private async Task ReportStepAsync(double percent, string action, string detail, string logLine)
