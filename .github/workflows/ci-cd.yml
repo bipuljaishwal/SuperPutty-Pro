@@ -90,13 +90,16 @@ jobs:
   # ============================================================
   # STAGE 2: BUILD
   # Builds SuperPutty Pro, bundles payload.zip into the modern
-  # NVIDIA-style WPF installer (SuperPuttySetup), and uploads
-  # both artifacts. Stops immediately on any failure.
+  # NVIDIA-style WPF installer (SuperPuttySetup), and stages
+  # release binaries directly into a draft GitHub Release
+  # (avoids Actions artifact storage quota limits).
   # ============================================================
   build:
     name: 2. Build
     needs: test
     runs-on: windows-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -154,22 +157,34 @@ jobs:
             throw "Published installer not found at $setupExe"
           }
           Move-Item -Path $setupExe -Destination $finalExe -Force
-          Write-Host "Installer ready: $finalExe"
+          Get-ChildItem artifacts -File | Format-Table Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,2)}}
 
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+      - name: Upload assets to draft GitHub Release
+        if: ${{ inputs.create_release == true }}
+        uses: softprops/action-gh-release@v2
         with:
-          name: superputty-pro-v${{ needs.test.outputs.version }}
-          if-no-files-found: error
-          path: |
-            artifacts\SuperPutty-Pro-Setup-v${{ needs.test.outputs.version }}.exe
-            artifacts\SuperPutty-Pro-v${{ needs.test.outputs.version }}-portable.zip
+          tag_name: v${{ needs.test.outputs.version }}
+          name: SuperPutty Pro v${{ needs.test.outputs.version }}
+          draft: true
+          prerelease: ${{ inputs.prerelease }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/SuperPutty-Pro-Setup-v${{ needs.test.outputs.version }}.exe
+            artifacts/SuperPutty-Pro-v${{ needs.test.outputs.version }}-portable.zip
+          body: |
+            ## SuperPutty Pro v${{ needs.test.outputs.version }}
+
+            **Modified & maintained by Bipul Jaishwal (2026).**
+            Original SuperPuTTY created by Jim Radford under the MIT License.
+
+            ### Downloads
+            - **`SuperPutty-Pro-Setup-v${{ needs.test.outputs.version }}.exe`** — Standalone modern installer (embedded payload, no separate extraction required)
+            - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-portable.zip`** — Portable archive
 
   # ============================================================
   # STAGE 3: RELEASE
-  # Creates a GitHub Release with installer + portable zip.
-  # Runs only when Test and Build both succeed and
-  # 'create_release' input is true.
+  # Publishes the draft GitHub Release once Test & Build pass.
   # ============================================================
   release:
     name: 3. Release
@@ -180,32 +195,10 @@ jobs:
       contents: write
 
     steps:
-      - name: Download build artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: superputty-pro-v${{ needs.test.outputs.version }}
-          path: release-assets
-
-      - name: List release assets
-        run: ls -la release-assets
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ needs.test.outputs.version }}
-          name: SuperPutty Pro v${{ needs.test.outputs.version }}
-          prerelease: ${{ inputs.prerelease }}
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: |
-            release-assets/SuperPutty-Pro-Setup-v${{ needs.test.outputs.version }}.exe
-            release-assets/SuperPutty-Pro-v${{ needs.test.outputs.version }}-portable.zip
-          body: |
-            ## SuperPutty Pro v${{ needs.test.outputs.version }}
-
-            **Modified & maintained by Bipul Jaishwal (2026).**
-            Original SuperPuTTY created by Jim Radford under the MIT License.
-
-            ### Downloads
-            - **`SuperPutty-Pro-Setup-v${{ needs.test.outputs.version }}.exe`** — Standalone modern installer (embedded payload, no separate extraction required)
-            - **`SuperPutty-Pro-v${{ needs.test.outputs.version }}-portable.zip`** — Portable archive
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.test.outputs.version }}
+        run: |
+          gh release edit "$TAG" --repo "${{ github.repository }}" --draft=false
+          gh release view "$TAG" --repo "${{ github.repository }}" --json url,assets --jq '{url, assets: [.assets[].name]}'
