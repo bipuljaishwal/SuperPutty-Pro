@@ -46,6 +46,12 @@ public partial class MainWindow : Window
             "Programs",
             "SuperPutty Pro");
 
+        var asmVersion = Assembly.GetExecutingAssembly().GetName().Version;
+        if (asmVersion is not null)
+        {
+            VersionBadgeText.Text = $"v{asmVersion}";
+        }
+
         LoadLicenseText();
         UpdateStepperVisuals();
         Loaded += async (_, _) => await RunSystemCheckAsync();
@@ -322,7 +328,7 @@ public partial class MainWindow : Window
 
             if (_payloadMode != PayloadMode.PreviewOnly)
             {
-                await EnsureAppClosedAsync();
+                await EnsureAppClosedAsync(targetDir);
                 Directory.CreateDirectory(targetDir);
             }
 
@@ -434,10 +440,42 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task EnsureAppClosedAsync()
+    private async Task EnsureAppClosedAsync(string targetDir)
     {
-        var running = Process.GetProcessesByName("SuperPuttyPro");
-        if (running.Length == 0) return;
+        string normalizedTarget = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                                  + Path.DirectorySeparatorChar;
+
+        var candidates = new List<Process>();
+        candidates.AddRange(Process.GetProcessesByName("SuperPuttyPro"));
+        foreach (var legacy in Process.GetProcessesByName("SuperPutty"))
+        {
+            try
+            {
+                string? exePath = legacy.MainModule?.FileName;
+                if (!string.IsNullOrEmpty(exePath) &&
+                    exePath.StartsWith(normalizedTarget, StringComparison.OrdinalIgnoreCase))
+                {
+                    candidates.Add(legacy);
+                }
+                else
+                {
+                    legacy.Dispose();
+                }
+            }
+            catch
+            {
+                legacy.Dispose();
+            }
+        }
+
+        // Deduplicate by PID in case a process matches twice
+        var running = candidates
+            .GroupBy(p => { try { return p.Id; } catch { return -1; } })
+            .Where(g => g.Key > 0)
+            .Select(g => g.First())
+            .ToList();
+
+        if (running.Count == 0) return;
 
         var answer = MessageBox.Show(
             "SuperPutty Pro is currently running and locking files (such as log4net.dll).\n\nClose SuperPutty Pro automatically to continue installing?",
@@ -447,21 +485,22 @@ public partial class MainWindow : Window
 
         if (answer != MessageBoxResult.OK)
         {
+            foreach (var p in running) p.Dispose();
             throw new InvalidOperationException("Please close SuperPutty Pro and run the installer again.");
         }
 
-        AppendLog("[INIT] Closing running SuperPutty Pro process(es)...");
+        AppendLog($"[INIT] Closing {running.Count} running SuperPutty Pro process(es)...");
         foreach (var proc in running)
         {
             try
             {
                 if (!proc.HasExited)
                 {
-                    proc.CloseMainWindow();
-                    if (!proc.WaitForExit(2500))
+                    try { proc.CloseMainWindow(); } catch { }
+                    if (!proc.WaitForExit(2000))
                     {
                         proc.Kill(entireProcessTree: true);
-                        proc.WaitForExit(2000);
+                        proc.WaitForExit(5000);
                     }
                 }
             }
@@ -472,8 +511,43 @@ public partial class MainWindow : Window
             }
         }
 
-        // Brief pause so Windows releases DLL file handles
-        await Task.Delay(500);
+        // Wait until locked DLL file handles are actually released by Windows
+        string lockProbe = Path.Combine(targetDir, "log4net.dll");
+        for (int attempt = 0; attempt < 10 && File.Exists(lockProbe); attempt++)
+        {
+            try
+            {
+                using var fs = new FileStream(lockProbe, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                break;
+            }
+            catch (IOException)
+            {
+                if (attempt == 3)
+                {
+                    // Second pass: force-kill any stubborn instance still inside targetDir
+                    foreach (var name in new[] { "SuperPuttyPro", "SuperPutty" })
+                    {
+                        foreach (var p in Process.GetProcessesByName(name))
+                        {
+                            try
+                            {
+                                string? exePath = p.MainModule?.FileName;
+                                if (!string.IsNullOrEmpty(exePath) &&
+                                    exePath.StartsWith(normalizedTarget, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    p.Kill(entireProcessTree: true);
+                                    p.WaitForExit(3000);
+                                }
+                            }
+                            catch { }
+                            finally { p.Dispose(); }
+                        }
+                    }
+                }
+                await Task.Delay(350);
+            }
+        }
+
         AppendLog("[INIT] SuperPutty Pro closed. Continuing installation.");
     }
 

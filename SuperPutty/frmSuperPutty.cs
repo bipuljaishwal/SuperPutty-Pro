@@ -163,8 +163,13 @@ namespace SuperPutty
             SuperPuTTY.ReportStatus("Ready");
 
 
-            // Check for updates asynchronously after the main window has rendered (non-blocking startup).
-            if (SuperPuTTY.Settings.AutoUpdateCheck)
+            // Check for updates silently after render — GitHub/standalone builds only (never Microsoft Store/MSIX).
+            bool isStoreBuild = AppPackageDetector.IsStorePackaged();
+            if (isStoreBuild)
+            {
+                this.checkForUpdatesToolStripMenuItem.Visible = false;
+            }
+            else if (SuperPuTTY.Settings.AutoUpdateCheck)
             {
 #if DEBUG
                 Log.Info("Automatic Update Check Disabled in DEBUG mode");
@@ -172,13 +177,13 @@ namespace SuperPutty
                 this.Shown += (s, e) =>
                 {
                     var updateTimer = new System.Windows.Forms.Timer { Interval = 4000 };
-                    updateTimer.Tick += (ts, te) =>
+                    updateTimer.Tick += async (ts, te) =>
                     {
                         updateTimer.Stop();
                         updateTimer.Dispose();
                         if (!this.IsDisposed)
                         {
-                            this.checkForUpdatesToolStripMenuItem_Click(this, EventArgs.Empty);
+                            await CheckForUpdatesSilentlyAsync();
                         }
                     };
                     updateTimer.Start();
@@ -229,6 +234,8 @@ namespace SuperPutty
         private ToolStripMenuItem themeMenuRoot;
         private ToolStripButton btnModernSessionManager;
         private ToolStripButton btnModernImportPutty;
+        private ToolStripButton btnHeaderUpdateAvailable;
+        private SuperPutty.Core.Updates.ReleaseMetadata pendingUpdateRelease;
 
         private void InitializeModernShell()
         {
@@ -449,6 +456,27 @@ namespace SuperPutty
             this.toolsToolStripMenuItem.DropDownItems.Add(teamSyncMenu);
 
             this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("&Plugins (TOFU Trust)...", null, (s, e) => OpenPluginsDialog()));
+
+            // Subtle, right-aligned header notification shown only when a newer GitHub release is available.
+            btnHeaderUpdateAvailable = new ToolStripButton
+            {
+                Alignment = ToolStripItemAlignment.Right,
+                DisplayStyle = ToolStripItemDisplayStyle.Text,
+                Font = new Font("Segoe UI", 8.25F, FontStyle.Bold),
+                ForeColor = ModernTheme.Palette.Accent,
+                Margin = new Padding(4, 1, 8, 1),
+                Padding = new Padding(6, 1, 6, 1),
+                Visible = false,
+                ToolTipText = "Click to download and verify the latest GitHub release (SHA-256)."
+            };
+            btnHeaderUpdateAvailable.Click += async (s, e) =>
+            {
+                if (pendingUpdateRelease != null)
+                {
+                    await PromptAndInstallReleaseAsync(pendingUpdateRelease);
+                }
+            };
+            this.menuStrip1.Items.Add(btnHeaderUpdateAvailable);
         }
 
         private CommandPaletteForm activePalette;
@@ -2850,8 +2878,102 @@ namespace SuperPutty
         /// <summary>Check for a newer version of the SuperPuTTY Application</summary>
         /// <param name="sender"></param>
         /// <param name="e"></param>
+        private async System.Threading.Tasks.Task CheckForUpdatesSilentlyAsync()
+        {
+            if (AppPackageDetector.IsStorePackaged())
+            {
+                return;
+            }
+
+            try
+            {
+                using var updater = new SuperPutty.Windows.Updates.GitHubHttpsUpdater();
+                SuperPutty.Core.Updates.ReleaseMetadata latest = await updater.FetchLatestReleaseAsync();
+                if (latest == null || !SuperPutty.Core.Updates.ReleaseUpdateVerifier.IsNewerVersion(SuperPuTTY.Version, latest.TagName))
+                {
+                    return;
+                }
+
+                pendingUpdateRelease = latest;
+                if (btnHeaderUpdateAvailable != null && !IsDisposed)
+                {
+                    btnHeaderUpdateAvailable.Text = $"↑ Update {latest.TagName} available";
+                    btnHeaderUpdateAvailable.ForeColor = ModernTheme.Palette.Accent;
+                    btnHeaderUpdateAvailable.Visible = true;
+                }
+                Log.InfoFormat("Update notification shown for GitHub release {0}", latest.TagName);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Silent update check skipped: " + SensitiveDataRedactor.Redact(ex.Message));
+            }
+        }
+
+        private async System.Threading.Tasks.Task PromptAndInstallReleaseAsync(SuperPutty.Core.Updates.ReleaseMetadata latest)
+        {
+            string verNoV = latest.TagName.TrimStart('v', 'V');
+            string setupAssetName = $"SuperPutty-Pro-Setup-v{verNoV}.exe";
+
+            DialogResult choice = MessageBox.Show(
+                this,
+                $"SuperPutty Pro {latest.TagName} is available.\n\nDownload and verify SHA-256 checksum now?",
+                "SuperPutty Pro Update Available",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+
+            if (choice != DialogResult.Yes)
+            {
+                return;
+            }
+
+            try
+            {
+                using var updater = new SuperPutty.Windows.Updates.GitHubHttpsUpdater();
+                string updatesDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "SuperPuttyPro",
+                    "Updates");
+
+                SuperPutty.Core.Updates.UpdateVerificationResult result =
+                    await updater.DownloadAndVerifyAssetAsync(latest, setupAssetName, updatesDir);
+
+                if (!result.Succeeded)
+                {
+                    MessageBox.Show(
+                        this,
+                        "Update verification failed and the download was removed.\n\n" + result.ErrorMessage,
+                        "Update Security Check Failed",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                    return;
+                }
+
+                DialogResult runChoice = MessageBox.Show(
+                    this,
+                    $"Verified SHA-256:\n{result.ActualSha256}\n\nSaved to:\n{result.VerifiedFilePath}\n\nLaunch installer now?",
+                    "Update Verified",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Information);
+
+                if (runChoice == DialogResult.Yes && !string.IsNullOrEmpty(result.VerifiedFilePath))
+                {
+                    SafeProcessLauncher.OpenUrlOrFile(this, result.VerifiedFilePath, "Launch Installer");
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Update download failed:\n" + SensitiveDataRedactor.Redact(ex.Message),
+                    "Update Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
         private async void checkForUpdatesToolStripMenuItem_Click(object sender, EventArgs e)
         {
+            if (AppPackageDetector.IsStorePackaged())
+            {
+                return;
+            }
+
             Log.Info("Checking for SuperPutty Pro update over HTTPS...");
             bool isManualCheck = sender != null && string.Equals(sender.ToString(), checkForUpdatesToolStripMenuItem.Text, StringComparison.Ordinal);
             try
@@ -2869,52 +2991,14 @@ namespace SuperPutty
 
                 if (SuperPutty.Core.Updates.ReleaseUpdateVerifier.IsNewerVersion(SuperPuTTY.Version, latest.TagName))
                 {
-                    Log.InfoFormat("New SuperPutty Pro version found: {0}", latest.TagName);
-                    string verNoV = latest.TagName.TrimStart('v', 'V');
-                    string setupAssetName = $"SuperPutty-Pro-Setup-v{verNoV}.exe";
-
-                    DialogResult choice = MessageBox.Show(
-                        this,
-                        $"SuperPutty Pro {latest.TagName} is available.\n\nDownload and verify SHA-256 checksum now?",
-                        "SuperPutty Pro Update Available",
-                        MessageBoxButtons.YesNo,
-                        MessageBoxIcon.Question);
-
-                    if (choice != DialogResult.Yes)
+                    pendingUpdateRelease = latest;
+                    if (btnHeaderUpdateAvailable != null && !IsDisposed)
                     {
-                        return;
+                        btnHeaderUpdateAvailable.Text = $"↑ Update {latest.TagName} available";
+                        btnHeaderUpdateAvailable.ForeColor = ModernTheme.Palette.Accent;
+                        btnHeaderUpdateAvailable.Visible = true;
                     }
-
-                    string updatesDir = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                        "SuperPuttyPro",
-                        "Updates");
-
-                    SuperPutty.Core.Updates.UpdateVerificationResult result =
-                        await updater.DownloadAndVerifyAssetAsync(latest, setupAssetName, updatesDir);
-
-                    if (!result.Succeeded)
-                    {
-                        MessageBox.Show(
-                            this,
-                            "Update verification failed and the download was removed.\n\n" + result.ErrorMessage,
-                            "Update Security Check Failed",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Error);
-                        return;
-                    }
-
-                    DialogResult runChoice = MessageBox.Show(
-                        this,
-                        $"Verified SHA-256:\n{result.ActualSha256}\n\nSaved to:\n{result.VerifiedFilePath}\n\nLaunch installer now?",
-                        "Update Verified",
-                        MessageBoxButtons.YesNo,
-                        MessageBoxIcon.Information);
-
-                    if (runChoice == DialogResult.Yes && !string.IsNullOrEmpty(result.VerifiedFilePath))
-                    {
-                        Process.Start(new ProcessStartInfo(result.VerifiedFilePath) { UseShellExecute = true });
-                    }
+                    await PromptAndInstallReleaseAsync(latest);
                 }
                 else if (isManualCheck)
                 {
