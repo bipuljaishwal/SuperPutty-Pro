@@ -209,45 +209,17 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
         {
             if (this.m_AppWin != IntPtr.Zero)
             {
-                // Reparent first, strip native window borders/edges (fixes 8px white frame in Dark Mode),
-                // force frame recalc, then size edge-to-edge inside this host panel.
+                // Reparent first, then Maximize & MoveWindow(repaint=true) so PuTTY fills the tab edge-to-edge
+                // with its native caption bar hidden (never alter caption/theme flags on the hosted PuTTY HWND).
                 NativeMethods.SetParent(m_AppWin, this.Handle);
+                NativeMethods.ShowWindow(m_AppWin, NativeMethods.WindowShowStyle.Maximize);
 
-                long origStyle = NativeMethods.GetWindowLong(m_AppWin, NativeMethods.GWL_STYLE);
-                long lStyle = origStyle;
+                long lStyle = NativeMethods.GetWindowLong(m_AppWin, NativeMethods.GWL_STYLE);
                 lStyle &= ~NativeMethods.WS_BORDER;
-
-                bool isPuttyFamily = this.proto == SuperPutty.Data.ConnectionProtocol.SSH ||
-                                     this.proto == SuperPutty.Data.ConnectionProtocol.Telnet ||
-                                     this.proto == SuperPutty.Data.ConnectionProtocol.Raw ||
-                                     this.proto == SuperPutty.Data.ConnectionProtocol.Rlogin ||
-                                     this.proto == SuperPutty.Data.ConnectionProtocol.Serial ||
-                                     this.proto == SuperPutty.Data.ConnectionProtocol.SSHNet;
-                if (isPuttyFamily)
-                {
-                    lStyle &= ~(NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME);
-                    long exStyle = NativeMethods.GetWindowLong(m_AppWin, NativeMethods.GWL_EXSTYLE);
-                    exStyle &= ~(NativeMethods.WS_EX_DLGMODALFRAME | NativeMethods.WS_EX_WINDOWEDGE |
-                                 NativeMethods.WS_EX_CLIENTEDGE | NativeMethods.WS_EX_STATICEDGE);
-                    NativeMethods.SetWindowLong(m_AppWin, NativeMethods.GWL_EXSTYLE, exStyle);
-                }
-
                 if (this.proto == SuperPutty.Data.ConnectionProtocol.VNC)
                     lStyle |= NativeMethods.WS_HSCROLL | NativeMethods.WS_VSCROLL;
                 NativeMethods.SetWindowLong(m_AppWin, NativeMethods.GWL_STYLE, lStyle);
 
-                NativeMethods.SetWindowPos(
-                    m_AppWin, IntPtr.Zero, 0, 0, 0, 0,
-                    NativeMethods.SWP_FRAMECHANGED | NativeMethods.SWP_NOMOVE |
-                    NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
-
-                // Match DWM dark mode and native scrollbar theme on the hosted PuTTY window.
-                SuperPutty.Gui.ModernTheme.ApplyDwmToHwnd(m_AppWin, SuperPutty.Gui.ModernTheme.Palette.IsDark);
-                SuperPutty.Gui.ModernTheme.ApplyScrollBarTheme(m_AppWin, SuperPutty.Gui.ModernTheme.Palette.IsDark);
-
-                NativeMethods.ShowWindow(m_AppWin, isPuttyFamily
-                    ? NativeMethods.WindowShowStyle.ShowNormal
-                    : NativeMethods.WindowShowStyle.Maximize);
                 NativeMethods.MoveWindow(m_AppWin, 0, 0, Math.Max(1, this.Width), Math.Max(1, this.Height), true);
                 NativeMethods.InvalidateRect(m_AppWin, IntPtr.Zero, true);
 
@@ -255,7 +227,7 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
                 this.lpfnWinEventProcs.Add(lpfnWinEventProc);
                 uint eventType = (uint)NativeMethods.WinEvents.EVENT_OBJECT_NAMECHANGE;
                 this.m_hWinEventHooks.Add(NativeMethods.SetWinEventHook(eventType, eventType, IntPtr.Zero, lpfnWinEventProc, (uint)m_Process.Id, 0, NativeMethods.WINEVENT_OUTOFCONTEXT));
-                if ((origStyle & NativeMethods.WS_DLGFRAME) == 0)
+                if ((lStyle & NativeMethods.WS_DLGFRAME) == 0)
                 {
                     eventType = (uint)NativeMethods.WinEvents.EVENT_SYSTEM_FOREGROUND;
                     this.m_hWinEventHooks.Add(NativeMethods.SetWinEventHook(eventType, eventType, IntPtr.Zero, lpfnWinEventProc, (uint)m_Process.Id, 0, NativeMethods.WINEVENT_OUTOFCONTEXT));
