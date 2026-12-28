@@ -32,10 +32,13 @@ Modern tabbed SSH, ConPTY, Telnet, RLogin, Raw, Serial, SCP, SFTP, VNC, and RDP 
 19. [Optional AI Helper (Disabled by Default)](#19-optional-ai-helper-disabled-by-default)
 20. [Themes, Custom Icon Themes & High-DPI](#20-themes-custom-icon-themes--high-dpi)
 21. [Production Safety Guards, Quick Reconnect & Orphan Cleanup](#21-production-safety-guards-quick-reconnect--orphan-cleanup)
-22. [Security Model & Defaults](#22-security-model--defaults)
-23. [Keyboard Shortcuts](#23-keyboard-shortcuts)
-24. [Logging, Diagnostics & Troubleshooting](#24-logging-diagnostics--troubleshooting)
-25. [License & Attribution](#25-license--attribution)
+22. [Crash Recovery & Session Journal](#22-crash-recovery--session-journal)
+23. [Broadcast Command Bar (`Ctrl+Shift+B`)](#23-broadcast-command-bar-ctrlshiftb)
+24. [Saved Commands / Snippets & Autocomplete](#24-saved-commands--snippets--autocomplete)
+25. [Security Model & Defaults](#25-security-model--defaults)
+26. [Keyboard Shortcuts](#26-keyboard-shortcuts)
+27. [Logging, Diagnostics & Troubleshooting](#27-logging-diagnostics--troubleshooting)
+28. [License & Attribution](#28-license--attribution)
 
 ---
 
@@ -70,7 +73,8 @@ SuperPutty Pro installs cleanly alongside classic SuperPuTTY without overwriting
 | Install folder | `%LOCALAPPDATA%\Programs\SuperPuTTY` | `%LOCALAPPDATA%\Programs\SuperPutty Pro` |
 | Executable | `SuperPutty.exe` | `SuperPuttyPro.exe` |
 | Start Menu folder | `SuperPuTTY` | `SuperPutty Pro` |
-| Uninstall registry key | `Uninstall\SuperPuTTY` | `Uninstall\SuperPuttyPro` |
+| Uninstall registry key | `Uninstall\SuperPuTTY` | `Uninstall\SuperPuttyPro` (with size, icon, and working Uninstaller preserving user data) |
+| App settings registry key | `HKCU\Software\JimRadford\SuperPuTTY` | `HKCU\Software\BJ\SuperPuttyPro` |
 | Command alias | — | `superputty-pro` |
 | Single-instance IPC | .NET Remoting | Current-user Named Pipe (`SuperPuttyPro.SingleInstance.*`) |
 
@@ -100,6 +104,7 @@ Existing `Sessions.XML` and layout XML files remain fully compatible.
 - Organize sessions into nested folders using `/` in the Session ID (e.g., `Prod/Web/web-01`).
 - Use the **Session Manager** (`File → Session Manager...` or `Ctrl+Shift+M`) to search, add, edit, duplicate, move, and delete sessions.
 - Configure **Tags** (e.g., `prod, db, primary`) to filter sessions in the Command Palette (`#prod`) and enable production safety guards.
+- Set **Environment** (`Auto-detect`, `DEV`, `STAGING`, or `PROD`) directly in **Edit Session** for explicit Broadcast filtering and production safety protection.
 - Choose **Sort Folders First**, **Expand on Startup**, **Show Search**, **Filter While Typing**, and **Custom Font** in **Tools → Options → GUI**.
 
 ### Importing & Exporting Sessions
@@ -129,11 +134,14 @@ Supported protocols and external clients configured in **Tools → Options → G
 
 ### Quick Connect Toolbar (`View → Quick Connection`)
 - Select protocol (`SSH`, `Telnet`, `RLogin`, `Raw`, `Serial`, `SCP`, `RDP`, `VNC`), enter `Host`, `Login`, optional saved PuTTY session profile, and press `Enter` to open a tab immediately.
-- **Note:** Plaintext passwords are never passed via `-pw` on the command line; use SSH keys, Pageant, interactive login, or the Credential Vault.
+- **Quick Connect** (`View → Quick Connection`): select protocol, host, login, and optional saved PuTTY profile.
+- **Note:** Plaintext passwords are blocked by default. Legacy users who explicitly require `-pw` can opt in via **Tools → Options → GUI → Security → Allow -pw password arg (insecure — prefer keys)** after confirming the warning dialog (all logs remain redacted).
 
 ### Send Commands Toolbar (`View → Send Commands`)
 - Broadcast a command to **all open tabs**, **visible tabs only**, or a **selected subset of tabs** via the document selector.
+- Includes **2-character snippet autocomplete** (`Ctrl+Space` for full list; `Up`/`Down`, `Tab` insert, `Shift+Enter` run, `Esc` dismiss).
 - Command history can optionally persist across restarts (`Persist Command Bar History` and retention days in **Tools → Options**).
+- For full multi-server broadcasting with per-tab ON/OFF dots and `DEV`/`STAGING`/`PROD` filters, use the **[Broadcast Command Bar (`Ctrl+Shift+B`)](#23-broadcast-command-bar-ctrlshiftb)**.
 - Production-tagged tabs require explicit confirmation before broadcasting multi-line input.
 
 ---
@@ -164,7 +172,8 @@ SuperPuttyPro.exe -[PROTOCOL] -P PORT -l USER -load PUTTY_SESSION HOSTNAME
 | `-P <port>` | Target port (default: `22`) |
 | `-l <username>` | Login username |
 | `-load <profile>` | Load a saved PuTTY session profile |
-| `-pw` / `-pwfile` / `--password` | **Blocked/stripped for security** in SuperPutty Pro |
+| `--recover` | Relaunch triggered by Windows Restart Manager to prompt Crash Recovery |
+| `-pw` / `-pwfile` / `--password` | **Blocked/stripped by default** (opt-in legacy `-pw` setting available under **Options → GUI → Security**) |
 
 Browser `ssh://` URLs with percent-encoded arguments are also parsed safely (with password components stripped).
 
@@ -205,6 +214,7 @@ Press **`Ctrl+K`** anywhere (even while an embedded PuTTY terminal has focus) to
 - Jump to **open tabs**
 - Launch saved **sessions** and filter by **`#tag`** (e.g., `#prod #db app`)
 - Execute saved **snippets** (multi-line snippets require confirmation on `PROD` sessions)
+- Toggle **Broadcast Command Bar (`Ctrl+Shift+B`)**, open **Manage Snippets...**, or **Snippets Panel**
 - Open **PowerShell 7**, **WSL2**, or **Git Bash** ConPTY tabs
 - Open **Credential Vault**, **SSH Tunnel Manager**, **SFTP Browser**, **Dynamic Inventory**, **AI Helper**, **Plugins**, **OpenSSH/Team Sync**, **Theme switcher**, and **Options**
 
@@ -227,10 +237,14 @@ Open native Windows ConPTY tabs directly from `Ctrl+K` (no Win32 `SetParent` rep
 Open via **Tools → Credential Vault...** or **`Ctrl+K`**.
 
 - Encrypted locally in `vault.spvault.json` using **AES-256-GCM + Argon2id** (64 MiB memory, 3 iterations, 4 lanes; unique 96-bit nonce and 128-bit auth tag per entry).
-- Optional **Windows Hello quick-unlock** seals the master key with Windows **DPAPI** (`vault.hello.dpapi`).
-- Stores `Password`, `Passphrase`, `PrivateKeyPath`, and `ApiToken` entries.
-- Click **Copy Secret**, **Delete**, or **Lock Vault** (wipes the master key from memory immediately).
-- Once unlocked, saved entries automatically appear in the **Vault dropdown** inside **SSH Tunnel Manager** and **SFTP Browser**.
+- Stores **`Password`**, **`Passphrase`**, **`PrivateKeyPath`**, **`PrivateKeyContent`** (encrypted `.ppk`/`.pem` key blobs), and **`ApiToken`** entries.
+- **Drag-and-drop key import/export:** Drag `.ppk` or `.pem` files directly onto the Vault list (or click **Import Key (.ppk/.pem)...**). Encrypted keys authenticate SSH.NET SFTP sessions in memory without writing decrypted keys to disk. Click **Export Key...** when you need to restore a key file.
+- **Entry management:** **Save**, **Edit...**, **Copy Ref ID**, **Copy Secret**, **Delete**, and **Lock Vault** (zeroes the master key from memory immediately).
+- **Session bindings:** Paste or pick a Reference ID in **Edit Session → Vault Secret** so SFTP, SSH Tunnel Manager, and Telemetry reuse credentials automatically.
+- **Vault Settings...:**
+  - **Unlock Mode:** *Master Password Only*, *Windows Hello Quick-Unlock (DPAPI + PIN/Biometric)*, or opt-in *Auto-Unlock on Windows Login (DPAPI CurrentUser)*.
+  - **Auto-Lock:** Configurable idle timeout (`1`, `5`, `15`, `30 minutes`, or `Never`), lock immediately on Windows lock (`Win+L`) / logoff, and lock immediately on sleep/suspend.
+  - **Key Rotation & Backups:** Rotate your Master Password (`ChangeMasterPassphrase`) and export/restore encrypted vault backups.
 
 ---
 
@@ -251,9 +265,12 @@ All active tunnels close automatically when the panel or application closes.
 
 Open via **Tools → SFTP Browser...** or **`Ctrl+K`**.
 
-- Dual-pane **local + remote** file browser powered by `SSH.NET`.
-- Authenticate via **key file**, **password**, or **Vault entry**.
-- **Drag-and-drop** uploads with automatic **SHA-256 verification** (up to 64 MB) and checksum reporting on downloads.
+- FileZilla-style dual-pane **local + remote** file browser powered by `SSH.NET` with session `LocalPath`/`RemotePath` prefill.
+- Authenticate via **key file**, **in-memory password**, or **Vault entry** (including zero-disk `PrivateKeyContent` blobs).
+- **Bidirectional drag-and-drop** upload/download and recursive folder transfers.
+- **Live Transfer Queue:** Bounded concurrency, live progress, transfer speed, ETA, cancel, retry, and overwrite **Conflict Dialog**.
+- **Remote file permissions (`chmod`):** Right-click any remote file or directory to inspect and update POSIX octal/rwx permissions.
+- **SHA-256 verification:** Automatic integrity check on uploads (up to 64 MB) and checksum reporting on downloads.
 - Double-click a remote file (or right-click → **Edit Locally & Auto-Upload**) to edit locally with automatic re-upload on save.
 
 ---
@@ -320,7 +337,9 @@ Open via **Tools → AI Helper (Disabled by Default)...** or **`Ctrl+K`**.
 
 ## 20. Themes, Custom Icon Themes & High-DPI
 
-- **UI Themes (`View → Theme`):** **System (Windows)**, **Soft Light**, **Modern Dark**, and **Slate Blue** with Windows 11 dark title bars (`DwmSetWindowAttribute`) and rounded corners.
+- **UI Themes (`View → Theme`):** **System (Windows)**, **Soft Light**, **Modern Dark**, and **Slate Blue** with Windows 11 dark title bars (`DwmSetWindowAttribute`) across main window and dialogs, dark `TabControl` headers, dark scrollbars (`DarkMode_Explorer`), and rounded corners.
+- **Terminal Colors (`Tools → Options → Advanced → Terminal Colors`):** Configure background/foreground/cursor colors with a wrapping DPI-safe picker. Clicking **Ok** automatically syncs `Colour0`, `Colour2`, and `Colour3` into saved PuTTY/KiTTY profiles so embedded terminals match your chosen theme seamlessly.
+- **Smooth Startup:** Displays a themed splash screen while saved layout tabs restore in the background, preventing flicker on launch.
 - **PerMonitorV2 High-DPI:** Crisp rendering on scaled and mixed-DPI multi-monitor setups.
 - **Custom Icon Themes:** Icon packs under `<install-dir>\themes\<themeName>\` populate session tree icons and toolbar icon filters.
 
@@ -334,34 +353,79 @@ Open via **Tools → AI Helper (Disabled by Default)...** or **`Ctrl+K`**.
 
 ---
 
-## 22. Security Model & Defaults
+## 22. Crash Recovery & Session Journal
 
-- **Zero CLI passwords:** `-pw`, `-pwfile`, `--password`, and `user:password@` URIs are stripped/blocked everywhere.
+SuperPutty Pro continuously tracks your workspace so crashes, power loss, or Windows Update restarts never wipe your open tabs.
+
+- **Journal location:** `%LOCALAPPDATA%\SuperPuttyPro\recovery\session-journal.json` (contains **Session IDs, custom tab titles, tab order, active tab, backend type, and broadcast toggle states only** — zero passwords or secrets).
+- **Debounced atomic snapshots:** Saves automatically 2 seconds after workspace changes plus a configurable periodic heartbeat (default **30 seconds**). Writes to a temporary file and atomically replaces the snapshot to avoid corruption.
+- **Windows Restart Manager integration:** Registers with Windows so OS reboots relaunch SuperPutty Pro with `--recover`.
+- **Selective recovery prompt:** On next startup after an unclean shutdown, choose **Restore All**, **Choose Tabs...** (check/uncheck individual tabs), or **Discard**. Clean exits never show a false prompt.
+- **Configuration:** Toggle or adjust interval under **Tools → Options → Advanced → Crash Recovery**.
+
+---
+
+## 23. Broadcast Command Bar (`Ctrl+Shift+B`)
+
+Toggle via **View → Broadcast Command Bar**, **`Ctrl+Shift+B`**, or **`Ctrl+K`**.
+
+- **Unified PuTTY + ConPTY support:** Broadcast a single command simultaneously across mixed PuTTY and native ConPTY tabs using non-blocking concurrent fan-out (`SemaphoreSlim(10)`).
+- **Per-tab ON/OFF toggle dots:** When Broadcast is armed (**Broadcast: ON**), each tab in the tab bar displays a clickable dot (`●` green = ON, `○` gray = OFF) — click directly to toggle a tab without switching away from your active tab.
+- **Environment filter (`Filter:`):** Target **All Tabs**, **DEV only**, **STAGING only**, or **PROD only**.
+  - Set each server's environment explicitly in **Edit Session → Environment** (`Auto-detect`, `DEV`, `STAGING`, `PROD`).
+  - With `Auto-detect`, SuperPutty Pro recognizes environment tokens in tags and session names (e.g., `heavy-prod-Server` → `PROD`, `app-staging-01` → `STAGING`, `sandbox_local_01` → `DEV`).
+- **Quick actions & help:** **All ON**, **All OFF**, **Invert**, live target counter (`Target: 3/5`), last batch result summary, and **`?`** inline help explaining environment filtering.
+- **Safety gating:** Broadcasting to multiple targets that include `PROD` (or sending multi-line input) requires explicit confirmation before execution.
+- **DPI-safe 2-row layout:** Wraps cleanly at `100%`, `125%`, `150%`, and `200%` display scaling without clipped buttons.
+
+---
+
+## 24. Saved Commands / Snippets & Autocomplete
+
+Save frequently used commands once and run them in seconds across any tab.
+
+- **2-character autocomplete:** Start typing any 2+ characters in the **Broadcast Command Bar** or **Send Commands Toolbar** to pop up ranked matches by alias, name, command text, and frecency. Press **`Ctrl+Space`** anytime to show all snippets.
+  - `Up` / `Down`: select suggestion
+  - `Tab`: insert into input box
+  - `Shift+Enter`: execute immediately
+  - `Esc`: dismiss popup
+- **Parameterized variables (`{{var}}`):** Define placeholders like `kubectl logs {{pod}} -n {{namespace}}`; SuperPutty Pro prompts a compact variable dialog before running.
+- **Manage Snippets (`Tools → Manage Snippets...` or `Ctrl+K`):** Full CRUD editor (`Name`, `Alias`, `Category`, `CommandText`, `Description`, `Tags`, `AppendNewLine`, `IsDangerous`) plus **JSON Import / Export**.
+- **Snippets Panel (`View → Snippets Panel` or `Ctrl+K`):** Dockable sidebar grouped by category with search, **Run**, **Broadcast**, and **Copy** buttons.
+- **Starter snippets:** New configurations automatically seed helpful DevOps starter snippets without altering legacy `Sessions.XML`.
+
+---
+
+## 25. Security Model & Defaults
+
+- **Zero CLI passwords by default:** `-pw`, `-pwfile`, `--password`, and `user:password@` URIs are stripped/blocked everywhere (legacy opt-in `-pw` toggle defaults to `false` with warning confirmation).
 - **DTD / XXE prohibition:** All XML readers enforce `DtdProcessing.Prohibit` and `XmlResolver = null`.
 - **Log & error redaction:** Sensitive credentials and tokens are redacted in logs, crash dialogs, and AI prompts.
-- **HTTPS SHA-256 updates:** Update checks use HTTPS only and verify downloaded files against `SHA256SUMS.txt` using constant-time comparison.
+- **HTTPS SHA-256 updates:** Update checks use HTTPS only (disabled on Microsoft Store/MSIX installs), display live download progress in the menu bar pill, and verify downloaded files against `SHA256SUMS.txt` using constant-time comparison.
 - **Safe process launching:** External URLs and docs use `UseShellExecute = true` with graceful error handling (no unhandled `Win32Exception`).
 
 ---
 
-## 23. Keyboard Shortcuts
+## 26. Keyboard Shortcuts
 
 | Shortcut | Action |
 |---|---|
 | `Ctrl+K` | Open Command Palette |
+| `Ctrl+Shift+B` | Toggle Broadcast Command Bar |
+| `Ctrl+Space` | Open snippet autocomplete (in Command / Broadcast bar) |
 | `Ctrl+Shift+M` | Open Session Manager |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / Previous tab |
 | `F2` | Open Options / Settings |
 | `F11` | Toggle Full Screen |
 | `Enter` (disconnected tab) | Quick Reconnect |
-| `Esc` (Command Palette / About) | Close overlay / dialog |
+| `Esc` (Command Palette / About / Popup) | Close overlay / dialog |
 | `Win+Arrow` / `Win+Shift+Arrow` | Native Windows Snap & Multi-Monitor move |
 
 Customize additional shortcuts in **Tools → Options → Shortcuts**.
 
 ---
 
-## 24. Logging, Diagnostics & Troubleshooting
+## 27. Logging, Diagnostics & Troubleshooting
 
 - **Log file:** `%TEMP%\SuperPuTTY.log` (rotating 1 MB log files, also viewable live via **View → Log Viewer**).
 - **Diagnostics:** Open **Help → About → Diagnostics** to see version, active theme, runtime, configured paths, and loaded assemblies.
@@ -374,7 +438,7 @@ Customize additional shortcuts in **Tools → Options → Shortcuts**.
 
 ---
 
-## 25. License & Attribution
+## 28. License & Attribution
 
 Licensed under the **MIT License** (see `License.txt`).
 
