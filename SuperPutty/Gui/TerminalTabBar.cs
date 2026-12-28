@@ -495,6 +495,12 @@ namespace SuperPutty.Gui
                     return;
                 }
 
+                if (e.Button == MouseButtons.Right)
+                {
+                    ShowTabContextMenu(i, e.Location);
+                    return;
+                }
+
                 if (e.Button == MouseButtons.Middle ||
                     (e.Button == MouseButtons.Left && tabs[i].CloseBounds.Contains(e.Location)))
                 {
@@ -520,6 +526,163 @@ namespace SuperPutty.Gui
                     return;
                 }
             }
+
+            if (e.Button == MouseButtons.Right)
+            {
+                ShowEmptyBarContextMenu(e.Location);
+            }
+        }
+
+        private void ShowTabContextMenu(int tabIndex, Point location)
+        {
+            if (tabIndex < 0 || tabIndex >= tabs.Count) return;
+            ToolWindowDocument target = tabs[tabIndex].Document;
+            if (target == null || target.IsDisposed) return;
+
+            ModernPalette p = ModernTheme.Palette;
+            var menu = new ContextMenuStrip
+            {
+                Renderer = new ModernToolStripRenderer(p, isChrome: false, isStatusBar: false)
+            };
+
+            ctlPuttyPanel pp = target as ctlPuttyPanel;
+            ConPtyTerminalPanel cp = target as ConPtyTerminalPanel;
+
+            // Classic SuperPuTTY tab management
+            var miClose = new ToolStripMenuItem("Close");
+            miClose.ShortcutKeyDisplayString = "Middle-click";
+            miClose.Click += (s, e) => { if (!target.IsDisposed) target.Close(); };
+            menu.Items.Add(miClose);
+
+            var miCloseOthers = new ToolStripMenuItem("Close Others") { Enabled = tabs.Count > 1 };
+            miCloseOthers.Click += (s, e) =>
+            {
+                var toClose = tabs.Select(t => t.Document).Where(d => d != null && d != target && !d.IsDisposed).ToList();
+                foreach (var d in toClose) d.Close();
+            };
+            menu.Items.Add(miCloseOthers);
+
+            var miCloseRight = new ToolStripMenuItem("Close Tabs to the Right") { Enabled = tabIndex < tabs.Count - 1 };
+            miCloseRight.Click += (s, e) =>
+            {
+                var toClose = tabs.Skip(tabIndex + 1).Select(t => t.Document).Where(d => d != null && !d.IsDisposed).ToList();
+                foreach (var d in toClose) d.Close();
+            };
+            menu.Items.Add(miCloseRight);
+
+            var miCloseAll = new ToolStripMenuItem("Close All") { Enabled = tabs.Count > 0 };
+            miCloseAll.Click += (s, e) =>
+            {
+                var toClose = tabs.Select(t => t.Document).Where(d => d != null && !d.IsDisposed).ToList();
+                foreach (var d in toClose) d.Close();
+            };
+            menu.Items.Add(miCloseAll);
+
+            menu.Items.Add(new ToolStripSeparator());
+
+            // Rename Tab
+            var miRename = new ToolStripMenuItem("Rename Tab...");
+            miRename.Click += (s, e) =>
+            {
+                if (target.IsDisposed) return;
+                string detail = pp?.Session?.SessionId ?? cp?.SessionRecord?.SessionId ?? target.Text;
+                using var dlg = new dlgRenameItem { ItemName = target.Text, DetailName = detail };
+                if (dlg.ShowDialog(this.FindForm()) == DialogResult.OK && !string.IsNullOrWhiteSpace(dlg.ItemName))
+                {
+                    target.Text = dlg.ItemName;
+                    if (pp != null) pp.TextOverride = dlg.ItemName;
+                    if (cp != null) cp.CustomTitle = dlg.ItemName;
+                    Invalidate();
+                }
+            };
+            menu.Items.Add(miRename);
+
+            // Duplicate Session
+            if (pp?.Session != null)
+            {
+                var miDup = new ToolStripMenuItem("Duplicate Session");
+                miDup.Click += (s, e) =>
+                {
+                    if (!pp.IsDisposed && pp.Session != null)
+                        SuperPuTTY.OpenProtoSession(pp.Session);
+                };
+                menu.Items.Add(miDup);
+
+                var miSftp = new ToolStripMenuItem("Open SFTP Browser");
+                miSftp.Click += (s, e) =>
+                {
+                    if (!pp.IsDisposed && pp.Session != null && SuperPuTTY.MainForm != null)
+                        SuperPuTTY.MainForm.OpenSftpForSession(pp.Session);
+                };
+                menu.Items.Add(miSftp);
+
+                var miRefresh = new ToolStripMenuItem(pp.IsDisconnected ? "Reconnect Session" : "Refresh Window");
+                miRefresh.Click += (s, e) =>
+                {
+                    if (pp.IsDisposed) return;
+                    if (pp.IsDisconnected) pp.ReconnectNow();
+                    else pp.AppPanel?.RefreshAppWindow();
+                };
+                menu.Items.Add(miRefresh);
+            }
+
+            // Broadcast toggle
+            if (pp != null || cp != null)
+            {
+                bool currentAccept = pp != null ? pp.AcceptBroadcast : cp.AcceptBroadcast;
+                var miBroadcast = new ToolStripMenuItem("Accept Broadcast Commands") { Checked = currentAccept };
+                miBroadcast.Click += (s, e) =>
+                {
+                    if (target.IsDisposed) return;
+                    if (pp != null) pp.AcceptBroadcast = !pp.AcceptBroadcast;
+                    else if (cp != null) cp.AcceptBroadcast = !cp.AcceptBroadcast;
+                    BroadcastToggleClicked?.Invoke(this, target);
+                    Invalidate();
+                };
+                menu.Items.Add(miBroadcast);
+            }
+
+            menu.Items.Add(new ToolStripSeparator());
+
+            var miCopyName = new ToolStripMenuItem("Copy Tab Title");
+            miCopyName.Click += (s, e) =>
+            {
+                try { Clipboard.SetText(target.Text ?? string.Empty); } catch { }
+            };
+            menu.Items.Add(miCopyName);
+
+            menu.Show(this, location);
+        }
+
+        private void ShowEmptyBarContextMenu(Point location)
+        {
+            ModernPalette p = ModernTheme.Palette;
+            var menu = new ContextMenuStrip
+            {
+                Renderer = new ModernToolStripRenderer(p, isChrome: false, isStatusBar: false)
+            };
+
+            var miNew = new ToolStripMenuItem("New Session Tab", ModernIcons.CreatePlusIcon(16, p.TextPrimary));
+            miNew.Click += (s, e) => NewTabRequested?.Invoke(this, EventArgs.Empty);
+            menu.Items.Add(miNew);
+
+            var miMgr = new ToolStripMenuItem("Session Manager...", ModernIcons.CreateSearchIcon(16, p.TextPrimary));
+            miMgr.Click += (s, e) => OpenSessionManagerRequested?.Invoke(this, EventArgs.Empty);
+            menu.Items.Add(miMgr);
+
+            if (tabs.Count > 0)
+            {
+                menu.Items.Add(new ToolStripSeparator());
+                var miCloseAll = new ToolStripMenuItem("Close All Tabs");
+                miCloseAll.Click += (s, e) =>
+                {
+                    var toClose = tabs.Select(t => t.Document).Where(d => d != null && !d.IsDisposed).ToList();
+                    foreach (var d in toClose) d.Close();
+                };
+                menu.Items.Add(miCloseAll);
+            }
+
+            menu.Show(this, location);
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
