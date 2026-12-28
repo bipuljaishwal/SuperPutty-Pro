@@ -180,13 +180,15 @@ namespace SuperPutty.Gui
             _txtCommand.KeyDown += OnCommandKeyDown;
             _txtCommand.LostFocus += (s, e) =>
             {
-                var timer = new Timer { Interval = 180 };
+                if (!_autocomplete.Visible) return;
+                // Because SnippetPopupControl uses MA_NOACTIVATE, clicking a suggestion never steals focus;
+                // any LostFocus event means the user genuinely left the input box (e.g. clicked PuTTY or another control).
+                var timer = new Timer { Interval = 80 };
                 timer.Tick += (ts, te) =>
                 {
                     timer.Stop();
                     timer.Dispose();
-                    if (!_txtCommand.Focused && !_autocomplete.Focused &&
-                        !(_autocomplete.Visible && _autocomplete.Bounds.Contains(Cursor.Position)))
+                    if (!_txtCommand.Focused)
                     {
                         _autocomplete.Hide();
                     }
@@ -540,6 +542,7 @@ namespace SuperPutty.Gui
         private void InsertSnippetText(SnippetDefinition snippet)
         {
             if (snippet == null) return;
+            _autocomplete.Hide();
             _suppressAutocomplete = true;
             _txtCommand.Text = snippet.CommandText ?? string.Empty;
             _txtCommand.SelectionStart = _txtCommand.Text.Length;
@@ -549,6 +552,7 @@ namespace SuperPutty.Gui
 
         private void SubmitCommand()
         {
+            _autocomplete.Hide();
             string cmd = _txtCommand.Text;
             if (string.IsNullOrEmpty(cmd)) return;
             if (!_armed)

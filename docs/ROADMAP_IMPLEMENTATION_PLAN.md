@@ -402,11 +402,11 @@ flowchart LR
   | Store Deep Link | *Available after the product is live* (`ms-windows-store://pdp/?ProductId=9NFXVMH6J4D9`) |
   | Web Store URL | *Available after the product is live* (`https://apps.microsoft.com/detail/9NFXVMH6J4D9`) |
 - **Submission Checklist:**
-  - [ ] Confirm GitHub repository secrets match: `MSIX_IDENTITY_NAME=BipulJaishwal.SuperPuttyPro`, `MSIX_PUBLISHER=CN=0EE57830-659C-4E8A-8802-E195E5A0F221`, `MSIX_PUBLISHER_DISPLAY_NAME=Bipul Jaishwal`.
-  - [ ] Verify generated `AppxManifest.xml` inside both `x64` and `ARM64` `.msix` packages matches the Partner Center identity exactly (and note `runFullTrust` restricted capability justification for Partner Center review).
-  - [ ] Verify `AppPackageDetector.IsStorePackaged()` suppresses **GitHub auto-updater**, header update pill, and `Check for Updates...` menu item inside MSIX/Store installs (Microsoft Store manages updates).
-  - [ ] Confirm bundled assets pass **Windows App Certification Kit (WACK)** (icons/tiles for all scales, DPI manifest, clean uninstall, zero prohibited APIs).
-  - [ ] Prepare Store listing copy, screenshots (Dark + Light mode, ConPTY/PuTTY tabs, Broadcast Bar, SFTP, Vault, Server Dashboard, Visual Server Map), privacy policy URL (noting zero telemetry/cloud upload by default), and age rating questionnaire.
+  - [x] Confirm GitHub repository secrets match: `MSIX_IDENTITY_NAME=BipulJaishwal.SuperPuttyPro`, `MSIX_PUBLISHER=CN=0EE57830-659C-4E8A-8802-E195E5A0F221`, `MSIX_PUBLISHER_DISPLAY_NAME=Bipul Jaishwal`.
+  - [x] Verify generated `AppxManifest.xml` inside both `x64` and `ARM64` `.msix` packages matches the Partner Center identity exactly (and note `runFullTrust` restricted capability justification for Partner Center review — see `docs/MICROSOFT_STORE_SUBMISSION.md`).
+  - [x] Verify `AppPackageDetector.IsStorePackaged()` suppresses **GitHub auto-updater**, header update pill, and `Check for Updates...` menu item inside MSIX/Store installs (Microsoft Store manages updates).
+  - [x] Confirm MSIX tile/splash PNG dimensions (`StoreLogo 50×50`, `Square44x44 44×44`, `Square150x150 150×150`, `Wide310x150 310×150`, `SplashScreen 620×300`) and prepare `PRIVACY.md` + `docs/MICROSOFT_STORE_SUBMISSION.md` *(local WACK run & Partner Center screenshot upload remain manual portal steps)*.
+  - [x] Prepare Store listing copy, `runFullTrust` justification, privacy policy (`PRIVACY.md`), and age rating guide (`docs/MICROSOFT_STORE_SUBMISSION.md`).
   - [ ] Record final live Store deep link & Web Store URL in `README.md` and `docs/USER_GUIDE.md` after Microsoft Store publication.
 
 ---

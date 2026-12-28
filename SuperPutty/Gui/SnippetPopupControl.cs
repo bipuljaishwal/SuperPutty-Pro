@@ -20,12 +20,19 @@ namespace SuperPutty.Gui
     /// SHELLHOOK, never flashes away, never steals focus from the input box, and always
     /// paints cleanly on top of embedded PuTTY child HWNDs.
     /// </summary>
-    public sealed class SnippetPopupControl : ToolStripDropDown
+    public sealed class SnippetPopupControl : ToolStripDropDown, IMessageFilter
     {
         private const int WS_EX_NOACTIVATE = 0x08000000;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
         private const int WM_MOUSEACTIVATE = 0x0021;
         private const int MA_NOACTIVATE = 3;
+        private const int WM_KEYDOWN = 0x0100;
+        private const int WM_LBUTTONDOWN = 0x0201;
+        private const int WM_RBUTTONDOWN = 0x0204;
+        private const int WM_MBUTTONDOWN = 0x0207;
+        private const int WM_NCLBUTTONDOWN = 0x00A1;
+        private const int WM_NCRBUTTONDOWN = 0x00A4;
+        private const int WM_NCMBUTTONDOWN = 0x00A7;
 
         private readonly Panel _hostPanel;
         private readonly ListBox _list;
@@ -35,6 +42,9 @@ namespace SuperPutty.Gui
         private readonly Font _cmdFont;
         private readonly Font _badgeFont;
         private IReadOnlyList<SnippetSuggestion> _items = Array.Empty<SnippetSuggestion>();
+        private Control? _anchor;
+        private Form? _ownerForm;
+        private bool _hooksAttached;
 
         public event EventHandler<SnippetDefinition>? SnippetAccepted;
         public event EventHandler<SnippetDefinition>? SnippetRunRequested;
@@ -134,6 +144,13 @@ namespace SuperPutty.Gui
                 this.Hide();
                 return;
             }
+            _anchor = anchor;
+            Form? owner = anchor.FindForm();
+            if (!ReferenceEquals(owner, _ownerForm))
+            {
+                DetachOwnerEvents();
+                _ownerForm = owner;
+            }
 
             ModernPalette p = ModernTheme.Palette;
             this.BackColor = p.Border;
@@ -186,6 +203,75 @@ namespace SuperPutty.Gui
 
             _list.Invalidate();
             _hint.Invalidate();
+            AttachDismissHooks();
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (this.Visible) AttachDismissHooks();
+            else DetachDismissHooks();
+        }
+
+        private void AttachDismissHooks()
+        {
+            if (_hooksAttached) return;
+            _hooksAttached = true;
+            Application.AddMessageFilter(this);
+            if (_ownerForm != null && !_ownerForm.IsDisposed)
+            {
+                _ownerForm.Deactivate += OnOwnerDismiss;
+                _ownerForm.Move += OnOwnerDismiss;
+                _ownerForm.Resize += OnOwnerDismiss;
+            }
+        }
+
+        private void DetachDismissHooks()
+        {
+            if (!_hooksAttached) return;
+            _hooksAttached = false;
+            try { Application.RemoveMessageFilter(this); } catch { }
+            DetachOwnerEvents();
+        }
+
+        private void DetachOwnerEvents()
+        {
+            if (_ownerForm != null)
+            {
+                _ownerForm.Deactivate -= OnOwnerDismiss;
+                _ownerForm.Move -= OnOwnerDismiss;
+                _ownerForm.Resize -= OnOwnerDismiss;
+            }
+        }
+
+        private void OnOwnerDismiss(object? sender, EventArgs e)
+        {
+            if (this.Visible) this.Hide();
+        }
+
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (!this.Visible) return false;
+
+            if (m.Msg == WM_KEYDOWN && (Keys)(int)m.WParam == Keys.Escape)
+            {
+                this.Hide();
+                return false;
+            }
+
+            if (m.Msg == WM_LBUTTONDOWN || m.Msg == WM_RBUTTONDOWN || m.Msg == WM_MBUTTONDOWN ||
+                m.Msg == WM_NCLBUTTONDOWN || m.Msg == WM_NCRBUTTONDOWN || m.Msg == WM_NCMBUTTONDOWN)
+            {
+                Point pt = Cursor.Position;
+                bool insidePopup = this.Bounds.Contains(pt);
+                bool insideAnchor = _anchor != null && !_anchor.IsDisposed && _anchor.IsHandleCreated &&
+                                    _anchor.RectangleToScreen(_anchor.ClientRectangle).Contains(pt);
+                if (!insidePopup && !insideAnchor)
+                {
+                    this.Hide();
+                }
+            }
+            return false;
         }
 
         public void MoveSelection(int delta)
@@ -262,6 +348,7 @@ namespace SuperPutty.Gui
         {
             if (disposing)
             {
+                DetachDismissHooks();
                 _nameFont?.Dispose();
                 _cmdFont?.Dispose();
                 _badgeFont?.Dispose();

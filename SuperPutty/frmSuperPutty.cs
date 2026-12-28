@@ -1153,13 +1153,13 @@ namespace SuperPutty
                 };
                 tsSendCommandCombo.ComboBox.LostFocus += (s, e) =>
                 {
-                    var t = new System.Windows.Forms.Timer { Interval = 180 };
+                    if (!toolbarSnippetPopup.Visible) return;
+                    var t = new System.Windows.Forms.Timer { Interval = 80 };
                     t.Tick += (ts, te) =>
                     {
                         t.Stop();
                         t.Dispose();
-                        if (!tsSendCommandCombo.ComboBox.Focused && !toolbarSnippetPopup.Focused &&
-                            !(toolbarSnippetPopup.Visible && toolbarSnippetPopup.Bounds.Contains(Cursor.Position)))
+                        if (!tsSendCommandCombo.ComboBox.Focused)
                             toolbarSnippetPopup.Hide();
                     };
                     t.Start();
