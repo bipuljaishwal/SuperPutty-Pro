@@ -6,8 +6,10 @@
 
 using System;
 using System.Drawing;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using SuperPutty.Core.Models;
 using SuperPutty.Security.Vault;
 using SuperPutty.Utils;
 using SuperPutty.Windows.Ssh;
@@ -15,8 +17,8 @@ using SuperPutty.Windows.Ssh;
 namespace SuperPutty.Gui
 {
     /// <summary>
-    /// Dockable window hosting the dual-pane SFTP panel with SSH connection controls
-    /// and optional Credential Vault entry selection (secrets remain strictly in memory).
+    /// Dockable right-side window hosting the FileZilla-style SFTP browser with Vault key/password
+    /// support (in-memory PrivateKeyContent blobs — zero temp files written to disk!).
     /// </summary>
     public sealed class SftpDockWindow : ToolWindow
     {
@@ -32,6 +34,8 @@ namespace SuperPutty.Gui
 
         private AesGcmArgon2Vault? _vault;
         private SshNetSftpSession? _session;
+        private string? _initialLocalDir;
+        private string _initialRemoteDir = "/";
 
         public SftpDockWindow()
         {
@@ -54,12 +58,12 @@ namespace SuperPutty.Gui
             _hostBox = new TextBox { Width = 125, PlaceholderText = "SSH host" };
             _portBox = new NumericUpDown { Width = 58, Minimum = 1, Maximum = 65535, Value = 22 };
             _userBox = new TextBox { Width = 80, PlaceholderText = "user" };
-            _keyBox = new TextBox { Width = 120, PlaceholderText = "Key file (opt.)" };
+            _keyBox = new TextBox { Width = 110, PlaceholderText = "Key file (opt.)" };
             var btnBrowse = new Button { Text = "...", Width = 28, FlatStyle = FlatStyle.Flat, BackColor = p.SurfaceBg, ForeColor = p.TextPrimary };
             btnBrowse.Click += (s, e) => BrowseKey();
 
             _passwordBox = new TextBox { Width = 96, UseSystemPasswordChar = true, PlaceholderText = "Pass / passph." };
-            _vaultBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
+            _vaultBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 };
             _btnConnect = new Button { Text = "Connect", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = p.Accent, ForeColor = p.AccentText };
             _btnConnect.FlatAppearance.BorderSize = 0;
             _btnConnect.Click += async (s, e) => await ToggleConnectAsync();
@@ -129,7 +133,7 @@ namespace SuperPutty.Gui
             }
         }
 
-        public void PrefillConnection(string? host, int port, string? username)
+        public void PrefillConnection(string? host, int port, string? username, string? localPath = null, string? remotePath = null)
         {
             if (string.IsNullOrWhiteSpace(_hostBox.Text) && !string.IsNullOrWhiteSpace(host))
             {
@@ -143,6 +147,8 @@ namespace SuperPutty.Gui
             {
                 _userBox.Text = username;
             }
+            if (!string.IsNullOrWhiteSpace(localPath)) _initialLocalDir = localPath;
+            if (!string.IsNullOrWhiteSpace(remotePath)) _initialRemoteDir = remotePath;
         }
 
         private void BrowseKey()
@@ -150,7 +156,7 @@ namespace SuperPutty.Gui
             using var dlg = new OpenFileDialog
             {
                 Title = "Select OpenSSH Private Key",
-                Filter = "Key Files (*.pem;*.key;id_*)|*.pem;*.key;id_*|All Files (*.*)|*.*"
+                Filter = "Key Files (*.pem;*.key;id_*;*.ppk)|*.pem;*.key;id_*;*.ppk|All Files (*.*)|*.*"
             };
             if (dlg.ShowDialog(this) == DialogResult.OK)
             {
@@ -170,41 +176,61 @@ namespace SuperPutty.Gui
             int port = (int)_portBox.Value;
             string user = _userBox.Text.Trim();
             string? keyPath = string.IsNullOrWhiteSpace(_keyBox.Text) ? null : _keyBox.Text.Trim();
-            string? secret = string.IsNullOrEmpty(_passwordBox.Text) ? null : _passwordBox.Text;
+            string? manualSecret = string.IsNullOrEmpty(_passwordBox.Text) ? null : _passwordBox.Text;
 
-            if (string.IsNullOrEmpty(secret) && _vault != null && _vault.IsUnlocked && _vaultBox.SelectedIndex > 0)
-            {
-                string? refId = _vaultBox.SelectedItem?.ToString();
-                if (!string.IsNullOrEmpty(refId))
-                {
-                    secret = _vault.GetSecretString(refId);
-                }
-            }
-
-            if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(user))
-            {
-                _statusLabel.Text = "Enter SSH host and username.";
-                _statusLabel.ForeColor = Color.IndianRed;
-                return;
-            }
-
-            _btnConnect.Enabled = false;
-            _statusLabel.Text = "Connecting...";
-            _statusLabel.ForeColor = ModernTheme.Palette.TextSecondary;
+            byte[]? vaultKeyBytes = null;
+            string? vaultSecret = null;
 
             try
             {
-                string? password = keyPath == null ? secret : null;
-                string? passphrase = keyPath != null ? secret : null;
+                if (_vault != null && _vault.IsUnlocked && _vaultBox.SelectedIndex > 0)
+                {
+                    string? refId = _vaultBox.SelectedItem?.ToString();
+                    if (!string.IsNullOrEmpty(refId))
+                    {
+                        using CredentialSecret? cred = _vault.GetSecret(refId);
+                        if (cred != null)
+                        {
+                            if (cred.Kind == CredentialKind.PrivateKeyContent)
+                            {
+                                vaultKeyBytes = cred.AsSpan().ToArray();
+                            }
+                            else if (cred.Kind == CredentialKind.PrivateKeyPath && keyPath == null)
+                            {
+                                keyPath = cred.CopyAsUtf8String();
+                            }
+                            else
+                            {
+                                vaultSecret = cred.CopyAsUtf8String();
+                            }
+                        }
+                    }
+                }
 
-                var session = SshNetSftpSession.Create(host, port, user, keyPath, password, passphrase);
+                if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(user))
+                {
+                    _statusLabel.Text = "Enter SSH host and username.";
+                    _statusLabel.ForeColor = Color.IndianRed;
+                    return;
+                }
+
+                _btnConnect.Enabled = false;
+                _statusLabel.Text = "Connecting...";
+                _statusLabel.ForeColor = ModernTheme.Palette.TextSecondary;
+
+                string? secret = manualSecret ?? vaultSecret;
+                bool hasKey = (vaultKeyBytes != null && vaultKeyBytes.Length > 0) || !string.IsNullOrWhiteSpace(keyPath);
+                string? password = hasKey ? null : secret;
+                string? passphrase = hasKey ? secret : null;
+
+                var session = SshNetSftpSession.Create(host, port, user, keyPath, password, passphrase, vaultKeyBytes);
                 await session.ConnectAsync();
                 _session = session;
                 _passwordBox.Clear();
                 _btnConnect.Text = "Disconnect";
                 _statusLabel.Text = $"Connected: {user}@{host}:{port}";
                 _statusLabel.ForeColor = Color.MediumSeaGreen;
-                await _sftpPanel.AttachAsync(session, "/");
+                await _sftpPanel.AttachAsync(session, _initialRemoteDir, _initialLocalDir);
             }
             catch (Exception ex)
             {
@@ -213,6 +239,7 @@ namespace SuperPutty.Gui
             }
             finally
             {
+                if (vaultKeyBytes != null) CryptographicOperations.ZeroMemory(vaultKeyBytes);
                 _btnConnect.Enabled = true;
             }
         }
@@ -222,6 +249,7 @@ namespace SuperPutty.Gui
             _btnConnect.Enabled = false;
             try
             {
+                _sftpPanel.Detach();
                 SshNetSftpSession? old = _session;
                 _session = null;
                 if (old != null)

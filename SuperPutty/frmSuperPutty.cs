@@ -241,6 +241,8 @@ namespace SuperPutty
             InitializeToolbarSnippetAutocomplete();
             // Phase 1: Initialize crash recovery journal (checked cleanly right after splash layout load).
             InitializeCrashRecovery();
+            // Phase 2: Initialize Vault idle/lock/sleep auto-lock monitor and opt-in DPAPI login auto-unlock.
+            InitializeVaultAutoLockAndAutoUnlock();
         }
 
         private TerminalTabBar terminalTabBar;
@@ -1296,12 +1298,102 @@ namespace SuperPutty
             }
         }
 
+        private SuperPutty.Windows.Vault.VaultAutoLockMonitor vaultAutoLockMonitor;
+
+        private string GetVaultAutoUnlockPath() => Path.Combine(GetProDataDirectory(), "vault.autounlock.dpapi");
+        private string GetVaultHelloPath() => Path.Combine(GetProDataDirectory(), "vault.hello.dpapi");
+
+        private void InitializeVaultAutoLockAndAutoUnlock()
+        {
+            vaultAutoLockMonitor = new SuperPutty.Windows.Vault.VaultAutoLockMonitor(() =>
+            {
+                if (IsDisposed) return;
+                if (InvokeRequired)
+                {
+                    BeginInvoke(new Action(LockActiveVaultAndRefresh));
+                }
+                else
+                {
+                    LockActiveVaultAndRefresh();
+                }
+            });
+            ApplyVaultAutoLockPreferences();
+            vaultAutoLockMonitor.Start();
+
+            // Opt-in DPAPI auto-unlock on Windows login (never stores plaintext passphrase)
+            string mode = GetAppPref("VaultUnlockMode", "WindowsHelloDpapi");
+            if (string.Equals(mode, nameof(SuperPutty.Windows.Vault.VaultUnlockMode.AutoUnlockOnLoginDpapi), StringComparison.OrdinalIgnoreCase))
+            {
+                var vault = GetActiveVault();
+                if (vault.VaultExists && !vault.IsUnlocked)
+                {
+                    byte[] unsealed = SuperPutty.Windows.Vault.VaultAutoLockMonitor.TryUnsealAutoUnlockKey(GetVaultAutoUnlockPath());
+                    if (unsealed != null)
+                    {
+                        try
+                        {
+                            if (vault.UnlockWithMasterKey(unsealed))
+                            {
+                                SuperPuTTY.ReportStatus("Credential vault auto-unlocked via Windows DPAPI.");
+                            }
+                        }
+                        finally
+                        {
+                            System.Security.Cryptography.CryptographicOperations.ZeroMemory(unsealed);
+                        }
+                    }
+                }
+            }
+        }
+
+        private void ApplyVaultAutoLockPreferences()
+        {
+            if (vaultAutoLockMonitor == null) return;
+            vaultAutoLockMonitor.IdleTimeoutMinutes = int.TryParse(GetAppPref("VaultIdleLockMinutes", "15"), out int m) ? m : 15;
+            vaultAutoLockMonitor.LockOnSessionLock = !string.Equals(GetAppPref("VaultLockOnSessionLock", "true"), "false", StringComparison.OrdinalIgnoreCase);
+            vaultAutoLockMonitor.LockOnSleep = !string.Equals(GetAppPref("VaultLockOnSleep", "true"), "false", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string GetAppPref(string key, string fallback)
+        {
+            if (SuperPuTTY.AppConfig?.Preferences != null &&
+                SuperPuTTY.AppConfig.Preferences.TryGetValue(key, out string val) &&
+                !string.IsNullOrWhiteSpace(val))
+            {
+                return val;
+            }
+            return fallback;
+        }
+
+        private void LockActiveVaultAndRefresh()
+        {
+            if (activeVault != null && activeVault.IsUnlocked)
+            {
+                activeVault.Lock();
+                credentialVaultPanel?.RefreshUi();
+                NotifyVaultStateChanged();
+                SuperPuTTY.ReportStatus("Credential vault auto-locked.");
+            }
+        }
+
+        private void OpenVaultSettingsDialog()
+        {
+            using var dlg = new VaultSettingsDialog(GetActiveVault(), GetVaultHelloPath(), GetVaultAutoUnlockPath());
+            dlg.SettingsApplied += (s, e) =>
+            {
+                ApplyVaultAutoLockPreferences();
+                credentialVaultPanel?.RefreshUi();
+                NotifyVaultStateChanged();
+            };
+            ShowModalSafely(dlg);
+        }
+
         private void OpenVaultManager()
         {
             var vault = GetActiveVault();
             if (credentialVaultPanel == null || credentialVaultPanel.IsDisposed)
             {
-                credentialVaultPanel = new CredentialVaultPanel(vault, OpenVaultUnlockAsync);
+                credentialVaultPanel = new CredentialVaultPanel(vault, OpenVaultUnlockAsync, OpenVaultSettingsDialog);
                 credentialVaultPanel.VaultStateChanged += (s, e) => NotifyVaultStateChanged();
             }
             credentialVaultPanel.RefreshUi();
@@ -1318,7 +1410,7 @@ namespace SuperPutty
             if (this.DockPanel.ActiveDocument is ctlPuttyPanel active && active.Session != null)
             {
                 var resolved = ResolveEffectiveEndpoint(active.Session);
-                sftpDockWindow.PrefillConnection(resolved.Host, resolved.Port, resolved.Username);
+                sftpDockWindow.PrefillConnection(resolved.Host, resolved.Port, resolved.Username, active.Session.LocalPath, active.Session.RemotePath);
                 sftpDockWindow.SelectVaultEntry(active.Session.VaultReferenceId);
             }
             sftpDockWindow.Show(this.DockPanel, DockState.DockRight);
@@ -2140,6 +2232,8 @@ namespace SuperPutty
             }
 
             StopTelemetryPolling();
+            vaultAutoLockMonitor?.Dispose();
+            vaultAutoLockMonitor = null;
             recoveryDebounceTimer?.Stop();
             recoveryDebounceTimer?.Dispose();
             recoveryHeartbeatTimer?.Stop();

@@ -15,7 +15,8 @@ namespace SuperPutty.Core.Models
         Password,
         Passphrase,
         PrivateKeyPath,
-        ApiToken
+        ApiToken,
+        PrivateKeyContent
     }
 
     public sealed record CredentialRequest(

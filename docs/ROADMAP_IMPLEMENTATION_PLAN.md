@@ -38,7 +38,7 @@
 | **Phase 2** | `v1.9.5.0` | **3.** Built-in SFTP File Browser (FileZilla-style, Queue, `chmod`, Drag-Drop)<br>**4.** Secure Vault (`.ppk`/`.pem` encrypted blobs, Auto-Unlock & Idle/Lock/Sleep Auto-Lock) | None |
 | **Phase 3** | `v2.0.0.0` | **5.** Sidebar Server Dashboard (GDI+ sparkline graphs, Green/Yellow/Red health)<br>**7A.** Full Activity Audit History (Searchable SQLite FTS5, non-AI) | `Microsoft.Data.Sqlite` (in `SuperPutty.Windows` only) |
 | **Phase 4** | `v2.1.0.0` | **6.** Encrypted Sessions Sync (OneDrive / Google Drive OAuth PKCE + Local Folder)<br>**7C.** Auto-Doctor (Background health watcher, alerts & 1-click fixes) | None |
-| **Phase 5** | `v2.2.0.0` | **7B.** Visual Server Map (Drag-drop infra graph + visual tunnel drawing)<br>**7D.** Command Undo (Pre-execution snapshots + `Ctrl+Alt+Z` / `Ctrl+Z` restore) | None |
+| **Phase 5** | `v2.2.0.0` | **7B.** Visual Server Map (Drag-drop infra graph + visual tunnel drawing)<br>**7D.** Command Undo (Pre-execution snapshots + `Ctrl+Alt+Z` / `Ctrl+Z` restore)<br>**8.** Microsoft Store Submission Readiness (`9NFXVMH6J4D9`) | None |
 
 ```mermaid
 flowchart LR
@@ -387,6 +387,28 @@ flowchart LR
   - [ ] Run `vim` in terminal and press `Ctrl+Z` → still suspends `vim` natively (SIGTSTP untouched).
   - [ ] Attempt `rm -rf /` → clearly warned as **Non-Reversible**.
 
+### 8. Microsoft Store Submission Readiness (MSIX / Partner Center)
+**Goal:** Produce fully compliant, Partner Center–ready MSIX packages (`x64` + `ARM64`) with verified Store identity metadata and zero Store policy violations.
+
+- **Reserved Partner Center Identity Metadata:**
+  | Field | Value |
+  |---|---|
+  | `Package/Identity/Name` | `BipulJaishwal.SuperPuttyPro` |
+  | `Package/Identity/Publisher` | `CN=0EE57830-659C-4E8A-8802-E195E5A0F221` |
+  | `Package/Properties/PublisherDisplayName` | `Bipul Jaishwal` |
+  | Package Family Name (PFN) | `BipulJaishwal.SuperPuttyPro_bh3pzk47j5sny` |
+  | Package SID | `S-1-15-2-2245485367-971986033-2909066906-4194574247-3787736013-2079716462-1626911110` |
+  | Store ID | `9NFXVMH6J4D9` |
+  | Store Deep Link | *Available after the product is live* (`ms-windows-store://pdp/?ProductId=9NFXVMH6J4D9`) |
+  | Web Store URL | *Available after the product is live* (`https://apps.microsoft.com/detail/9NFXVMH6J4D9`) |
+- **Submission Checklist:**
+  - [ ] Confirm GitHub repository secrets match: `MSIX_IDENTITY_NAME=BipulJaishwal.SuperPuttyPro`, `MSIX_PUBLISHER=CN=0EE57830-659C-4E8A-8802-E195E5A0F221`, `MSIX_PUBLISHER_DISPLAY_NAME=Bipul Jaishwal`.
+  - [ ] Verify generated `AppxManifest.xml` inside both `x64` and `ARM64` `.msix` packages matches the Partner Center identity exactly (and note `runFullTrust` restricted capability justification for Partner Center review).
+  - [ ] Verify `AppPackageDetector.IsStorePackaged()` suppresses **GitHub auto-updater**, header update pill, and `Check for Updates...` menu item inside MSIX/Store installs (Microsoft Store manages updates).
+  - [ ] Confirm bundled assets pass **Windows App Certification Kit (WACK)** (icons/tiles for all scales, DPI manifest, clean uninstall, zero prohibited APIs).
+  - [ ] Prepare Store listing copy, screenshots (Dark + Light mode, ConPTY/PuTTY tabs, Broadcast Bar, SFTP, Vault, Server Dashboard, Visual Server Map), privacy policy URL (noting zero telemetry/cloud upload by default), and age rating questionnaire.
+  - [ ] Record final live Store deep link & Web Store URL in `README.md` and `docs/USER_GUIDE.md` after Microsoft Store publication.
+
 ---
 
 ## Execution Protocol & Progress Tracker
@@ -394,7 +416,7 @@ flowchart LR
 We will implement **one phase at a time**, completing tests, setup build, docs/wiki update, release notes, and public GitHub release before moving to the next phase:
 
 - [x] **Phase 1 (`v1.9.0.0`)** — Crash Recovery + Broadcast Bar w/ Per-Tab Toggle + Snippets & 2-Char Autocomplete
-- [ ] **Phase 2 (`v1.9.5.0`)** — FileZilla-Style SFTP Browser + Secure Vault (`.ppk`/`.pem`, Auto-Unlock & Auto-Lock)
+- [x] **Phase 2 (`v1.9.5.0`)** — FileZilla-Style SFTP Browser + Secure Vault (`.ppk`/`.pem`, Auto-Unlock & Auto-Lock)
 - [ ] **Phase 3 (`v2.0.0.0`)** — Sidebar Server Dashboard (Graphs & Health Colors) + Activity Audit History (SQLite FTS5)
 - [ ] **Phase 4 (`v2.1.0.0`)** — Encrypted Cloud Sync (OneDrive / Google Drive / Local Folder) + Auto-Doctor (1-Click Fix)
-- [ ] **Phase 5 (`v2.2.0.0`)** — Visual Server Map (Drag-Drop Tunnel Drawing) + Scoped Command Undo (`Ctrl+Alt+Z` / `Ctrl+Z`)
+- [ ] **Phase 5 (`v2.2.0.0`)** — Visual Server Map (Drag-Drop Tunnel Drawing) + Scoped Command Undo (`Ctrl+Alt+Z` / `Ctrl+Z`) + Microsoft Store Submission Readiness (`9NFXVMH6J4D9`)

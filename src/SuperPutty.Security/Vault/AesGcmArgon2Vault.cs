@@ -345,6 +345,113 @@ namespace SuperPutty.Security.Vault
             return secret.CopyAsUtf8String();
         }
 
+        /// <summary>
+        /// Stores raw private key file bytes (.ppk, .pem, OpenSSH) encrypted directly inside the vault.
+        /// </summary>
+        public void StorePrivateKeyBytes(string referenceId, ReadOnlySpan<byte> privateKeyBytes)
+        {
+            SetSecret(referenceId, CredentialKind.PrivateKeyContent, privateKeyBytes);
+        }
+
+        /// <summary>
+        /// Decrypts a stored private key blob as a disposable CredentialSecret (zeroes buffer on Dispose).
+        /// </summary>
+        public CredentialSecret? GetPrivateKeyBytes(string referenceId)
+        {
+            CredentialSecret? secret = GetSecret(referenceId);
+            return secret;
+        }
+
+        /// <summary>
+        /// Re-encrypts every vault entry under a new Argon2id-derived Master Passphrase atomically.
+        /// </summary>
+        public bool ChangeMasterPassphrase(string currentPassphrase, string newPassphrase)
+        {
+            if (string.IsNullOrEmpty(currentPassphrase) || string.IsNullOrEmpty(newPassphrase))
+            {
+                return false;
+            }
+
+            if (!UnlockWithPassphrase(currentPassphrase))
+            {
+                return false;
+            }
+
+            lock (_sync)
+            {
+                EnsureUnlocked();
+                var oldVault = _vault!;
+                var decryptedEntries = new List<(string RefId, CredentialKind Kind, byte[] Plaintext, DateTimeOffset UpdatedUtc)>();
+
+                try
+                {
+                    foreach (var kvp in oldVault.Entries)
+                    {
+                        using CredentialSecret? secret = GetSecret(kvp.Key);
+                        if (secret == null) continue;
+                        decryptedEntries.Add((kvp.Key, secret.Kind, secret.AsSpan().ToArray(), kvp.Value.UpdatedUtc));
+                    }
+
+                    byte[] newSalt = RandomNumberGenerator.GetBytes(SaltSizeBytes);
+                    byte[] newPassBytes = Encoding.UTF8.GetBytes(newPassphrase);
+                    byte[] newKey;
+                    try
+                    {
+                        newKey = DeriveKey(newPassBytes, newSalt, oldVault.MemorySizeKb, oldVault.Iterations, oldVault.DegreeOfParallelism);
+                    }
+                    finally
+                    {
+                        CryptographicOperations.ZeroMemory(newPassBytes);
+                    }
+
+                    VaultFileModel newVault = CreateVaultModel(newKey, newSalt, oldVault.MemorySizeKb, oldVault.Iterations, oldVault.DegreeOfParallelism);
+                    foreach (var item in decryptedEntries)
+                    {
+                        byte[] nonce = RandomNumberGenerator.GetBytes(NonceSizeBytes);
+                        byte[] ciphertext = new byte[item.Plaintext.Length];
+                        byte[] tag = new byte[TagSizeBytes];
+                        byte[] aad = BuildEntryAad(newVault.SchemaVersion, item.RefId);
+                        using var aes = new AesGcm(newKey, TagSizeBytes);
+                        aes.Encrypt(nonce, item.Plaintext, ciphertext, tag, aad);
+
+                        newVault.Entries[item.RefId] = new VaultEntryRecord
+                        {
+                            Kind = item.Kind.ToString(),
+                            NonceBase64 = Convert.ToBase64String(nonce),
+                            CiphertextBase64 = Convert.ToBase64String(ciphertext),
+                            TagBase64 = Convert.ToBase64String(tag),
+                            UpdatedUtc = item.UpdatedUtc
+                        };
+                    }
+
+                    ZeroKeyUnlocked();
+                    _masterKey = newKey;
+                    _vault = newVault;
+                    PersistUnlocked();
+                    return true;
+                }
+                finally
+                {
+                    foreach (var item in decryptedEntries)
+                    {
+                        CryptographicOperations.ZeroMemory(item.Plaintext);
+                    }
+                }
+            }
+        }
+
+        public void ExportBackupCopy(string destinationPath)
+        {
+            if (string.IsNullOrWhiteSpace(destinationPath))
+                throw new ArgumentException("Backup destination path is required.", nameof(destinationPath));
+            if (!File.Exists(_vaultFilePath))
+                throw new FileNotFoundException("Vault file does not exist yet.", _vaultFilePath);
+
+            string? dir = Path.GetDirectoryName(destinationPath);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            File.Copy(_vaultFilePath, destinationPath, overwrite: true);
+        }
+
         public void Lock()
         {
             lock (_sync)

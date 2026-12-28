@@ -6,25 +6,31 @@
 
 using System;
 using System.Drawing;
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Forms;
 using SuperPutty.Core.Models;
 using SuperPutty.Security.Vault;
+using SuperPutty.Windows.Vault;
 
 namespace SuperPutty.Gui
 {
     /// <summary>
-    /// Full Credential Vault Manager dock panel: unlock/lock (Argon2id + optional Windows Hello),
-    /// list stored entry IDs, add/edit/rename entries, copy Reference ID or Secret, and delete entries.
-    /// Secrets are never shown in clear text in the table and are zeroed in memory after use.
+    /// Full Credential Vault Manager dock panel: unlock/lock (Argon2id + Windows Hello + optional DPAPI login auto-unlock),
+    /// store passwords/passphrases/API tokens AND full encrypted .ppk/.pem private key blobs,
+    /// drag-drop key import, edit/rename, copy Ref ID/Secret, and Vault Settings (auto-lock/password rotation/backup).
     /// </summary>
     public sealed class CredentialVaultPanel : ToolWindow
     {
         private readonly AesGcmArgon2Vault _vault;
         private readonly Func<System.Threading.Tasks.Task<bool>> _unlockAction;
+        private readonly Action? _openSettingsAction;
         private readonly Label _statusLabel;
         private readonly Button _btnUnlockLock;
+        private readonly Button _btnSettings;
+        private readonly Button _btnImportKey;
+        private readonly Button _btnExportKey;
         private readonly TextBox _refIdBox;
         private readonly ComboBox _kindBox;
         private readonly TextBox _secretBox;
@@ -39,10 +45,12 @@ namespace SuperPutty.Gui
 
         public CredentialVaultPanel(
             AesGcmArgon2Vault vault,
-            Func<System.Threading.Tasks.Task<bool>> unlockAction)
+            Func<System.Threading.Tasks.Task<bool>> unlockAction,
+            Action? openSettingsAction = null)
         {
             _vault = vault ?? throw new ArgumentNullException(nameof(vault));
             _unlockAction = unlockAction ?? throw new ArgumentNullException(nameof(unlockAction));
+            _openSettingsAction = openSettingsAction;
 
             ModernPalette p = ModernTheme.Palette;
             this.Text = "Credential Vault";
@@ -50,7 +58,7 @@ namespace SuperPutty.Gui
             this.BackColor = p.SurfaceBg;
             this.ForeColor = p.TextPrimary;
 
-            // Row 1: Lock/Unlock header
+            // Row 1: Lock/Unlock + Settings + Key Import/Export header
             var headerBar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
@@ -72,6 +80,15 @@ namespace SuperPutty.Gui
             _btnUnlockLock.FlatAppearance.BorderSize = 0;
             _btnUnlockLock.Click += async (s, e) => await ToggleUnlockLockAsync();
 
+            _btnImportKey = new Button { Text = "Import Key (.ppk/.pem)...", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = p.SurfaceBg, ForeColor = p.TextPrimary };
+            _btnImportKey.Click += (s, e) => ImportPrivateKeyFile();
+
+            _btnExportKey = new Button { Text = "Export Key...", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = p.SurfaceBg, ForeColor = p.TextPrimary };
+            _btnExportKey.Click += (s, e) => ExportSelectedKey();
+
+            _btnSettings = new Button { Text = "Vault Settings...", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = p.SurfaceBg, ForeColor = p.TextPrimary };
+            _btnSettings.Click += (s, e) => _openSettingsAction?.Invoke();
+
             _statusLabel = new Label
             {
                 AutoSize = true,
@@ -80,6 +97,9 @@ namespace SuperPutty.Gui
             };
 
             headerBar.Controls.Add(_btnUnlockLock);
+            headerBar.Controls.Add(_btnImportKey);
+            headerBar.Controls.Add(_btnExportKey);
+            headerBar.Controls.Add(_btnSettings);
             headerBar.Controls.Add(_statusLabel);
 
             // Row 2: Add / Edit / Copy Ref ID / Copy Secret / Delete controls
@@ -97,12 +117,13 @@ namespace SuperPutty.Gui
             _kindBox = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Width = 108,
+                Width = 128,
                 Items =
                 {
                     CredentialKind.Password,
                     CredentialKind.Passphrase,
                     CredentialKind.PrivateKeyPath,
+                    CredentialKind.PrivateKeyContent,
                     CredentialKind.ApiToken
                 }
             };
@@ -138,6 +159,7 @@ namespace SuperPutty.Gui
             ctxMenu.Items.Add("Edit Entry...", null, (s, e) => EditSelectedEntry());
             ctxMenu.Items.Add("Copy Reference ID", null, (s, e) => CopySelectedReferenceId());
             ctxMenu.Items.Add("Copy Secret", null, (s, e) => CopySelectedSecret());
+            ctxMenu.Items.Add("Export Encrypted Key...", null, (s, e) => ExportSelectedKey());
             ctxMenu.Items.Add(new ToolStripSeparator());
             ctxMenu.Items.Add("Delete Entry", null, (s, e) => DeleteSelectedEntry());
 
@@ -147,14 +169,32 @@ namespace SuperPutty.Gui
                 View = View.Details,
                 FullRowSelect = true,
                 GridLines = true,
+                AllowDrop = true,
                 BackColor = p.SurfaceBg,
                 ForeColor = p.TextPrimary,
                 BorderStyle = BorderStyle.None,
                 ContextMenuStrip = ctxMenu
             };
             _listView.Columns.Add("Reference ID", 220);
-            _listView.Columns.Add("Kind", 140);
+            _listView.Columns.Add("Kind", 150);
             _listView.Columns.Add("Updated (UTC)", 160);
+            _listView.DragEnter += (s, e) =>
+            {
+                if (_vault.IsUnlocked && e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop))
+                {
+                    e.Effect = DragDropEffects.Copy;
+                }
+            };
+            _listView.DragDrop += (s, e) =>
+            {
+                if (_vault.IsUnlocked && e.Data?.GetData(DataFormats.FileDrop) is string[] files)
+                {
+                    foreach (string f in files)
+                    {
+                        if (File.Exists(f)) ImportKeyFromPath(f);
+                    }
+                }
+            };
             _listView.SelectedIndexChanged += (s, e) =>
             {
                 if (_listView.SelectedItems.Count > 0 && _listView.SelectedItems[0].Tag is VaultEntrySummary summary)
@@ -179,10 +219,17 @@ namespace SuperPutty.Gui
             bool unlocked = _vault.IsUnlocked;
             _btnUnlockLock.Text = unlocked ? "Lock Vault" : (_vault.VaultExists ? "Unlock Vault" : "Create Vault");
             _statusLabel.Text = unlocked
-                ? $"Unlocked ({System.IO.Path.GetFileName(_vault.VaultFilePath)})"
+                ? $"Unlocked ({Path.GetFileName(_vault.VaultFilePath)}) — drop .ppk/.pem onto list to encrypt"
                 : (_vault.VaultExists ? "Locked — unlock to manage or use secrets." : "No vault yet — click Create Vault.");
             _statusLabel.ForeColor = unlocked ? Color.MediumSeaGreen : ModernTheme.Palette.TextSecondary;
 
+            if (!unlocked)
+            {
+                _secretBox.Clear();
+            }
+
+            _btnImportKey.Enabled = unlocked;
+            _btnExportKey.Enabled = unlocked;
             _refIdBox.Enabled = unlocked;
             _kindBox.Enabled = unlocked;
             _secretBox.Enabled = unlocked;
@@ -205,6 +252,106 @@ namespace SuperPutty.Gui
                 }
             }
             _listView.EndUpdate();
+        }
+
+        private void ImportPrivateKeyFile()
+        {
+            if (!_vault.IsUnlocked) return;
+            using var ofd = new OpenFileDialog
+            {
+                Title = "Import Private Key into Encrypted Vault",
+                Filter = "SSH Private Keys (*.pem;*.ppk;*.key;id_*)|*.pem;*.ppk;*.key;id_*|All Files (*.*)|*.*"
+            };
+            if (ofd.ShowDialog(this) != DialogResult.OK) return;
+            ImportKeyFromPath(ofd.FileName);
+        }
+
+        private void ImportKeyFromPath(string filePath)
+        {
+            byte[] keyBytes = File.ReadAllBytes(filePath);
+            if (keyBytes.Length == 0 || keyBytes.Length > 512 * 1024)
+            {
+                CryptographicOperations.ZeroMemory(keyBytes);
+                _statusLabel.Text = "Key file is empty or exceeds 512 KB limit.";
+                _statusLabel.ForeColor = Color.IndianRed;
+                return;
+            }
+
+            string refId = Path.GetFileNameWithoutExtension(filePath);
+            if (string.IsNullOrWhiteSpace(refId)) refId = "imported-key";
+
+            try
+            {
+                _vault.StorePrivateKeyBytes(refId, keyBytes);
+                using CredentialSecret? verify = _vault.GetPrivateKeyBytes(refId);
+                bool verified = verify != null && verify.AsSpan().SequenceEqual(keyBytes);
+                if (!verified)
+                {
+                    _statusLabel.Text = "Round-trip verification failed; plaintext file untouched.";
+                    _statusLabel.ForeColor = Color.IndianRed;
+                    return;
+                }
+
+                RefreshUi();
+                VaultStateChanged?.Invoke(this, EventArgs.Empty);
+                _statusLabel.Text = $"Encrypted key '{refId}' stored inside Vault (AES-256-GCM).";
+                _statusLabel.ForeColor = Color.MediumSeaGreen;
+
+                DialogResult delPlaintext = MessageBox.Show(
+                    this,
+                    $"'{Path.GetFileName(filePath)}' is now encrypted inside your Vault as '{refId}' (verified).\n\n" +
+                    "Securely wipe and delete the original plaintext key file from disk?\n(Choose No if other tools still need it.)",
+                    "Remove Original Plaintext Key?",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button2);
+                if (delPlaintext == DialogResult.Yes)
+                {
+                    VaultKeyMaterializer.SecureDeleteTempFile(filePath);
+                }
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(keyBytes);
+            }
+        }
+
+        private void ExportSelectedKey()
+        {
+            if (!_vault.IsUnlocked || _listView.SelectedItems.Count == 0) return;
+            if (_listView.SelectedItems[0].Tag is not VaultEntrySummary summary) return;
+            if (summary.Kind != CredentialKind.PrivateKeyContent)
+            {
+                MessageBox.Show(this, "Select a PrivateKeyContent entry to export as a key file.", "Export Key",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            DialogResult warn = MessageBox.Show(this,
+                $"Export decrypted private key '{summary.ReferenceId}' to disk?\nProtect the exported file with strict permissions.",
+                "Confirm Key Export", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            if (warn != DialogResult.Yes) return;
+
+            using var sfd = new SaveFileDialog
+            {
+                FileName = summary.ReferenceId + ".pem",
+                Filter = "Private Key (*.pem;*.ppk;*.key)|*.pem;*.ppk;*.key|All Files (*.*)|*.*"
+            };
+            if (sfd.ShowDialog(this) != DialogResult.OK) return;
+
+            using CredentialSecret? secret = _vault.GetPrivateKeyBytes(summary.ReferenceId);
+            if (secret == null) return;
+            byte[] data = secret.AsSpan().ToArray();
+            try
+            {
+                File.WriteAllBytes(sfd.FileName, data);
+                VaultKeyMaterializer.ApplyCurrentUserOnlyAcl(sfd.FileName);
+                _statusLabel.Text = $"Exported key '{summary.ReferenceId}' (current-user ACL applied).";
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(data);
+            }
         }
 
         private async System.Threading.Tasks.Task ToggleUnlockLockAsync()
@@ -353,12 +500,12 @@ namespace SuperPutty.Gui
                 StartPosition = FormStartPosition.CenterParent;
                 MaximizeBox = false;
                 MinimizeBox = false;
-                ClientSize = new Size(420, 236);
+                ClientSize = new Size(440, 260);
                 BackColor = p.SurfaceBg;
                 ForeColor = p.TextPrimary;
 
                 Controls.Add(new Label { Text = "Reference ID", Location = new Point(20, 18), AutoSize = true, ForeColor = p.TextSecondary });
-                _refBox = new TextBox { Text = refId, Location = new Point(20, 38), Size = new Size(380, 26), BackColor = p.InputBg, ForeColor = p.TextPrimary };
+                _refBox = new TextBox { Text = refId, Location = new Point(20, 38), Size = new Size(400, 26), BackColor = p.InputBg, ForeColor = p.TextPrimary };
                 Controls.Add(_refBox);
 
                 Controls.Add(new Label { Text = "Kind", Location = new Point(20, 72), AutoSize = true, ForeColor = p.TextSecondary });
@@ -366,12 +513,13 @@ namespace SuperPutty.Gui
                 {
                     DropDownStyle = ComboBoxStyle.DropDownList,
                     Location = new Point(20, 92),
-                    Size = new Size(380, 26),
+                    Size = new Size(400, 26),
                     Items =
                     {
                         CredentialKind.Password,
                         CredentialKind.Passphrase,
                         CredentialKind.PrivateKeyPath,
+                        CredentialKind.PrivateKeyContent,
                         CredentialKind.ApiToken
                     }
                 };
@@ -379,16 +527,26 @@ namespace SuperPutty.Gui
                 Controls.Add(_kindBox);
 
                 Controls.Add(new Label { Text = "Secret Value", Location = new Point(20, 126), AutoSize = true, ForeColor = p.TextSecondary });
-                _secretBox = new TextBox { Text = secretValue, UseSystemPasswordChar = true, Location = new Point(20, 146), Size = new Size(310, 26), BackColor = p.InputBg, ForeColor = p.TextPrimary };
+                _secretBox = new TextBox
+                {
+                    Text = secretValue,
+                    Multiline = kind == CredentialKind.PrivateKeyContent,
+                    ScrollBars = kind == CredentialKind.PrivateKeyContent ? ScrollBars.Vertical : ScrollBars.None,
+                    UseSystemPasswordChar = kind != CredentialKind.PrivateKeyContent,
+                    Location = new Point(20, 146),
+                    Size = new Size(330, kind == CredentialKind.PrivateKeyContent ? 56 : 26),
+                    BackColor = p.InputBg,
+                    ForeColor = p.TextPrimary
+                };
                 Controls.Add(_secretBox);
 
-                var chkShow = new CheckBox { Text = "Show", Location = new Point(338, 149), AutoSize = true, ForeColor = p.TextSecondary };
+                var chkShow = new CheckBox { Text = "Show", Location = new Point(358, 149), AutoSize = true, ForeColor = p.TextSecondary, Checked = kind == CredentialKind.PrivateKeyContent };
                 chkShow.CheckedChanged += (s, e) => _secretBox.UseSystemPasswordChar = !chkShow.Checked;
                 Controls.Add(chkShow);
 
-                var btnSave = new Button { Text = "Save", DialogResult = DialogResult.OK, Location = new Point(222, 188), Size = new Size(88, 32), BackColor = p.Accent, ForeColor = p.AccentText, FlatStyle = FlatStyle.Flat };
+                var btnSave = new Button { Text = "Save", DialogResult = DialogResult.OK, Location = new Point(242, 214), Size = new Size(88, 32), BackColor = p.Accent, ForeColor = p.AccentText, FlatStyle = FlatStyle.Flat };
                 btnSave.FlatAppearance.BorderSize = 0;
-                var btnCancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(318, 188), Size = new Size(82, 32), BackColor = p.SurfaceAltBg, ForeColor = p.TextPrimary, FlatStyle = FlatStyle.Flat };
+                var btnCancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(338, 214), Size = new Size(82, 32), BackColor = p.SurfaceAltBg, ForeColor = p.TextPrimary, FlatStyle = FlatStyle.Flat };
                 btnCancel.FlatAppearance.BorderColor = p.Border;
 
                 Controls.Add(btnSave);

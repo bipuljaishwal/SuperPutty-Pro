@@ -27,7 +27,8 @@ namespace SuperPutty.Windows.Ssh
             string username,
             string? privateKeyPath = null,
             string? password = null,
-            string? privateKeyPassphrase = null)
+            string? privateKeyPassphrase = null,
+            byte[]? privateKeyBytes = null)
         {
             if (string.IsNullOrWhiteSpace(host))
                 throw new ArgumentException("SSH host is required.", nameof(host));
@@ -37,7 +38,15 @@ namespace SuperPutty.Windows.Ssh
                 throw new ArgumentException("SSH username is required.", nameof(username));
 
             var methods = new List<AuthenticationMethod>();
-            if (!string.IsNullOrWhiteSpace(privateKeyPath))
+            if (privateKeyBytes != null && privateKeyBytes.Length > 0)
+            {
+                using var ms = new MemoryStream(privateKeyBytes, writable: false);
+                PrivateKeyFile keyFile = string.IsNullOrEmpty(privateKeyPassphrase)
+                    ? new PrivateKeyFile(ms)
+                    : new PrivateKeyFile(ms, privateKeyPassphrase);
+                methods.Add(new PrivateKeyAuthenticationMethod(username, keyFile));
+            }
+            else if (!string.IsNullOrWhiteSpace(privateKeyPath))
             {
                 if (!File.Exists(privateKeyPath))
                     throw new FileNotFoundException("Private key file was not found.", privateKeyPath);
@@ -78,10 +87,11 @@ namespace SuperPutty.Windows.Ssh
             string username,
             string? privateKeyPath = null,
             string? password = null,
-            string? privateKeyPassphrase = null)
+            string? privateKeyPassphrase = null,
+            byte[]? privateKeyBytes = null)
         {
             return new SshNetSftpSession(
-                SshConnectionFactory.Build(host, port, username, privateKeyPath, password, privateKeyPassphrase));
+                SshConnectionFactory.Build(host, port, username, privateKeyPath, password, privateKeyPassphrase, privateKeyBytes));
         }
 
         public bool IsConnected => _client.IsConnected;
@@ -102,9 +112,110 @@ namespace SuperPutty.Windows.Ssh
                     file.FullName,
                     file.IsDirectory,
                     file.Length,
-                    new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero)));
+                    new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero),
+                    GetMode(file)));
             }
             return entries.OrderByDescending(e => e.IsDirectory).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        public Task<bool> ExistsAsync(string remotePath, CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() => _client.Exists(remotePath), cancellationToken);
+        }
+
+        public Task<RemoteFileEntry?> GetEntryAsync(string remotePath, CancellationToken cancellationToken = default)
+        {
+            return Task.Run<RemoteFileEntry?>(() =>
+            {
+                if (!_client.Exists(remotePath)) return null;
+                ISftpFile f = _client.Get(remotePath);
+                return new RemoteFileEntry(
+                    f.Name, f.FullName, f.IsDirectory, f.Length,
+                    new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero), GetMode(f));
+            }, cancellationToken);
+        }
+
+        public Task CreateDirectoryAsync(string remotePath, CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() => _client.CreateDirectory(remotePath), cancellationToken);
+        }
+
+        public Task CreateEmptyFileAsync(string remotePath, CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() =>
+            {
+                using var ms = new MemoryStream(Array.Empty<byte>());
+                _client.UploadFile(ms, remotePath, canOverride: false);
+            }, cancellationToken);
+        }
+
+        public Task RenameAsync(string oldRemotePath, string newRemotePath, CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() => _client.RenameFile(oldRemotePath, newRemotePath), cancellationToken);
+        }
+
+        public Task DeleteAsync(string remotePath, bool isDirectory, CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() =>
+            {
+                if (isDirectory) DeleteDirectoryRecursive(remotePath, cancellationToken);
+                else _client.DeleteFile(remotePath);
+            }, cancellationToken);
+        }
+
+        private void DeleteDirectoryRecursive(string remotePath, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (ISftpFile child in _client.ListDirectory(remotePath))
+            {
+                if (child.Name == "." || child.Name == "..") continue;
+                if (child.IsDirectory) DeleteDirectoryRecursive(child.FullName, cancellationToken);
+                else _client.DeleteFile(child.FullName);
+            }
+            _client.DeleteDirectory(remotePath);
+        }
+
+        public Task SetPermissionsAsync(string remotePath, int octalMode, bool recursive = false, CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() =>
+            {
+                short mode = (short)(octalMode & 0x1FF);
+                if (recursive && _client.Get(remotePath).IsDirectory)
+                {
+                    ChmodRecursive(remotePath, mode, cancellationToken);
+                }
+                else
+                {
+                    _client.ChangePermissions(remotePath, mode);
+                }
+            }, cancellationToken);
+        }
+
+        private void ChmodRecursive(string dirPath, short mode, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _client.ChangePermissions(dirPath, mode);
+            foreach (ISftpFile child in _client.ListDirectory(dirPath))
+            {
+                if (child.Name == "." || child.Name == "..") continue;
+                if (child.IsDirectory) ChmodRecursive(child.FullName, mode, cancellationToken);
+                else _client.ChangePermissions(child.FullName, mode);
+            }
+        }
+
+        private static int GetMode(ISftpFile file)
+        {
+            int m = 0;
+            if (file.OwnerCanRead) m |= 0x100;
+            if (file.OwnerCanWrite) m |= 0x080;
+            if (file.OwnerCanExecute) m |= 0x040;
+            if (file.GroupCanRead) m |= 0x020;
+            if (file.GroupCanWrite) m |= 0x010;
+            if (file.GroupCanExecute) m |= 0x008;
+            if (file.OthersCanRead) m |= 0x004;
+            if (file.OthersCanWrite) m |= 0x002;
+            if (file.OthersCanExecute) m |= 0x001;
+            return m;
         }
 
         public Task UploadFileAsync(string localPath, string remotePath, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
@@ -166,10 +277,11 @@ namespace SuperPutty.Windows.Ssh
             string username,
             string? privateKeyPath = null,
             string? password = null,
-            string? privateKeyPassphrase = null)
+            string? privateKeyPassphrase = null,
+            byte[]? privateKeyBytes = null)
         {
             return new SshNetTunnelManager(
-                SshConnectionFactory.Build(host, port, username, privateKeyPath, password, privateKeyPassphrase));
+                SshConnectionFactory.Build(host, port, username, privateKeyPath, password, privateKeyPassphrase, privateKeyBytes));
         }
 
         public async Task ConnectAsync(CancellationToken cancellationToken = default)

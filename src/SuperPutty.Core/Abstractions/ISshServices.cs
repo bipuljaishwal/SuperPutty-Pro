@@ -17,7 +17,8 @@ namespace SuperPutty.Core.Abstractions
         string FullPath,
         bool IsDirectory,
         long SizeBytes,
-        DateTimeOffset LastModifiedUtc);
+        DateTimeOffset LastModifiedUtc,
+        int? PermissionsMode = null);
 
     public interface ISftpClientSession : IAsyncDisposable
     {
@@ -25,6 +26,27 @@ namespace SuperPutty.Core.Abstractions
         Task<IReadOnlyList<RemoteFileEntry>> ListDirectoryAsync(string remotePath, CancellationToken cancellationToken = default);
         Task UploadFileAsync(string localPath, string remotePath, IProgress<double>? progress = null, CancellationToken cancellationToken = default);
         Task DownloadFileAsync(string remotePath, string localPath, IProgress<double>? progress = null, CancellationToken cancellationToken = default);
+
+        Task<bool> ExistsAsync(string remotePath, CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+
+        Task<RemoteFileEntry?> GetEntryAsync(string remotePath, CancellationToken cancellationToken = default) =>
+            Task.FromResult<RemoteFileEntry?>(null);
+
+        Task CreateDirectoryAsync(string remotePath, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        Task CreateEmptyFileAsync(string remotePath, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        Task RenameAsync(string oldRemotePath, string newRemotePath, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        Task DeleteAsync(string remotePath, bool isDirectory, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        Task SetPermissionsAsync(string remotePath, int octalMode, bool recursive = false, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     public interface ISshTunnelManager : IAsyncDisposable
