@@ -90,42 +90,19 @@ document.querySelectorAll("[data-gallery]").forEach((gallery) => {
   });
 });
 
-// Progressive fallback for browsers without native loading="lazy" on <video>/<audio>
-const supportsLazyMedia = Object.hasOwn(HTMLMediaElement.prototype, "loading");
-if (!supportsLazyMedia && "IntersectionObserver" in window) {
-  const lazyMedia = document.querySelectorAll('video[loading="lazy"], audio[loading="lazy"][controls]');
-  const mediaObserver = new IntersectionObserver(
-    (entries, observer) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-        const media = entry.target;
-        if (media.dataset.poster) {
-          media.poster = media.dataset.poster;
-          delete media.dataset.poster;
-        }
-        if (media.dataset.preload) {
-          media.preload = media.dataset.preload;
-          delete media.dataset.preload;
-        }
-        media.querySelectorAll("source[data-src]").forEach((src) => {
-          src.src = src.dataset.src;
-          delete src.dataset.src;
-        });
-        media.load();
-        observer.unobserve(media);
-      });
-    },
-    { rootMargin: "200px 0px" }
-  );
-  lazyMedia.forEach((media) => {
-    if (media.hasAttribute("poster")) {
-      media.dataset.poster = media.getAttribute("poster");
-      media.removeAttribute("poster");
-    }
-    if (media.hasAttribute("preload") && media.getAttribute("preload") !== "none") {
-      media.dataset.preload = media.getAttribute("preload");
-    }
-    media.preload = "none";
-    mediaObserver.observe(media);
+// Click-to-load privacy-enhanced YouTube embed (zero third-party requests until user clicks Play)
+document.querySelectorAll("[data-yt-id]").forEach((facade) => {
+  const playBtn = facade.querySelector(".yt-play-btn");
+  if (!playBtn) return;
+  playBtn.addEventListener("click", () => {
+    const id = facade.dataset.ytId;
+    if (!id) return;
+    const iframe = document.createElement("iframe");
+    iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0`;
+    iframe.title = facade.dataset.ytTitle || "YouTube video player";
+    iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+    iframe.referrerPolicy = "strict-origin-when-cross-origin";
+    iframe.allowFullscreen = true;
+    facade.replaceChildren(iframe);
   });
-}
+});
