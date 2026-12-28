@@ -683,7 +683,7 @@ namespace SuperPutty
             {
                 Category = "VIEW",
                 Title = "Open Server Dashboard",
-                Subtitle = "Sidebar health cards with live CPU/RAM sparklines & Green/Yellow/Red status",
+                Subtitle = "Full-page tab with KPI strip, radial gauges, CPU/RAM & Network area charts",
                 PriorityBonus = 94,
                 Execute = () => OpenServerDashboard()
             });
@@ -1418,11 +1418,18 @@ namespace SuperPutty
 
         private void ToggleServerDashboard()
         {
-            if (serverDashboardPanel != null && !serverDashboardPanel.IsDisposed && serverDashboardPanel.Visible && !serverDashboardPanel.IsHidden)
+            if (serverDashboardPanel != null && !serverDashboardPanel.IsDisposed && !serverDashboardPanel.IsHidden)
             {
-                serverDashboardPanel.Hide();
-                if (serverDashboardMenuItem != null) serverDashboardMenuItem.Checked = false;
-                UpdateTelemetryCoordinatorState();
+                if (this.DockPanel.ActiveDocument == serverDashboardPanel)
+                {
+                    serverDashboardPanel.Hide();
+                    if (serverDashboardMenuItem != null) serverDashboardMenuItem.Checked = false;
+                    UpdateTelemetryCoordinatorState();
+                }
+                else
+                {
+                    serverDashboardPanel.Activate();
+                }
                 return;
             }
             OpenServerDashboard();
@@ -1471,7 +1478,8 @@ namespace SuperPutty
                 };
             }
 
-            serverDashboardPanel.Show(this.DockPanel, DockState.DockRight);
+            serverDashboardPanel.Show(this.DockPanel, DockState.Document);
+            serverDashboardPanel.Activate();
             if (serverDashboardMenuItem != null) serverDashboardMenuItem.Checked = true;
             serverDashboardPanel.UpdateServers(telemetryHistory.GetAllServers());
             UpdateTelemetryCoordinatorState();
@@ -1799,10 +1807,20 @@ namespace SuperPutty
 
                     if (proc.ExitCode != 0)
                     {
-                        string hint = !string.IsNullOrWhiteSpace(error)
-                            ? SensitiveDataRedactor.Redact(error.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)[0].Trim())
-                            : $"exit code {proc.ExitCode}";
-                        if (hint.Length > 80) hint = hint.Substring(0, 77) + "...";
+                        string hint;
+                        if (!string.IsNullOrWhiteSpace(error))
+                        {
+                            string joined = string.Join(" ", error
+                                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                                .Select(l => l.Trim())
+                                .Where(l => l.Length > 0));
+                            hint = SensitiveDataRedactor.Redact(joined);
+                        }
+                        else
+                        {
+                            hint = $"exit code {proc.ExitCode}";
+                        }
+                        if (hint.Length > 140) hint = hint.Substring(0, 137) + "...";
                         return ((SuperPutty.Core.Models.TelemetrySnapshot)null, hint);
                     }
 
@@ -1853,7 +1871,7 @@ namespace SuperPutty
         }
 
         private bool IsDashboardVisible =>
-            serverDashboardPanel != null && !serverDashboardPanel.IsDisposed && serverDashboardPanel.Visible && !serverDashboardPanel.IsHidden;
+            serverDashboardPanel != null && !serverDashboardPanel.IsDisposed && !serverDashboardPanel.IsHidden;
 
         private bool IsTelemetryBarVisible =>
             telemetryBar != null && !telemetryBar.IsDisposed && telemetryBar.Visible;

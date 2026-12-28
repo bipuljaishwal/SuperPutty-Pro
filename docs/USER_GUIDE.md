@@ -24,7 +24,7 @@ Modern tabbed SSH, ConPTY, Telnet, RLogin, Raw, Serial, SCP, SFTP, VNC, and RDP 
 11. [Credential Vault & Windows Hello](#11-credential-vault--windows-hello)
 12. [SSH Tunnel Manager (`-L` / `-R` / `-D`)](#12-ssh-tunnel-manager--l---r---d)
 13. [SFTP Browser & Integrity Verification](#13-sftp-browser--integrity-verification)
-14. [Sidebar Server Dashboard & Remote Telemetry Bar](#14-sidebar-server-dashboard--remote-telemetry-bar)
+14. [Tabbed Server Dashboard & Remote Telemetry Bar](#14-tabbed-server-dashboard--remote-telemetry-bar)
 15. [Activity Audit History (SQLite FTS5)](#15-activity-audit-history-sqlite-fts5)
 16. [Dynamic Cloud & Container Inventory](#16-dynamic-cloud--container-inventory)
 17. [OpenSSH Config Sync (`~/.ssh/config`)](#17-openssh-config-sync-sshconfig)
@@ -282,14 +282,15 @@ Open via **Tools → SFTP Browser...** or **`Ctrl+K`**.
 
 ---
 
-## 14. Sidebar Server Dashboard & Remote Telemetry Bar
+## 14. Tabbed Server Dashboard & Remote Telemetry Bar
 
-Toggle the bottom bar via **View → Remote Telemetry Bar** and the dockable graph sidebar via **View → Server Dashboard** (or **`Ctrl+K`**).
+Toggle the bottom bar via **View → Remote Telemetry Bar** and open the full-page **Server Dashboard** tab via **View → Server Dashboard** (or **`Ctrl+K`**).
 
-- **Multi-server health cards:** Custom double-buffered GDI+ cards display live **CPU %** (`/proc/stat` delta), **RAM %**, horizontal **Disk (`/`)** bar, **Load (1/5/15m)**, **Network RX/TX KB/s** (non-loopback `/proc/net/dev`), **Environment badges**, and **Uptime** for all connected SSH tabs simultaneously.
-- **Color-coded health:** Left accent stripe shows **Green** (`Healthy`: CPU < 70%, RAM < 75%, Disk < 80%), **Yellow** (`Warning`: 70–90% / 75–90% / 80–90%), **Red** (`Critical`: > 90% or unreachable), or **Gray** (`Offline`).
-- **Controls & interactions:** Filter by `All` / `Healthy` / `Warning` / `Critical`, **Pause / Resume**, **Refresh**, choose interval (`5s` / `10s` / `30s`), click any card to focus its tab, hover for full Load/GB/RX-TX tooltips, or right-click for **Focus Tab**, **Open SFTP Browser**, **Open Tunnel Manager**, **Copy Metrics**, and **Reconnect**.
-- **Shared polling coordinator:** Uses bounded concurrency (`SemaphoreSlim(4)`), exponential backoff (`5s → 15s → 60s`) for unreachable hosts, `plink.exe -batch -load <profile> sh`, or `SSH.NET` with Vault secrets (including zero-disk `PrivateKeyContent` keys).
+- **Full-page Document Tab with modern SVG & HiDPI Canvas visuals:** 100% offline GPU-accelerated observability view powered by `WebView2` (zero external CDNs, zero extra packages) matching your active Dark / Light / Slate Blue theme.
+- **Executive KPI strip:** Monitored hosts (accurate `online` / `offline` count + live pulsing indicator), segmented Fleet Health bar, Average CPU & Memory radial gauges (with total GB), and aggregate Network RX/TX KB/s.
+- **Smooth radial gauges & interactive area charts:** Animated 270° SVG arc gauges (**CPU**, **Memory**, **Disk `/`**) plus dual-series smooth Bezier area charts (**CPU & Memory %** and **Network RX/TX KB/s**) with Y-axis gridlines, **interactive hover crosshairs**, and floating tooltips showing exact timestamps and values.
+- **Controls & quick actions:** Filter by `All` / `Healthy` / `Warning` / `Critical` / `Offline` (with live counts), search hosts/env, sort by Health/Name/CPU/RAM/Disk, **Pause / Resume**, **Refresh**, choose interval (`5s` / `10s` / `30s`), and click per-card **Focus**, **SFTP**, **Tunnels**, or **Reconnect** buttons.
+- **Shared polling coordinator:** Uses bounded concurrency (`SemaphoreSlim(4)`), exponential backoff (`5s → 15s → 60s`) for unreachable hosts, full multi-line `plink.exe` error reporting, or `SSH.NET` with Vault secrets (including zero-disk `PrivateKeyContent` keys).
 
 ---
 
