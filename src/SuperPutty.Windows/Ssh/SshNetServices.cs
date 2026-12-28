@@ -435,10 +435,11 @@ namespace SuperPutty.Windows.Ssh
             string username,
             string? privateKeyPath = null,
             string? password = null,
-            string? privateKeyPassphrase = null)
+            string? privateKeyPassphrase = null,
+            byte[]? privateKeyBytes = null)
         {
             return new SshNetTelemetryCollector(
-                SshConnectionFactory.Build(host, port, username, privateKeyPath, password, privateKeyPassphrase));
+                SshConnectionFactory.Build(host, port, username, privateKeyPath, password, privateKeyPassphrase, privateKeyBytes));
         }
 
         public async Task<TelemetrySnapshot?> CollectAsync(CancellationToken cancellationToken = default)

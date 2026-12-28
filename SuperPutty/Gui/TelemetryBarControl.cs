@@ -64,12 +64,12 @@ namespace SuperPutty.Gui
             this.Controls.Add(layout);
         }
 
-        public void UpdateSnapshot(TelemetrySnapshot? snapshot)
+        public void UpdateSnapshot(TelemetrySnapshot? snapshot, double? trueCpuPercent = null)
         {
             if (this.IsDisposed) return;
             if (this.InvokeRequired)
             {
-                this.BeginInvoke(new Action<TelemetrySnapshot?>(UpdateSnapshot), snapshot);
+                this.BeginInvoke(new Action<TelemetrySnapshot?, double?>(UpdateSnapshot), snapshot, trueCpuPercent);
                 return;
             }
 
@@ -82,9 +82,19 @@ namespace SuperPutty.Gui
                 return;
             }
 
-            _lblCpu.Text = snapshot.CpuPercent.HasValue
-                ? $"CPU/Load: {snapshot.CpuPercent.Value:0.00}"
-                : "CPU: --";
+            double? load = snapshot.Load1m ?? snapshot.CpuPercent;
+            if (trueCpuPercent.HasValue)
+            {
+                _lblCpu.Text = load.HasValue
+                    ? $"CPU: {trueCpuPercent.Value:0.0}% (Load {load.Value:0.00})"
+                    : $"CPU: {trueCpuPercent.Value:0.0}%";
+            }
+            else
+            {
+                _lblCpu.Text = load.HasValue
+                    ? $"Load: {load.Value:0.00}"
+                    : "CPU: --";
+            }
 
             if (snapshot.MemoryUsedBytes.HasValue && snapshot.MemoryTotalBytes.HasValue && snapshot.MemoryTotalBytes.Value > 0)
             {

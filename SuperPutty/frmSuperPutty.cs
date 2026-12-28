@@ -241,6 +241,8 @@ namespace SuperPutty
             InitializeToolbarSnippetAutocomplete();
             // Phase 1: Initialize crash recovery journal (checked cleanly right after splash layout load).
             InitializeCrashRecovery();
+            // Phase 3: Initialize local SQLite FTS5 activity audit history (redacts secrets pre-insert).
+            InitializeActivityAudit();
             // Phase 2: Initialize Vault idle/lock/sleep auto-lock monitor and opt-in DPAPI login auto-unlock.
             InitializeVaultAutoLockAndAutoUnlock();
         }
@@ -476,6 +478,13 @@ namespace SuperPutty
             telemetryMenuItem.Click += (s, e) => ToggleTelemetryBar();
             this.viewToolStripMenuItem.DropDownItems.Add(telemetryMenuItem);
 
+            serverDashboardMenuItem = new ToolStripMenuItem("Server &Dashboard")
+            {
+                CheckOnClick = false
+            };
+            serverDashboardMenuItem.Click += (s, e) => ToggleServerDashboard();
+            this.viewToolStripMenuItem.DropDownItems.Add(serverDashboardMenuItem);
+
             broadcastMenuItem = new ToolStripMenuItem("Broadcast Command Bar")
             {
                 ShortcutKeyDisplayString = "Ctrl+Shift+B"
@@ -492,6 +501,10 @@ namespace SuperPutty
             this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("Credential &Vault...", null, (s, e) => OpenVaultManager()));
             this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("SSH &Tunnel Manager...", null, (s, e) => OpenTunnelManager()));
             this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("&SFTP Browser...", null, (s, e) => OpenSftpPanel()));
+            this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("Activity Audit &History...", null, (s, e) => OpenAuditHistoryDialog())
+            {
+                ShortcutKeyDisplayString = "Ctrl+Shift+H"
+            });
             this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("&Dynamic Inventory...", null, (s, e) => OpenDynamicInventory()));
             this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("&AI Helper (Disabled by Default)...", null, (s, e) => OpenAiAssistant()));
 
@@ -665,6 +678,22 @@ namespace SuperPutty
                 Subtitle = "Show/hide bottom CPU, RAM, disk, and uptime bar",
                 PriorityBonus = 93,
                 Execute = () => ToggleTelemetryBar()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "VIEW",
+                Title = "Open Server Dashboard",
+                Subtitle = "Sidebar health cards with live CPU/RAM sparklines & Green/Yellow/Red status",
+                PriorityBonus = 94,
+                Execute = () => OpenServerDashboard()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "AUDIT",
+                Title = "Open Activity Audit History...",
+                Subtitle = "Search redacted commands, SFTP transfers, tunnels & sessions (Ctrl+Shift+H)",
+                PriorityBonus = 94,
+                Execute = () => OpenAuditHistoryDialog()
             });
             items.Add(new CommandPaletteItem
             {
@@ -869,6 +898,16 @@ namespace SuperPutty
             if (ok)
             {
                 RecordSnippetUsage(snippet);
+                string tKey = activeDoc is ctlPuttyPanel ap && ap.Session != null ? ap.Session.SessionId : (activeDoc is ToolWindowDocument t1 ? t1.Text : "active");
+                string tName = activeDoc is ctlPuttyPanel ap2 && ap2.Session != null ? ap2.Session.SessionName : (activeDoc is ToolWindowDocument t2 ? t2.Text : "active");
+                string tEnv = activeDoc is ctlPuttyPanel ap3 ? EnvironmentVisuals.GetBadgeText(EnvironmentVisuals.GetEnvironment(ap3.Session)) : string.Empty;
+                string tUser = activeDoc is ctlPuttyPanel ap4 && ap4.Session != null ? ap4.Session.Username : string.Empty;
+                ActivityAudit.Log(
+                    SuperPutty.Core.Abstractions.AuditEventType.Snippet,
+                    tKey, tName, tEnv, tUser,
+                    $"Snippet: {snippet.Name}",
+                    commandText,
+                    success: true);
                 SuperPuTTY.ReportStatus($"Executed snippet: {snippet.Name}");
             }
         }
@@ -1051,6 +1090,15 @@ namespace SuperPutty
                 : commandText;
 
             var result = await SuperPutty.Core.Productivity.BroadcastDispatcher.DispatchAsync(all, targets, payload, maxConcurrency: 10);
+            ActivityAudit.Log(
+                SuperPutty.Core.Abstractions.AuditEventType.Broadcast,
+                "broadcast",
+                $"{targets.Count} tab(s)",
+                scope.ToString(),
+                Environment.UserName,
+                $"Broadcast ({result.Succeeded}/{result.Attempted} OK)",
+                commandText,
+                success: result.Failed == 0);
             string summary = result.Failed > 0
                 ? $"Last: {result.Succeeded} OK, {result.Failed} failed"
                 : $"Last: {result.Succeeded} OK";
@@ -1318,9 +1366,135 @@ namespace SuperPutty
         private readonly List<SftpDockWindow> openSftpTabs = new List<SftpDockWindow>();
         private TelemetryBarControl telemetryBar;
         private ToolStripMenuItem telemetryMenuItem;
+        private ServerDashboardPanel serverDashboardPanel;
+        private ToolStripMenuItem serverDashboardMenuItem;
+        private SuperPutty.Windows.Audit.SqliteAuditLogStore auditLogStore;
+        private readonly SuperPutty.Core.Telemetry.TelemetryHistoryStore telemetryHistory = new SuperPutty.Core.Telemetry.TelemetryHistoryStore(capacity: 60);
+        private readonly Dictionary<string, ServerPollState> serverPollStates = new Dictionary<string, ServerPollState>(StringComparer.OrdinalIgnoreCase);
+        private readonly System.Threading.SemaphoreSlim telemetryConcurrency = new System.Threading.SemaphoreSlim(4, 4);
         private SuperPutty.Security.Vault.AesGcmArgon2Vault activeVault;
         private System.Windows.Forms.Timer telemetryTimer;
         private SuperPutty.Windows.Ssh.SshNetTelemetryCollector telemetryCollector;
+
+        private sealed class ServerPollState
+        {
+            public DateTimeOffset NextPollUtc = DateTimeOffset.MinValue;
+            public int ConsecutiveFailures;
+            public SuperPutty.Windows.Ssh.SshNetTelemetryCollector Collector;
+            public string CollectorIdentity = string.Empty;
+            public bool InFlight;
+        }
+
+        private void InitializeActivityAudit()
+        {
+            try
+            {
+                auditLogStore = new SuperPutty.Windows.Audit.SqliteAuditLogStore();
+                ActivityAudit.Store = auditLogStore;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Activity audit database could not be initialized: " + SensitiveDataRedactor.Redact(ex.Message));
+            }
+        }
+
+        private void OpenAuditHistoryDialog()
+        {
+            if (auditLogStore == null)
+            {
+                InitializeActivityAudit();
+            }
+            if (auditLogStore == null)
+            {
+                MessageBox.Show(this, "Activity Audit History database is unavailable on this system.", "Activity Audit History",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            using (var dlg = new AuditHistoryDialog(auditLogStore))
+            {
+                ShowModalSafely(dlg);
+            }
+        }
+
+        private void ToggleServerDashboard()
+        {
+            if (serverDashboardPanel != null && !serverDashboardPanel.IsDisposed && serverDashboardPanel.Visible && !serverDashboardPanel.IsHidden)
+            {
+                serverDashboardPanel.Hide();
+                if (serverDashboardMenuItem != null) serverDashboardMenuItem.Checked = false;
+                UpdateTelemetryCoordinatorState();
+                return;
+            }
+            OpenServerDashboard();
+        }
+
+        private void OpenServerDashboard()
+        {
+            if (serverDashboardPanel == null || serverDashboardPanel.IsDisposed)
+            {
+                serverDashboardPanel = new ServerDashboardPanel();
+                serverDashboardPanel.FocusServerRequested += (s, key) =>
+                {
+                    ctlPuttyPanel p = FindPuttyPanelByServerKey(key);
+                    if (p != null) p.Activate();
+                };
+                serverDashboardPanel.OpenSftpRequested += (s, key) =>
+                {
+                    ctlPuttyPanel p = FindPuttyPanelByServerKey(key);
+                    if (p != null && p.Session != null) OpenSftpForSession(p.Session);
+                };
+                serverDashboardPanel.OpenTunnelRequested += (s, key) =>
+                {
+                    ctlPuttyPanel p = FindPuttyPanelByServerKey(key);
+                    if (p != null) p.Activate();
+                    OpenTunnelManager();
+                };
+                serverDashboardPanel.ReconnectRequested += (s, key) =>
+                {
+                    ctlPuttyPanel p = FindPuttyPanelByServerKey(key);
+                    if (p != null) p.ReconnectNow();
+                };
+                serverDashboardPanel.RefreshNowRequested += (s, e) =>
+                {
+                    foreach (var st in serverPollStates.Values) st.NextPollUtc = DateTimeOffset.MinValue;
+                    _ = PollAllConnectedServersAsync(force: true);
+                };
+                serverDashboardPanel.IntervalChanged += (s, secs) =>
+                {
+                    foreach (var st in serverPollStates.Values) st.NextPollUtc = DateTimeOffset.MinValue;
+                };
+                serverDashboardPanel.VisibleChanged += (s, e) =>
+                {
+                    if (serverDashboardMenuItem != null && !serverDashboardPanel.IsDisposed)
+                        serverDashboardMenuItem.Checked = serverDashboardPanel.Visible && !serverDashboardPanel.IsHidden;
+                    UpdateTelemetryCoordinatorState();
+                };
+            }
+
+            serverDashboardPanel.Show(this.DockPanel, DockState.DockRight);
+            if (serverDashboardMenuItem != null) serverDashboardMenuItem.Checked = true;
+            serverDashboardPanel.UpdateServers(telemetryHistory.GetAllServers());
+            UpdateTelemetryCoordinatorState();
+        }
+
+        private ctlPuttyPanel FindPuttyPanelByServerKey(string serverKey)
+        {
+            if (this.DockPanel == null || string.IsNullOrWhiteSpace(serverKey)) return null;
+            foreach (IDockContent doc in VisualOrderTabSwitchStrategy.GetDocuments(this.DockPanel))
+            {
+                if (doc is ctlPuttyPanel p && p.Session != null)
+                {
+                    if (string.Equals(GetServerPollKey(p.Session), serverKey, StringComparison.OrdinalIgnoreCase))
+                        return p;
+                }
+            }
+            return null;
+        }
+
+        private static string GetServerPollKey(SessionData session)
+        {
+            return !string.IsNullOrWhiteSpace(session.SessionId) ? session.SessionId : (session.SessionName ?? session.Host ?? "unknown");
+        }
 
         private string GetProDataDirectory()
         {
@@ -1341,6 +1515,20 @@ namespace SuperPutty
 
         private void NotifyVaultStateChanged()
         {
+            var vault = GetActiveVault();
+            if (!vault.IsUnlocked)
+            {
+                DisposeCachedTelemetryCollectors();
+            }
+            ActivityAudit.Log(
+                SuperPutty.Core.Abstractions.AuditEventType.Vault,
+                "vault",
+                "Credential Vault",
+                string.Empty,
+                Environment.UserName,
+                vault.IsUnlocked ? "Vault unlocked" : "Vault locked",
+                vault.IsUnlocked ? "Master key active in memory" : "Master key zeroed",
+                success: true);
             if (tunnelManagerPanel != null && !tunnelManagerPanel.IsDisposed)
             {
                 tunnelManagerPanel.RefreshVaultEntries();
@@ -1653,22 +1841,54 @@ namespace SuperPutty
             if (show)
             {
                 telemetryBar.UpdateSnapshot(null);
+                UpdateTelemetryCoordinatorState();
                 StartTelemetryPollingIfConfigured();
             }
             else
             {
-                StopTelemetryPolling();
                 telemetryBar.SetSourceText(string.Empty);
+                UpdateTelemetryCoordinatorState();
                 SuperPuTTY.ReportStatus("Telemetry bar hidden.");
             }
         }
 
-        private bool telemetryPollInFlight;
+        private bool IsDashboardVisible =>
+            serverDashboardPanel != null && !serverDashboardPanel.IsDisposed && serverDashboardPanel.Visible && !serverDashboardPanel.IsHidden;
+
+        private bool IsTelemetryBarVisible =>
+            telemetryBar != null && !telemetryBar.IsDisposed && telemetryBar.Visible;
+
+        private void UpdateTelemetryCoordinatorState()
+        {
+            if (!IsDashboardVisible && !IsTelemetryBarVisible)
+            {
+                StopTelemetryPolling();
+                return;
+            }
+
+            if (telemetryTimer == null)
+            {
+                telemetryTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+                telemetryTimer.Tick += async (s, e) => await PollAllConnectedServersAsync(force: false);
+                telemetryTimer.Start();
+            }
+
+            _ = PollAllConnectedServersAsync(force: true);
+        }
+
+        private void DisposeCachedTelemetryCollectors()
+        {
+            foreach (ServerPollState st in serverPollStates.Values)
+            {
+                try { st.Collector?.Dispose(); } catch { }
+                st.Collector = null;
+                st.CollectorIdentity = string.Empty;
+            }
+        }
 
         private void StartTelemetryPollingIfConfigured()
         {
-            StopTelemetryPolling();
-            if (telemetryBar == null || telemetryBar.IsDisposed || !telemetryBar.Visible)
+            if (!IsTelemetryBarVisible || telemetryBar == null || telemetryBar.IsDisposed)
             {
                 return;
             }
@@ -1680,102 +1900,286 @@ namespace SuperPutty
                 return;
             }
 
-            var resolved = ResolveEffectiveEndpoint(active.Session);
-            string plinkExe = FindPlinkExecutable();
-            bool canUsePlink = !string.IsNullOrEmpty(plinkExe) &&
-                               !string.IsNullOrWhiteSpace(resolved.PuttyProfile) &&
-                               !string.Equals(resolved.PuttyProfile, PuttyDataHelper.SessionDefaultSettings, StringComparison.OrdinalIgnoreCase);
-
-            var vault = GetActiveVault();
-            string vaultRef = active.Session.VaultReferenceId;
-            string secret = null;
-            if (vault.IsUnlocked)
+            string activeKey = GetServerPollKey(active.Session);
+            var existing = telemetryHistory.GetServer(activeKey);
+            if (existing != null && existing.Latest != null)
             {
-                if (!string.IsNullOrWhiteSpace(vaultRef))
+                var rawCompat = new SuperPutty.Core.Models.TelemetrySnapshot(
+                    existing.Latest.TimestampUtc,
+                    existing.Latest.Load1m,
+                    existing.Latest.MemoryUsedBytes,
+                    existing.Latest.MemoryTotalBytes,
+                    existing.Latest.DiskUsagePercent,
+                    existing.Latest.UptimeDisplay,
+                    Load1m: existing.Latest.Load1m,
+                    Load5m: existing.Latest.Load5m,
+                    Load15m: existing.Latest.Load15m);
+                telemetryBar.UpdateSnapshot(rawCompat, existing.Latest.CpuUsagePercent);
+                telemetryBar.SetSourceText($"{existing.SourceLabel} {(existing.IsConnected ? "live" : existing.LastError ?? "offline")}");
+            }
+            else
+            {
+                telemetryBar.UpdateSnapshot(null);
+                telemetryBar.SetSourceText($"[{active.Session.SessionName}] polling...");
+            }
+
+            UpdateTelemetryCoordinatorState();
+        }
+
+        private async System.Threading.Tasks.Task PollAllConnectedServersAsync(bool force)
+        {
+            if (this.IsDisposed || this.DockPanel == null) return;
+            if (!IsDashboardVisible && !IsTelemetryBarVisible) return;
+            if (!force && IsDashboardVisible && serverDashboardPanel.IsPaused && !IsTelemetryBarVisible) return;
+
+            string plinkExe = FindPlinkExecutable();
+            var vault = GetActiveVault();
+            int baseIntervalSec = (serverDashboardPanel != null && !serverDashboardPanel.IsDisposed)
+                ? serverDashboardPanel.PollingIntervalSeconds
+                : 5;
+
+            var openPanels = new List<ctlPuttyPanel>();
+            var activeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (IDockContent doc in VisualOrderTabSwitchStrategy.GetDocuments(this.DockPanel))
+            {
+                if (doc is ctlPuttyPanel panel && panel.Session != null)
                 {
-                    secret = vault.GetSecretString(vaultRef);
-                }
-                if (secret == null)
-                {
-                    secret = vault.GetSecretString(active.Session.SessionId)
-                          ?? vault.GetSecretString(active.Session.SessionName);
+                    openPanels.Add(panel);
+                    activeKeys.Add(GetServerPollKey(panel.Session));
                 }
             }
 
-            if (!canUsePlink && (string.IsNullOrWhiteSpace(resolved.Host) || string.IsNullOrEmpty(secret)))
+            foreach (string staleKey in serverPollStates.Keys.Where(k => !activeKeys.Contains(k)).ToList())
+            {
+                if (serverPollStates.TryGetValue(staleKey, out ServerPollState stale))
+                {
+                    try { stale.Collector?.Dispose(); } catch { }
+                    serverPollStates.Remove(staleKey);
+                }
+                telemetryHistory.RemoveServer(staleKey);
+            }
+
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            var pollTasks = new List<System.Threading.Tasks.Task>();
+
+            foreach (ctlPuttyPanel panel in openPanels)
+            {
+                SessionData session = panel.Session;
+                string key = GetServerPollKey(session);
+                if (!serverPollStates.TryGetValue(key, out ServerPollState state))
+                {
+                    state = new ServerPollState();
+                    serverPollStates[key] = state;
+                }
+
+                var resolved = ResolveEffectiveEndpoint(session);
+                string endpoint = !string.IsNullOrWhiteSpace(resolved.Host)
+                    ? $"{resolved.Host}:{resolved.Port}"
+                    : (resolved.PuttyProfile ?? session.SessionName);
+                string env = EnvironmentVisuals.GetBadgeText(EnvironmentVisuals.GetEnvironment(session));
+                bool canUsePlink = !string.IsNullOrEmpty(plinkExe) &&
+                                   !string.IsNullOrWhiteSpace(resolved.PuttyProfile) &&
+                                   !string.Equals(resolved.PuttyProfile, PuttyDataHelper.SessionDefaultSettings, StringComparison.OrdinalIgnoreCase);
+
+                telemetryHistory.RegisterServer(key, session.SessionName, env, endpoint,
+                    canUsePlink ? $"plink:{resolved.PuttyProfile}" : $"SSH.NET:{endpoint}");
+
+                if (state.InFlight) continue;
+                if (!force && now < state.NextPollUtc) continue;
+
+                string vaultRef = session.VaultReferenceId;
+                byte[] vaultKeyBytes = null;
+                string vaultSecret = null;
+                string vaultKeyPath = null;
+                if (!canUsePlink && vault.IsUnlocked)
+                {
+                    string lookup = !string.IsNullOrWhiteSpace(vaultRef) ? vaultRef : null;
+                    if (lookup == null)
+                    {
+                        var entries = vault.ListEntries();
+                        if (entries.Any(e => string.Equals(e.ReferenceId, session.SessionId, StringComparison.OrdinalIgnoreCase))) lookup = session.SessionId;
+                        else if (entries.Any(e => string.Equals(e.ReferenceId, session.SessionName, StringComparison.OrdinalIgnoreCase))) lookup = session.SessionName;
+                    }
+                    if (lookup != null)
+                    {
+                        using var cred = vault.GetSecret(lookup);
+                        if (cred != null)
+                        {
+                            if (cred.Kind == SuperPutty.Core.Models.CredentialKind.PrivateKeyContent)
+                                vaultKeyBytes = cred.AsSpan().ToArray();
+                            else if (cred.Kind == SuperPutty.Core.Models.CredentialKind.PrivateKeyPath)
+                                vaultKeyPath = cred.CopyAsUtf8String();
+                            else
+                                vaultSecret = cred.CopyAsUtf8String();
+                        }
+                    }
+                }
+
+                string effectiveKeyPath = !string.IsNullOrWhiteSpace(vaultKeyPath) ? vaultKeyPath : resolved.PublicKeyFile;
+                bool hasAuth = canUsePlink ||
+                               (!string.IsNullOrWhiteSpace(resolved.Host) &&
+                                ((vaultKeyBytes != null && vaultKeyBytes.Length > 0) ||
+                                 !string.IsNullOrEmpty(vaultSecret) ||
+                                 (!string.IsNullOrWhiteSpace(effectiveKeyPath) && File.Exists(effectiveKeyPath) && !effectiveKeyPath.EndsWith(".ppk", StringComparison.OrdinalIgnoreCase))));
+
+                if (!hasAuth)
+                {
+                    if (vaultKeyBytes != null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(vaultKeyBytes);
+                    telemetryHistory.RecordError(key, session.SessionName, env, endpoint, "unconfigured",
+                        "Install plink.exe or bind a Vault Secret", markCritical: false);
+                    state.NextPollUtc = now.AddSeconds(Math.Max(15, baseIntervalSec * 3));
+                    continue;
+                }
+
+                string sourceLabel = canUsePlink
+                    ? $"[plink: {resolved.PuttyProfile}]"
+                    : $"[SSH.NET: {endpoint}]";
+
+                state.InFlight = true;
+                pollTasks.Add(PollSingleServerAsync(key, session.SessionName, env, endpoint, sourceLabel, canUsePlink, plinkExe, resolved, effectiveKeyPath, vaultSecret, vaultKeyBytes, state, baseIntervalSec));
+            }
+
+            if (IsDashboardVisible)
+            {
+                serverDashboardPanel.UpdateServers(telemetryHistory.GetAllServers());
+            }
+
+            if (pollTasks.Count > 0)
+            {
+                await System.Threading.Tasks.Task.WhenAll(pollTasks);
+                if (!this.IsDisposed)
+                {
+                    if (IsDashboardVisible)
+                    {
+                        serverDashboardPanel.UpdateServers(telemetryHistory.GetAllServers());
+                    }
+                    RefreshActiveTelemetryBarFromHistory();
+                }
+            }
+            else
+            {
+                RefreshActiveTelemetryBarFromHistory();
+            }
+        }
+
+        private async System.Threading.Tasks.Task PollSingleServerAsync(
+            string key,
+            string displayName,
+            string env,
+            string endpoint,
+            string sourceLabel,
+            bool canUsePlink,
+            string plinkExe,
+            (string Host, int Port, string Username, string PuttyProfile, string PublicKeyFile) resolved,
+            string effectiveKeyPath,
+            string vaultSecret,
+            byte[] vaultKeyBytes,
+            ServerPollState state,
+            int baseIntervalSec)
+        {
+            await telemetryConcurrency.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                SuperPutty.Core.Models.TelemetrySnapshot snap = null;
+                string errorHint = null;
+                if (canUsePlink)
+                {
+                    var probe = await ProbeViaPlinkAsync(plinkExe, resolved.PuttyProfile).ConfigureAwait(false);
+                    snap = probe.Snapshot;
+                    errorHint = probe.ErrorHint;
+                }
+                else
+                {
+                    string user = string.IsNullOrWhiteSpace(resolved.Username) ? Environment.UserName : resolved.Username;
+                    string collectorId = $"{resolved.Host}:{resolved.Port}:{user}:{effectiveKeyPath}:{vaultKeyBytes?.Length ?? 0}";
+                    if (state.Collector == null || state.CollectorIdentity != collectorId)
+                    {
+                        try { state.Collector?.Dispose(); } catch { }
+                        bool hasKey = (vaultKeyBytes != null && vaultKeyBytes.Length > 0) || !string.IsNullOrWhiteSpace(effectiveKeyPath);
+                        state.Collector = SuperPutty.Windows.Ssh.SshNetTelemetryCollector.Create(
+                            resolved.Host,
+                            resolved.Port,
+                            user,
+                            privateKeyPath: (vaultKeyBytes != null && vaultKeyBytes.Length > 0) ? null : effectiveKeyPath,
+                            password: hasKey ? null : vaultSecret,
+                            privateKeyPassphrase: hasKey ? vaultSecret : null,
+                            privateKeyBytes: vaultKeyBytes);
+                        state.CollectorIdentity = collectorId;
+                    }
+                    snap = await state.Collector.CollectAsync().ConfigureAwait(false);
+                    if (snap != null && !snap.HasAnyMetric)
+                    {
+                        snap = null;
+                        errorHint = "no metrics returned";
+                    }
+                }
+
+                if (snap != null && snap.HasAnyMetric)
+                {
+                    telemetryHistory.RecordSnapshot(key, displayName, env, endpoint, sourceLabel, snap);
+                    state.ConsecutiveFailures = 0;
+                    state.NextPollUtc = DateTimeOffset.UtcNow.AddSeconds(baseIntervalSec);
+                }
+                else
+                {
+                    state.ConsecutiveFailures++;
+                    int backoff = state.ConsecutiveFailures >= 3 ? 60 : state.ConsecutiveFailures == 2 ? 15 : baseIntervalSec;
+                    state.NextPollUtc = DateTimeOffset.UtcNow.AddSeconds(backoff);
+                    telemetryHistory.RecordError(key, displayName, env, endpoint, sourceLabel, errorHint ?? "no response");
+                }
+            }
+            catch (Exception ex)
+            {
+                state.ConsecutiveFailures++;
+                int backoff = state.ConsecutiveFailures >= 3 ? 60 : 15;
+                state.NextPollUtc = DateTimeOffset.UtcNow.AddSeconds(backoff);
+                telemetryHistory.RecordError(key, displayName, env, endpoint, sourceLabel, SensitiveDataRedactor.Redact(ex.Message));
+            }
+            finally
+            {
+                if (vaultKeyBytes != null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(vaultKeyBytes);
+                state.InFlight = false;
+                telemetryConcurrency.Release();
+            }
+        }
+
+        private void RefreshActiveTelemetryBarFromHistory()
+        {
+            if (!IsTelemetryBarVisible || telemetryBar == null || telemetryBar.IsDisposed) return;
+            if (!(this.DockPanel.ActiveDocument is ctlPuttyPanel active) || active.Session == null)
             {
                 telemetryBar.UpdateSnapshot(null);
-                telemetryBar.SetSourceText($"Telemetry idle — install plink.exe beside putty.exe or bind a Vault Secret on '{active.Session.SessionName}'.");
+                telemetryBar.SetSourceText("No active SSH tab.");
                 return;
             }
 
-            string sourceLabel = canUsePlink
-                ? $"[plink: {resolved.PuttyProfile}]"
-                : $"[SSH.NET: {resolved.Host}:{resolved.Port}]";
-            telemetryBar.SetSourceText($"{sourceLabel} polling...");
-
-            if (!canUsePlink)
+            string key = GetServerPollKey(active.Session);
+            var h = telemetryHistory.GetServer(key);
+            if (h != null && h.Latest != null)
             {
-                try
-                {
-                    string user = string.IsNullOrWhiteSpace(resolved.Username) ? Environment.UserName : resolved.Username;
-                    telemetryCollector = SuperPutty.Windows.Ssh.SshNetTelemetryCollector.Create(
-                        resolved.Host, resolved.Port, user, password: secret);
-                }
-                catch (Exception ex)
-                {
-                    telemetryBar.SetSourceText("Telemetry error: " + SensitiveDataRedactor.Redact(ex.Message));
-                    return;
-                }
+                var snap = new SuperPutty.Core.Models.TelemetrySnapshot(
+                    h.Latest.TimestampUtc,
+                    h.Latest.Load1m,
+                    h.Latest.MemoryUsedBytes,
+                    h.Latest.MemoryTotalBytes,
+                    h.Latest.DiskUsagePercent,
+                    h.Latest.UptimeDisplay,
+                    Load1m: h.Latest.Load1m,
+                    Load5m: h.Latest.Load5m,
+                    Load15m: h.Latest.Load15m);
+                telemetryBar.UpdateSnapshot(snap, h.Latest.CpuUsagePercent);
+                telemetryBar.SetSourceText($"{h.SourceLabel} {(h.IsConnected ? "live" : h.LastError ?? "offline")}");
             }
-
-            Func<System.Threading.Tasks.Task> pollOnce = async () =>
+            else if (h != null && !string.IsNullOrWhiteSpace(h.LastError))
             {
-                if (telemetryPollInFlight || telemetryBar == null || telemetryBar.IsDisposed || !telemetryBar.Visible)
-                {
-                    return;
-                }
-                telemetryPollInFlight = true;
-                try
-                {
-                    SuperPutty.Core.Models.TelemetrySnapshot snap;
-                    string errorHint = null;
-                    if (canUsePlink)
-                    {
-                        var probe = await ProbeViaPlinkAsync(plinkExe, resolved.PuttyProfile);
-                        snap = probe.Snapshot;
-                        errorHint = probe.ErrorHint;
-                    }
-                    else
-                    {
-                        snap = telemetryCollector != null ? await telemetryCollector.CollectAsync() : null;
-                        if (snap != null && !snap.HasAnyMetric)
-                        {
-                            snap = null;
-                            errorHint = "no metrics returned";
-                        }
-                    }
-
-                    if (snap != null && snap.HasAnyMetric)
-                    {
-                        telemetryBar.UpdateSnapshot(snap);
-                        telemetryBar.SetSourceText($"{sourceLabel} live");
-                    }
-                    else
-                    {
-                        telemetryBar.SetSourceText($"{sourceLabel} {errorHint ?? "no response"}");
-                    }
-                }
-                finally
-                {
-                    telemetryPollInFlight = false;
-                }
-            };
-
-            telemetryTimer = new System.Windows.Forms.Timer { Interval = 5000 };
-            telemetryTimer.Tick += async (s, e) => await pollOnce();
-            telemetryTimer.Start();
-            _ = pollOnce();
+                telemetryBar.UpdateSnapshot(null);
+                telemetryBar.SetSourceText($"{h.SourceLabel} {h.LastError}");
+            }
+            else
+            {
+                telemetryBar.UpdateSnapshot(null);
+                telemetryBar.SetSourceText($"Telemetry idle — install plink.exe beside putty.exe or bind a Vault Secret on '{active.Session.SessionName}'.");
+            }
         }
 
         private void StopTelemetryPolling()
@@ -1791,6 +2195,7 @@ namespace SuperPutty
                 telemetryCollector.Dispose();
                 telemetryCollector = null;
             }
+            DisposeCachedTelemetryCollectors();
         }
 
         private void ImportFromOpenSshConfig()
@@ -2199,6 +2604,18 @@ namespace SuperPutty
             {
                 p.TextChanged += puttyPanel_TextChanged;
                 p.BroadcastStateChanged += puttyPanel_BroadcastStateChanged;
+                if (p.Session != null)
+                {
+                    ActivityAudit.Log(
+                        SuperPutty.Core.Abstractions.AuditEventType.SessionConnect,
+                        p.Session.SessionId,
+                        p.Session.SessionName,
+                        EnvironmentVisuals.GetBadgeText(EnvironmentVisuals.GetEnvironment(p.Session)),
+                        p.Session.Username,
+                        $"Opened {p.Session.Proto} session",
+                        $"{p.Session.Host}:{p.Session.Port}",
+                        success: true);
+                }
             }
             RefreshBroadcastTargetCounts();
             MarkWorkspaceDirty();
@@ -2211,6 +2628,18 @@ namespace SuperPutty
             {
                 p.TextChanged -= puttyPanel_TextChanged;
                 p.BroadcastStateChanged -= puttyPanel_BroadcastStateChanged;
+                if (p.Session != null)
+                {
+                    ActivityAudit.Log(
+                        SuperPutty.Core.Abstractions.AuditEventType.SessionDisconnect,
+                        p.Session.SessionId,
+                        p.Session.SessionName,
+                        EnvironmentVisuals.GetBadgeText(EnvironmentVisuals.GetEnvironment(p.Session)),
+                        p.Session.Username,
+                        $"Closed {p.Session.Proto} session",
+                        $"{p.Session.Host}:{p.Session.Port}",
+                        success: true);
+                }
             }
             RefreshBroadcastTargetCounts();
             MarkWorkspaceDirty();
@@ -2328,6 +2757,9 @@ namespace SuperPutty
             }
 
             StopTelemetryPolling();
+            ActivityAudit.Store = null;
+            auditLogStore?.Dispose();
+            auditLogStore = null;
             vaultAutoLockMonitor?.Dispose();
             vaultAutoLockMonitor = null;
             recoveryDebounceTimer?.Stop();
@@ -3339,6 +3771,18 @@ namespace SuperPutty
                     foreach (ctlPuttyPanel panel in targets)
                     {
                         command.SendToTerminal(panel.AppPanel.AppWindowHandle);
+                        if (!this.tbBtnMaskText.Checked && command != null && !string.IsNullOrEmpty(command.Command))
+                        {
+                            ActivityAudit.Log(
+                                SuperPutty.Core.Abstractions.AuditEventType.Command,
+                                panel.Session?.SessionId,
+                                panel.Session?.SessionName,
+                                EnvironmentVisuals.GetBadgeText(EnvironmentVisuals.GetEnvironment(panel.Session)),
+                                panel.Session?.Username,
+                                command.Command.Length > 80 ? command.Command.Substring(0, 77) + "..." : command.Command,
+                                command.Command,
+                                success: true);
+                        }
                         sent++;
                     }
                 }
@@ -3478,6 +3922,13 @@ namespace SuperPutty
                     if (isKeyDown && isControlDown && isShiftDown && !isAltDown && keys == Keys.B)
                     {
                         this.BeginInvoke(new Action(ToggleBroadcastBar));
+                        return (IntPtr)1;
+                    }
+
+                    // Activity Audit History (Ctrl+Shift+H) works even when embedded PuTTY holds focus
+                    if (isKeyDown && isControlDown && isShiftDown && !isAltDown && keys == Keys.H)
+                    {
+                        this.BeginInvoke(new Action(OpenAuditHistoryDialog));
                         return (IntPtr)1;
                     }
 
@@ -3744,6 +4195,11 @@ namespace SuperPutty
             if (keyData == (Keys.Control | Keys.Shift | Keys.B))
             {
                 ToggleBroadcastBar();
+                return true;
+            }
+            if (keyData == (Keys.Control | Keys.Shift | Keys.H))
+            {
+                OpenAuditHistoryDialog();
                 return true;
             }
 

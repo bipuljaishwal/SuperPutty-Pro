@@ -576,6 +576,7 @@ namespace SuperPutty.Gui
                 SetConnectionVisual(true, $"Connected: {user}@{host}:{port}", Color.FromArgb(16, 185, 129));
                 _connFields.Visible = false;
                 _btnToggleConn.Text = "▾ Connection";
+                _sftpPanel.SetAuditContext($"{host}:{port}", _sessionDisplayName ?? host, string.Empty, user);
                 await _sftpPanel.AttachAsync(session, _initialRemoteDir, _initialLocalDir);
             }
             catch (Exception ex)

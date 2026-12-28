@@ -424,10 +424,29 @@ namespace SuperPutty.Gui
             try
             {
                 await _tunnelManager!.StartTunnelAsync(def);
+                ActivityAudit.Log(
+                    AuditEventType.TunnelStart,
+                    _sshHostBox.Text.Trim(),
+                    _sshHostBox.Text.Trim(),
+                    string.Empty,
+                    _sshUserBox.Text.Trim(),
+                    $"Started {def.Direction} tunnel ({def.BindAddress}:{def.BindPort} -> {def.TargetHost}:{def.TargetPort})",
+                    def.Name,
+                    success: true);
             }
             catch (Exception ex)
             {
-                UpdateRowStatus(new TunnelStatus(def.Id, TunnelState.Failed, SensitiveDataRedactor.Redact(ex.Message)));
+                string redacted = SensitiveDataRedactor.Redact(ex.Message);
+                ActivityAudit.Log(
+                    AuditEventType.TunnelStart,
+                    _sshHostBox.Text.Trim(),
+                    _sshHostBox.Text.Trim(),
+                    string.Empty,
+                    _sshUserBox.Text.Trim(),
+                    $"Failed to start {def.Direction} tunnel ({def.BindPort})",
+                    redacted,
+                    success: false);
+                UpdateRowStatus(new TunnelStatus(def.Id, TunnelState.Failed, redacted));
             }
         }
 
@@ -441,6 +460,15 @@ namespace SuperPutty.Gui
                 return;
             }
             await _tunnelManager.StopTunnelAsync(def.Id);
+            ActivityAudit.Log(
+                AuditEventType.TunnelStop,
+                _sshHostBox.Text.Trim(),
+                _sshHostBox.Text.Trim(),
+                string.Empty,
+                _sshUserBox.Text.Trim(),
+                $"Stopped {def.Direction} tunnel ({def.BindPort})",
+                def.Name,
+                success: true);
         }
 
         private async Task RemoveSelectedAsync()

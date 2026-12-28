@@ -47,8 +47,13 @@ namespace SuperPutty.Gui
         private readonly ToolTip _toolTip;
         private readonly SftpTransferQueue _queue;
         private readonly Dictionary<string, TransferJobSnapshot> _jobCache = new Dictionary<string, TransferJobSnapshot>(StringComparer.Ordinal);
+        private readonly HashSet<string> _auditedJobIds = new HashSet<string>(StringComparer.Ordinal);
         private readonly Stack<string> _remoteBackHistory = new Stack<string>();
         private ISftpClientSession? _sftp;
+        private string _auditServerKey = string.Empty;
+        private string _auditServerName = "SFTP";
+        private string _auditEnv = string.Empty;
+        private string _auditRemoteUser = string.Empty;
         private string _currentLocalDir;
         private string _currentRemoteDir = "/";
         private string _remoteHomeDir = "/";
@@ -464,6 +469,14 @@ namespace SuperPutty.Gui
             }
         }
 
+        public void SetAuditContext(string? serverKey, string? serverName, string? environment, string? remoteUser)
+        {
+            _auditServerKey = serverKey ?? string.Empty;
+            _auditServerName = !string.IsNullOrWhiteSpace(serverName) ? serverName : (_auditServerKey.Length > 0 ? _auditServerKey : "SFTP");
+            _auditEnv = environment ?? string.Empty;
+            _auditRemoteUser = remoteUser ?? string.Empty;
+        }
+
         public async Task AttachAsync(ISftpClientSession session, string? initialRemoteDir = null, string? initialLocalDir = null)
         {
             _sftp = session;
@@ -783,6 +796,10 @@ namespace SuperPutty.Gui
             string? name = PromptInput("New Remote Folder", "Folder name:", "new-folder");
             if (string.IsNullOrWhiteSpace(name)) return;
             await _sftp.CreateDirectoryAsync(SafeSftpPath.CombineRemote(_currentRemoteDir, name));
+            SuperPutty.Utils.ActivityAudit.Log(
+                SuperPutty.Core.Abstractions.AuditEventType.SftpMkdir,
+                _auditServerKey, _auditServerName, _auditEnv, _auditRemoteUser,
+                $"mkdir {name}", SafeSftpPath.CombineRemote(_currentRemoteDir, name), success: true);
             SetStatus($"Created folder '{name}'.");
             await LoadRemoteDirectoryAsync(_currentRemoteDir, pushHistory: false);
         }
@@ -806,6 +823,10 @@ namespace SuperPutty.Gui
             int slash = parentDir.LastIndexOf('/');
             string newPath = SafeSftpPath.CombineRemote(slash <= 0 ? "/" : parentDir.Substring(0, slash), newName);
             await _sftp.RenameAsync(entry.FullPath, newPath);
+            SuperPutty.Utils.ActivityAudit.Log(
+                SuperPutty.Core.Abstractions.AuditEventType.SftpRename,
+                _auditServerKey, _auditServerName, _auditEnv, _auditRemoteUser,
+                $"rename {entry.Name} → {newName}", $"{entry.FullPath} -> {newPath}", success: true);
             SetStatus($"Renamed '{entry.Name}' → '{newName}'.");
             await LoadRemoteDirectoryAsync(_currentRemoteDir, pushHistory: false);
         }
@@ -816,6 +837,10 @@ namespace SuperPutty.Gui
             using var dlg = new dlgChmod(entry.Name, entry.PermissionsMode ?? (entry.IsDirectory ? 0x1ED : 0x1A4), entry.IsDirectory);
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
             await _sftp.SetPermissionsAsync(entry.FullPath, dlg.Mode, dlg.Recursive);
+            SuperPutty.Utils.ActivityAudit.Log(
+                SuperPutty.Core.Abstractions.AuditEventType.SftpChmod,
+                _auditServerKey, _auditServerName, _auditEnv, _auditRemoteUser,
+                $"chmod {SftpPermissions.ToOctal(dlg.Mode)} {entry.Name}", $"{entry.FullPath} (mode={SftpPermissions.ToOctal(dlg.Mode)}, recursive={dlg.Recursive})", success: true);
             SetStatus($"chmod {SftpPermissions.ToOctal(dlg.Mode)} applied to {entry.Name}");
             await LoadRemoteDirectoryAsync(_currentRemoteDir, pushHistory: false);
         }
@@ -840,6 +865,10 @@ namespace SuperPutty.Gui
             foreach (RemoteFileEntry entry in selected)
             {
                 await _sftp.DeleteAsync(entry.FullPath, entry.IsDirectory);
+                SuperPutty.Utils.ActivityAudit.Log(
+                    SuperPutty.Core.Abstractions.AuditEventType.SftpDelete,
+                    _auditServerKey, _auditServerName, _auditEnv, _auditRemoteUser,
+                    $"delete {entry.Name}", $"{entry.FullPath} (dir={entry.IsDirectory})", success: true);
             }
             SetStatus($"Deleted {selected.Count} item(s).");
             await LoadRemoteDirectoryAsync(_currentRemoteDir, pushHistory: false);
@@ -944,8 +973,32 @@ namespace SuperPutty.Gui
 
             if (job.State == TransferState.Completed)
             {
+                if (_auditedJobIds.Add(job.Id))
+                {
+                    SuperPutty.Utils.ActivityAudit.Log(
+                        job.Direction == TransferDirection.Upload
+                            ? SuperPutty.Core.Abstractions.AuditEventType.SftpUpload
+                            : SuperPutty.Core.Abstractions.AuditEventType.SftpDownload,
+                        _auditServerKey, _auditServerName, _auditEnv, _auditRemoteUser,
+                        $"{(job.Direction == TransferDirection.Upload ? "Upload" : "Download")} {fileName}",
+                        $"{job.LocalPath} {(job.Direction == TransferDirection.Upload ? "->" : "<-")} {job.RemotePath}",
+                        success: true,
+                        bytes: job.TotalBytes > 0 ? job.TotalBytes : job.TransferredBytes,
+                        sha256: job.VerifiedSha256 ? "verified" : null);
+                }
                 if (job.Direction == TransferDirection.Download) LoadLocalDirectory(_currentLocalDir);
                 else _ = LoadRemoteDirectoryAsync(_currentRemoteDir, pushHistory: false);
+            }
+            else if (job.State == TransferState.Failed && _auditedJobIds.Add(job.Id))
+            {
+                SuperPutty.Utils.ActivityAudit.Log(
+                    job.Direction == TransferDirection.Upload
+                        ? SuperPutty.Core.Abstractions.AuditEventType.SftpUpload
+                        : SuperPutty.Core.Abstractions.AuditEventType.SftpDownload,
+                    _auditServerKey, _auditServerName, _auditEnv, _auditRemoteUser,
+                    $"{(job.Direction == TransferDirection.Upload ? "Upload" : "Download")} failed: {fileName}",
+                    $"{job.LocalPath} {(job.Direction == TransferDirection.Upload ? "->" : "<-")} {job.RemotePath} ({job.ErrorMessage})",
+                    success: false);
             }
         }
 

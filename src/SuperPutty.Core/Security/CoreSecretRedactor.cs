@@ -43,6 +43,11 @@ namespace SuperPutty.Core.Security
             RegexOptions.IgnoreCase | RegexOptions.Compiled,
             RegexTimeout);
 
+        private static readonly Regex PrivateKeyBlockRegex = new Regex(
+            @"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled,
+            RegexTimeout);
+
         public static string Redact(string? input)
         {
             if (string.IsNullOrEmpty(input))
@@ -52,7 +57,8 @@ namespace SuperPutty.Core.Security
 
             try
             {
-                string result = UriUserInfoSecretRegex.Replace(input, "$1:" + RedactedValue + "@");
+                string result = PrivateKeyBlockRegex.Replace(input, "[REDACTED_PRIVATE_KEY]");
+                result = UriUserInfoSecretRegex.Replace(result, "$1:" + RedactedValue + "@");
                 result = BearerHeaderRegex.Replace(result, "$1 " + RedactedValue);
                 result = CliSecretFlagRegex.Replace(result, "$1$2" + RedactedValue);
                 result = KeyValueSecretRegex.Replace(result, "$1$2" + RedactedValue);

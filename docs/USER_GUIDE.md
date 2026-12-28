@@ -24,21 +24,22 @@ Modern tabbed SSH, ConPTY, Telnet, RLogin, Raw, Serial, SCP, SFTP, VNC, and RDP 
 11. [Credential Vault & Windows Hello](#11-credential-vault--windows-hello)
 12. [SSH Tunnel Manager (`-L` / `-R` / `-D`)](#12-ssh-tunnel-manager--l---r---d)
 13. [SFTP Browser & Integrity Verification](#13-sftp-browser--integrity-verification)
-14. [Remote Telemetry Bar](#14-remote-telemetry-bar)
-15. [Dynamic Cloud & Container Inventory](#15-dynamic-cloud--container-inventory)
-16. [OpenSSH Config Sync (`~/.ssh/config`)](#16-openssh-config-sync-sshconfig)
-17. [Team Inventory Sync (Git-Friendly JSON)](#17-team-inventory-sync-git-friendly-json)
-18. [Plugins & TOFU SHA-256 Trust](#18-plugins--tofu-sha-256-trust)
-19. [Optional AI Helper (Disabled by Default)](#19-optional-ai-helper-disabled-by-default)
-20. [Themes, Custom Icon Themes & High-DPI](#20-themes-custom-icon-themes--high-dpi)
-21. [Production Safety Guards, Quick Reconnect & Orphan Cleanup](#21-production-safety-guards-quick-reconnect--orphan-cleanup)
-22. [Crash Recovery & Session Journal](#22-crash-recovery--session-journal)
-23. [Broadcast Command Bar (`Ctrl+Shift+B`)](#23-broadcast-command-bar-ctrlshiftb)
-24. [Saved Commands / Snippets & Autocomplete](#24-saved-commands--snippets--autocomplete)
-25. [Security Model & Defaults](#25-security-model--defaults)
-26. [Keyboard Shortcuts](#26-keyboard-shortcuts)
-27. [Logging, Diagnostics & Troubleshooting](#27-logging-diagnostics--troubleshooting)
-28. [License & Attribution](#28-license--attribution)
+14. [Sidebar Server Dashboard & Remote Telemetry Bar](#14-sidebar-server-dashboard--remote-telemetry-bar)
+15. [Activity Audit History (SQLite FTS5)](#15-activity-audit-history-sqlite-fts5)
+16. [Dynamic Cloud & Container Inventory](#16-dynamic-cloud--container-inventory)
+17. [OpenSSH Config Sync (`~/.ssh/config`)](#17-openssh-config-sync-sshconfig)
+18. [Team Inventory Sync (Git-Friendly JSON)](#18-team-inventory-sync-git-friendly-json)
+19. [Plugins & TOFU SHA-256 Trust](#19-plugins--tofu-sha-256-trust)
+20. [Optional AI Helper (Disabled by Default)](#20-optional-ai-helper-disabled-by-default)
+21. [Themes, Custom Icon Themes & High-DPI](#21-themes-custom-icon-themes--high-dpi)
+22. [Production Safety Guards, Quick Reconnect & Orphan Cleanup](#22-production-safety-guards-quick-reconnect--orphan-cleanup)
+23. [Crash Recovery & Session Journal](#23-crash-recovery--session-journal)
+24. [Broadcast Command Bar (`Ctrl+Shift+B`)](#24-broadcast-command-bar-ctrlshiftb)
+25. [Saved Commands / Snippets & Autocomplete](#25-saved-commands--snippets--autocomplete)
+26. [Security Model & Defaults](#26-security-model--defaults)
+27. [Keyboard Shortcuts](#27-keyboard-shortcuts)
+28. [Logging, Diagnostics & Troubleshooting](#28-logging-diagnostics--troubleshooting)
+29. [License & Attribution](#29-license--attribution)
 
 ---
 
@@ -281,16 +282,29 @@ Open via **Tools → SFTP Browser...** or **`Ctrl+K`**.
 
 ---
 
-## 14. Remote Telemetry Bar
+## 14. Sidebar Server Dashboard & Remote Telemetry Bar
 
-Toggle via **View → Remote Telemetry Bar** or **`Ctrl+K`**.
+Toggle the bottom bar via **View → Remote Telemetry Bar** and the dockable graph sidebar via **View → Server Dashboard** (or **`Ctrl+K`**).
 
-- Polls remote **CPU/Load**, **RAM**, **Disk (`/`)**, and **Uptime** every 5 seconds.
-- Automatically connects when the **Credential Vault** is unlocked and contains an entry matching the active session's **ID** or **Session Name**.
+- **Multi-server health cards:** Custom double-buffered GDI+ cards display live **CPU %** (`/proc/stat` delta), **RAM %**, horizontal **Disk (`/`)** bar, **Load (1/5/15m)**, **Network RX/TX KB/s** (non-loopback `/proc/net/dev`), **Environment badges**, and **Uptime** for all connected SSH tabs simultaneously.
+- **Color-coded health:** Left accent stripe shows **Green** (`Healthy`: CPU < 70%, RAM < 75%, Disk < 80%), **Yellow** (`Warning`: 70–90% / 75–90% / 80–90%), **Red** (`Critical`: > 90% or unreachable), or **Gray** (`Offline`).
+- **Controls & interactions:** Filter by `All` / `Healthy` / `Warning` / `Critical`, **Pause / Resume**, **Refresh**, choose interval (`5s` / `10s` / `30s`), click any card to focus its tab, hover for full Load/GB/RX-TX tooltips, or right-click for **Focus Tab**, **Open SFTP Browser**, **Open Tunnel Manager**, **Copy Metrics**, and **Reconnect**.
+- **Shared polling coordinator:** Uses bounded concurrency (`SemaphoreSlim(4)`), exponential backoff (`5s → 15s → 60s`) for unreachable hosts, `plink.exe -batch -load <profile> sh`, or `SSH.NET` with Vault secrets (including zero-disk `PrivateKeyContent` keys).
 
 ---
 
-## 15. Dynamic Cloud & Container Inventory
+## 15. Activity Audit History (SQLite FTS5)
+
+Open via **Tools → Activity Audit History...**, **`Ctrl+Shift+H`**, or **`Ctrl+K`**.
+
+- **Fast local SQLite FTS5 search:** Stored in WAL-mode `%LOCALAPPDATA%\SuperPuttyPro\audit\activity.db` with punctuation-safe full-text search, server/environment/event-category filters, date presets (`All Time`, `Today`, `Yesterday`, `Last 7 Days`, `Last 30 Days`, `Custom`), and query timing readout.
+- **What is captured:** Session connect/disconnect (PuTTY & ConPTY), Broadcast commands, Snippets, Send Commands (skipped when masked), ConPTY typed commands (automatically suppressed during detected password/passphrase/sudo prompts), SFTP upload/download/delete/`chmod`/rename/mkdir (with byte counts & integrity verification), SSH Tunnel start/stop, and Vault lock/unlock events. *(Raw keystrokes typed directly inside external `putty.exe` windows are intentionally not hooked.)*
+- **Mandatory pre-insert secret redaction:** Every field passes through `CoreSecretRedactor` before storage — scrubbing `-pw`, Bearer tokens, key/value secrets, URI passwords, and PEM/OpenSSH private key blocks (`[REDACTED_PRIVATE_KEY]`).
+- **Import, export & retention:** Import sanitized Linux `~/.bash_history` files, inspect/copy full redacted payloads, export **CSV** / **JSON**, prune entries older than `30 / 90 / 365 days`, or clear history.
+
+---
+
+## 16. Dynamic Cloud & Container Inventory
 
 Open via **Tools → Dynamic Inventory...** or **`Ctrl+K`**.
 
@@ -303,7 +317,7 @@ Read-only, refreshable discovery for:
 
 ---
 
-## 16. OpenSSH Config Sync (`~/.ssh/config`)
+## 17. OpenSSH Config Sync (`~/.ssh/config`)
 
 Available under **Tools → OpenSSH Config (~/.ssh/config)** and **`Ctrl+K`**:
 - **Import:** Brings host aliases, `HostName`, `Port`, `User`, `IdentityFile`, and `ProxyJump` into your session tree.
@@ -311,7 +325,7 @@ Available under **Tools → OpenSSH Config (~/.ssh/config)** and **`Ctrl+K`**:
 
 ---
 
-## 17. Team Inventory Sync (Git-Friendly JSON)
+## 18. Team Inventory Sync (Git-Friendly JSON)
 
 Available under **Tools → Team Sync (JSON)** and **`Ctrl+K`**:
 - **Export `team-inventory.json`:** Deterministic, indented JSON (`schemaVersion`) for clean Git diffs. Strictly **secret-free** — strips all CLI `-pw` flags.
@@ -320,7 +334,7 @@ Available under **Tools → Team Sync (JSON)** and **`Ctrl+K`**:
 
 ---
 
-## 18. Plugins & TOFU SHA-256 Trust
+## 19. Plugins & TOFU SHA-256 Trust
 
 Open via **Tools → Plugins (TOFU Trust)...** or **`Ctrl+K`**.
 
@@ -330,7 +344,7 @@ Open via **Tools → Plugins (TOFU Trust)...** or **`Ctrl+K`**.
 
 ---
 
-## 19. Optional AI Helper (Disabled by Default)
+## 20. Optional AI Helper (Disabled by Default)
 
 Open via **Tools → AI Helper (Disabled by Default)...** or **`Ctrl+K`**.
 
@@ -341,7 +355,7 @@ Open via **Tools → AI Helper (Disabled by Default)...** or **`Ctrl+K`**.
 
 ---
 
-## 20. Themes, Custom Icon Themes & High-DPI
+## 21. Themes, Custom Icon Themes & High-DPI
 
 - **UI Themes (`View → Theme`):** **System (Windows)**, **Soft Light**, **Modern Dark**, and **Slate Blue** with Windows 11 dark title bars (`DwmSetWindowAttribute`) across main window and dialogs, dark `TabControl` headers, dark scrollbars (`DarkMode_Explorer`), and rounded corners.
 - **Terminal Colors (`Tools → Options → Advanced → Terminal Colors`):** Configure background/foreground/cursor colors with a wrapping DPI-safe picker. Clicking **Ok** automatically syncs `Colour0`, `Colour2`, and `Colour3` into saved PuTTY/KiTTY profiles so embedded terminals match your chosen theme seamlessly.
@@ -351,7 +365,7 @@ Open via **Tools → AI Helper (Disabled by Default)...** or **`Ctrl+K`**.
 
 ---
 
-## 21. Production Safety Guards, Quick Reconnect & Orphan Cleanup
+## 22. Production Safety Guards, Quick Reconnect & Orphan Cleanup
 
 - **Production Safety Guards:** Sessions tagged `PROD` (or named `prod`) show a tab accent strip and require explicit confirmation before multi-line paste, multi-line snippets, or AI text insertion.
 - **Quick Reconnect:** Press **`Enter`** inside a disconnected tab to reconnect immediately (with optional exponential-backoff auto-reconnect).
@@ -359,7 +373,7 @@ Open via **Tools → AI Helper (Disabled by Default)...** or **`Ctrl+K`**.
 
 ---
 
-## 22. Crash Recovery & Session Journal
+## 23. Crash Recovery & Session Journal
 
 SuperPutty Pro continuously tracks your workspace so crashes, power loss, or Windows Update restarts never wipe your open tabs.
 
@@ -371,7 +385,7 @@ SuperPutty Pro continuously tracks your workspace so crashes, power loss, or Win
 
 ---
 
-## 23. Broadcast Command Bar (`Ctrl+Shift+B`)
+## 24. Broadcast Command Bar (`Ctrl+Shift+B`)
 
 Toggle via **View → Broadcast Command Bar**, **`Ctrl+Shift+B`**, or **`Ctrl+K`**.
 
@@ -386,7 +400,7 @@ Toggle via **View → Broadcast Command Bar**, **`Ctrl+Shift+B`**, or **`Ctrl+K`
 
 ---
 
-## 24. Saved Commands / Snippets & Autocomplete
+## 25. Saved Commands / Snippets & Autocomplete
 
 Save frequently used commands once and run them in seconds across any tab.
 
@@ -402,7 +416,7 @@ Save frequently used commands once and run them in seconds across any tab.
 
 ---
 
-## 25. Security Model & Defaults
+## 26. Security Model & Defaults
 
 - **Zero CLI passwords by default:** `-pw`, `-pwfile`, `--password`, and `user:password@` URIs are stripped/blocked everywhere (legacy opt-in `-pw` toggle defaults to `false` with warning confirmation).
 - **DTD / XXE prohibition:** All XML readers enforce `DtdProcessing.Prohibit` and `XmlResolver = null`.
@@ -412,12 +426,13 @@ Save frequently used commands once and run them in seconds across any tab.
 
 ---
 
-## 26. Keyboard Shortcuts
+## 27. Keyboard Shortcuts
 
 | Shortcut | Action |
 |---|---|
 | `Ctrl+K` | Open Command Palette |
 | `Ctrl+Shift+B` | Toggle Broadcast Command Bar |
+| `Ctrl+Shift+H` | Open Activity Audit History (SQLite FTS5) |
 | `Ctrl+Space` | Open snippet autocomplete (in Command / Broadcast bar) |
 | `Ctrl+Shift+M` | Open Session Manager |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / Previous tab |
@@ -431,7 +446,7 @@ Customize additional shortcuts in **Tools → Options → Shortcuts**.
 
 ---
 
-## 27. Logging, Diagnostics & Troubleshooting
+## 28. Logging, Diagnostics & Troubleshooting
 
 - **Log file:** `%TEMP%\SuperPuTTY.log` (rotating 1 MB log files, also viewable live via **View → Log Viewer**).
 - **Diagnostics:** Open **Help → About → Diagnostics** to see version, active theme, runtime, configured paths, and loaded assemblies.
@@ -444,7 +459,7 @@ Customize additional shortcuts in **Tools → Options → Shortcuts**.
 
 ---
 
-## 28. License & Attribution
+## 29. License & Attribution
 
 Licensed under the **MIT License** (see `License.txt`).
 

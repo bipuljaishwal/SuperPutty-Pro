@@ -31,6 +31,9 @@ namespace SuperPutty.Gui
         private readonly Panel _envAccentBar;
         private readonly Label _fallbackLabel;
         private bool _webViewReady;
+        private readonly System.Text.StringBuilder _cmdBuffer = new System.Text.StringBuilder();
+        private string _recentOutputTail = string.Empty;
+        private bool _suppressNextCommandAudit;
         private bool _acceptBroadcast = true;
 
         public SessionRecord SessionRecord => _sessionRecord;
@@ -156,6 +159,15 @@ namespace SuperPutty.Gui
                     _terminalSession.BackendKind,
                     Columns: 120,
                     Rows: 32));
+                Utils.ActivityAudit.Log(
+                    SuperPutty.Core.Abstractions.AuditEventType.SessionConnect,
+                    _sessionRecord.SessionId,
+                    _sessionRecord.SessionName,
+                    EnvironmentVisuals.GetBadgeText(_sessionRecord.Environment),
+                    _sessionRecord.Username,
+                    $"Connected ConPTY ({_terminalSession.BackendKind})",
+                    $"{_sessionRecord.Host}:{_sessionRecord.Port}",
+                    success: true);
             }
             catch (WebView2RuntimeNotFoundException)
             {
@@ -179,6 +191,7 @@ namespace SuperPutty.Gui
                         return;
                     }
                     await _terminalSession.SendTextAsync(text);
+                    TrackTypedInputForAudit(text);
                 }
                 else if (type == "resize" &&
                          doc.RootElement.TryGetProperty("cols", out var cols) &&
@@ -196,10 +209,73 @@ namespace SuperPutty.Gui
             }
         }
 
+        private void TrackTypedInputForAudit(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+
+            bool isPasswordPrompt = IsLikelyPasswordPrompt(_recentOutputTail);
+            foreach (char ch in text)
+            {
+                if (ch == '\x03')
+                {
+                    _cmdBuffer.Clear();
+                    _suppressNextCommandAudit = false;
+                }
+                else if (ch == '\x7f' || ch == '\b')
+                {
+                    if (_cmdBuffer.Length > 0) _cmdBuffer.Length--;
+                }
+                else if (ch == '\r' || ch == '\n')
+                {
+                    string cmd = _cmdBuffer.ToString().Trim();
+                    _cmdBuffer.Clear();
+                    bool suppress = _suppressNextCommandAudit || isPasswordPrompt;
+                    _suppressNextCommandAudit = false;
+                    if (!suppress && cmd.Length > 0)
+                    {
+                        string summary = cmd.Length > 80 ? cmd.Substring(0, 77) + "..." : cmd;
+                        Utils.ActivityAudit.Log(
+                            SuperPutty.Core.Abstractions.AuditEventType.Command,
+                            _sessionRecord.SessionId,
+                            _sessionRecord.SessionName,
+                            EnvironmentVisuals.GetBadgeText(_sessionRecord.Environment),
+                            _sessionRecord.Username,
+                            summary,
+                            cmd,
+                            success: true);
+                    }
+                }
+                else if (!char.IsControl(ch))
+                {
+                    if (isPasswordPrompt)
+                    {
+                        _suppressNextCommandAudit = true;
+                        _cmdBuffer.Clear();
+                    }
+                    else if (_cmdBuffer.Length < 4096)
+                    {
+                        _cmdBuffer.Append(ch);
+                    }
+                }
+            }
+        }
+
+        private static bool IsLikelyPasswordPrompt(string tail)
+        {
+            if (string.IsNullOrWhiteSpace(tail)) return false;
+            return tail.IndexOf("password:", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   tail.IndexOf("passphrase", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   tail.IndexOf("enter pin", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   tail.IndexOf("verification code", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   tail.IndexOf("[sudo] password", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         private void OnTerminalOutput(object? sender, ReadOnlyMemory<byte> bytes)
         {
             if (!_webViewReady || this.IsDisposed) return;
             string text = Encoding.UTF8.GetString(bytes.Span);
+            string combined = _recentOutputTail + text;
+            _recentOutputTail = combined.Length > 200 ? combined.Substring(combined.Length - 200) : combined;
             string json = JsonSerializer.Serialize(new { type = "output", data = text });
 
             if (this.InvokeRequired)
@@ -293,6 +369,15 @@ namespace SuperPutty.Gui
         protected override async void OnFormClosing(FormClosingEventArgs e)
         {
             ModernTheme.ThemeChanged -= OnModernThemeChanged;
+            Utils.ActivityAudit.Log(
+                SuperPutty.Core.Abstractions.AuditEventType.SessionDisconnect,
+                _sessionRecord.SessionId,
+                _sessionRecord.SessionName,
+                EnvironmentVisuals.GetBadgeText(_sessionRecord.Environment),
+                _sessionRecord.Username,
+                "Disconnected ConPTY tab",
+                $"{_sessionRecord.Host}:{_sessionRecord.Port}",
+                success: true);
             await _terminalSession.DisposeAsync();
             base.OnFormClosing(e);
         }
