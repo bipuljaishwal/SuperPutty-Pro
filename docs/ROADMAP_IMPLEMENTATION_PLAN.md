@@ -418,5 +418,5 @@ We will implement **one phase at a time**, completing tests, setup build, docs/w
 - [x] **Phase 1 (`v1.9.0.0`)** — Crash Recovery + Broadcast Bar w/ Per-Tab Toggle + Snippets & 2-Char Autocomplete
 - [x] **Phase 2 (`v1.9.5.0`)** — FileZilla-Style SFTP Browser + Secure Vault (`.ppk`/`.pem`, Auto-Unlock & Auto-Lock)
 - [x] **Phase 3 (`v2.0.0.0`)** — Sidebar Server Dashboard (Graphs & Health Colors) + Activity Audit History (SQLite FTS5)
-- [ ] **Phase 4 (`v2.1.0.0`)** — Encrypted Cloud Sync (OneDrive / Google Drive / Local Folder) + Auto-Doctor (1-Click Fix)
+- [x] **Phase 4 (`v2.1.0.0`)** — Encrypted Cloud Sync (OneDrive / Google Drive / Local Folder) *(Auto-Doctor skipped per scope selection)*
 - [ ] **Phase 5 (`v2.2.0.0`)** — Visual Server Map (Drag-Drop Tunnel Drawing) + Scoped Command Undo (`Ctrl+Alt+Z` / `Ctrl+Z`) + Microsoft Store Submission Readiness (`9NFXVMH6J4D9`)

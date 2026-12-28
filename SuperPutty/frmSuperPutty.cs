@@ -243,6 +243,8 @@ namespace SuperPutty
             InitializeCrashRecovery();
             // Phase 3: Initialize local SQLite FTS5 activity audit history (redacts secrets pre-insert).
             InitializeActivityAudit();
+            // Phase 4: Subscribe to session saves for opt-in zero-knowledge Cloud Auto-Sync.
+            SuperPuTTY.SessionsSaved += OnSessionsSavedAutoSync;
             // Phase 2: Initialize Vault idle/lock/sleep auto-lock monitor and opt-in DPAPI login auto-unlock.
             InitializeVaultAutoLockAndAutoUnlock();
         }
@@ -518,6 +520,7 @@ namespace SuperPutty
             teamSyncMenu.DropDownItems.Add(new ToolStripMenuItem("Export team-inventory.json...", null, (s, e) => ExportTeamInventory()));
             teamSyncMenu.DropDownItems.Add(new ToolStripMenuItem("Import team-inventory.json...", null, (s, e) => ImportTeamInventory()));
             this.toolsToolStripMenuItem.DropDownItems.Add(teamSyncMenu);
+            this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("&Cloud Sync (OneDrive / Google Drive)...", null, (s, e) => OpenCloudSyncDialog()));
 
             this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("&Plugins (TOFU Trust)...", null, (s, e) => OpenPluginsDialog()));
 
@@ -718,6 +721,14 @@ namespace SuperPutty
                 Subtitle = "Dockable sidebar with 1-click saved command execution",
                 PriorityBonus = 92,
                 Execute = () => OpenSnippetsPanel()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "SYNC",
+                Title = "Cloud Sync (OneDrive / Google Drive)...",
+                Subtitle = "Zero-knowledge encrypted .spbundle.enc sync & 1-click new laptop restore",
+                PriorityBonus = 93,
+                Execute = () => OpenCloudSyncDialog()
             });
             items.Add(new CommandPaletteItem
             {
@@ -1413,6 +1424,53 @@ namespace SuperPutty
             using (var dlg = new AuditHistoryDialog(auditLogStore))
             {
                 ShowModalSafely(dlg);
+            }
+        }
+
+        private void OpenCloudSyncDialog()
+        {
+            using (var dlg = new CloudSyncDialog())
+            {
+                ShowModalSafely(dlg);
+            }
+        }
+
+        private bool cloudAutoSyncInFlight;
+
+        private async void OnSessionsSavedAutoSync(object sender, EventArgs e)
+        {
+            if (cloudAutoSyncInFlight || this.IsDisposed) return;
+            try
+            {
+                CloudSyncSettings settings = CloudSyncCoordinator.LoadSettings();
+                string passphrase = CloudSyncCoordinator.SessionSyncPassphrase;
+                if (!settings.AutoSyncOnSave || string.IsNullOrEmpty(passphrase)) return;
+
+                SuperPutty.Core.Sync.ICloudSyncProvider provider = settings.ProviderId switch
+                {
+                    "onedrive" => new SuperPutty.Windows.Sync.OneDriveSyncProvider(settings.OneDriveClientId),
+                    "google-drive" => new SuperPutty.Windows.Sync.GoogleDriveSyncProvider(settings.GoogleDriveClientId),
+                    _ => new SuperPutty.Windows.Sync.LocalFolderSyncProvider(settings.LocalFolderPath)
+                };
+                if (!provider.IsSignedIn) return;
+
+                cloudAutoSyncInFlight = true;
+                await System.Threading.Tasks.Task.Run(async () =>
+                {
+                    var local = CloudSyncCoordinator.BuildLocalPayload(settings.IncludeVaultKeys);
+                    byte[] encrypted = SuperPutty.Security.Sync.SyncBundleCrypto.Encrypt(local, passphrase, settings.DeviceId);
+                    await provider.UploadBundleAsync(encrypted).ConfigureAwait(false);
+                    settings.LastSyncUtc = DateTimeOffset.UtcNow;
+                    CloudSyncCoordinator.SaveSettings(settings);
+                });
+            }
+            catch
+            {
+                // Auto-sync failures never interrupt saving sessions locally.
+            }
+            finally
+            {
+                cloudAutoSyncInFlight = false;
             }
         }
 
@@ -2775,6 +2833,7 @@ namespace SuperPutty
             }
 
             StopTelemetryPolling();
+            SuperPuTTY.SessionsSaved -= OnSessionsSavedAutoSync;
             ActivityAudit.Store = null;
             auditLogStore?.Dispose();
             auditLogStore = null;

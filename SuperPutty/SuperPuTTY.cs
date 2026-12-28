@@ -423,11 +423,15 @@ namespace SuperPutty
             }
         }
 
+        /// <summary>Raised after Sessions.XML is persisted cleanly (used by opt-in Cloud Auto-Sync).</summary>
+        public static event EventHandler SessionsSaved;
+
         /// <summary>Save in-application Session Database to XML File</summary>
         public static void SaveSessions()
         {
             Log.InfoFormat("Saving all sessions");
             SessionData.SaveSessionsToFile(GetAllSessions(), SessionsFileName);
+            SessionsSaved?.Invoke(null, EventArgs.Empty);
         }
 
         /// <summary>
@@ -442,6 +446,7 @@ namespace SuperPutty
             {
                 sessionsMap.Remove(sessionId);
                 sessionsList.Remove(session);
+                Utils.CloudSyncCoordinator.RecordTombstone(sessionId);
                 Log.InfoFormat($"Removed Session, id={session}, success=true");
                 return true;
             }            

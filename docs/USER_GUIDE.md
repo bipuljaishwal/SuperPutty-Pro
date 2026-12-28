@@ -29,17 +29,18 @@ Modern tabbed SSH, ConPTY, Telnet, RLogin, Raw, Serial, SCP, SFTP, VNC, and RDP 
 16. [Dynamic Cloud & Container Inventory](#16-dynamic-cloud--container-inventory)
 17. [OpenSSH Config Sync (`~/.ssh/config`)](#17-openssh-config-sync-sshconfig)
 18. [Team Inventory Sync (Git-Friendly JSON)](#18-team-inventory-sync-git-friendly-json)
-19. [Plugins & TOFU SHA-256 Trust](#19-plugins--tofu-sha-256-trust)
-20. [Optional AI Helper (Disabled by Default)](#20-optional-ai-helper-disabled-by-default)
-21. [Themes, Custom Icon Themes & High-DPI](#21-themes-custom-icon-themes--high-dpi)
-22. [Production Safety Guards, Quick Reconnect & Orphan Cleanup](#22-production-safety-guards-quick-reconnect--orphan-cleanup)
-23. [Crash Recovery & Session Journal](#23-crash-recovery--session-journal)
-24. [Broadcast Command Bar (`Ctrl+Shift+B`)](#24-broadcast-command-bar-ctrlshiftb)
-25. [Saved Commands / Snippets & Autocomplete](#25-saved-commands--snippets--autocomplete)
-26. [Security Model & Defaults](#26-security-model--defaults)
-27. [Keyboard Shortcuts](#27-keyboard-shortcuts)
-28. [Logging, Diagnostics & Troubleshooting](#28-logging-diagnostics--troubleshooting)
-29. [License & Attribution](#29-license--attribution)
+19. [Encrypted Cloud Sync (OneDrive & Google Drive)](#19-encrypted-cloud-sync-onedrive--google-drive)
+20. [Plugins & TOFU SHA-256 Trust](#20-plugins--tofu-sha-256-trust)
+21. [Optional AI Helper (Disabled by Default)](#21-optional-ai-helper-disabled-by-default)
+22. [Themes, Custom Icon Themes & High-DPI](#22-themes-custom-icon-themes--high-dpi)
+23. [Production Safety Guards, Quick Reconnect & Orphan Cleanup](#23-production-safety-guards-quick-reconnect--orphan-cleanup)
+24. [Crash Recovery & Session Journal](#24-crash-recovery--session-journal)
+25. [Broadcast Command Bar (`Ctrl+Shift+B`)](#25-broadcast-command-bar-ctrlshiftb)
+26. [Saved Commands / Snippets & Autocomplete](#26-saved-commands--snippets--autocomplete)
+27. [Security Model & Defaults](#27-security-model--defaults)
+28. [Keyboard Shortcuts](#28-keyboard-shortcuts)
+29. [Logging, Diagnostics & Troubleshooting](#29-logging-diagnostics--troubleshooting)
+30. [License & Attribution](#30-license--attribution)
 
 ---
 
@@ -335,7 +336,21 @@ Available under **Tools → Team Sync (JSON)** and **`Ctrl+K`**:
 
 ---
 
-## 19. Plugins & TOFU SHA-256 Trust
+## 19. Encrypted Cloud Sync (OneDrive & Google Drive)
+
+Open via **Tools → Cloud Sync (OneDrive / Google Drive)...** or **`Ctrl+K`**.
+
+- **Zero-knowledge encryption (`.spbundle.enc`):** Encrypts sessions, folders, delete tombstones, snippets, tunnels, layouts, and optional already-encrypted Vault blobs locally with **AES-256-GCM + Argon2id** (`64 MiB`, `3` iterations, `4` lanes; AAD bound to format + version + KDF). Cloud providers never see hostnames, usernames, or passwords.
+- **Supported providers (OneDrive & Google Drive only):**
+  - **Local OneDrive / Google Drive Folder (Zero OAuth Setup):** Auto-detects synced OneDrive and Google Drive Desktop folders and writes `sync.spbundle.enc` atomically.
+  - **Microsoft OneDrive (`AppFolder` OAuth PKCE):** Public desktop OAuth 2.0 + PKCE (`Files.ReadWrite.AppFolder`, `offline_access`) using your Azure public client ID — zero embedded client secrets.
+  - **Google Drive (`drive.appdata` OAuth PKCE):** Public desktop OAuth 2.0 + PKCE scoped strictly to Google Drive's hidden application data folder (cannot read other Drive files).
+- **Safe defaults:** Passphrase is kept strictly in memory (never written to disk), plaintext `SessionData.Password` and CLI `-pw` flags are never exported, **`Include Encrypted Vault Keys`** is **OFF** by default, and OAuth refresh tokens are stored with Windows DPAPI (`CurrentUser`).
+- **Multi-device merge & 1-click restore:** Uses delete tombstones (`sync-tombstones.json`) so removed sessions do not resurrect, opens a **Conflict Resolution Dialog** (`Keep Local` / `Keep Cloud` / `Keep Both`) for true offline conflicts, supports opt-in **Auto-Sync on Save**, and provides **Restore Everything (New Laptop)** with automatic `.presync.bak` backups.
+
+---
+
+## 20. Plugins & TOFU SHA-256 Trust
 
 Open via **Tools → Plugins (TOFU Trust)...** or **`Ctrl+K`**.
 
@@ -345,7 +360,7 @@ Open via **Tools → Plugins (TOFU Trust)...** or **`Ctrl+K`**.
 
 ---
 
-## 20. Optional AI Helper (Disabled by Default)
+## 21. Optional AI Helper (Disabled by Default)
 
 Open via **Tools → AI Helper (Disabled by Default)...** or **`Ctrl+K`**.
 
@@ -356,7 +371,7 @@ Open via **Tools → AI Helper (Disabled by Default)...** or **`Ctrl+K`**.
 
 ---
 
-## 21. Themes, Custom Icon Themes & High-DPI
+## 22. Themes, Custom Icon Themes & High-DPI
 
 - **UI Themes (`View → Theme`):** **System (Windows)**, **Soft Light**, **Modern Dark**, and **Slate Blue** with Windows 11 dark title bars (`DwmSetWindowAttribute`) across main window and dialogs, dark `TabControl` headers, dark scrollbars (`DarkMode_Explorer`), and rounded corners.
 - **Terminal Colors (`Tools → Options → Advanced → Terminal Colors`):** Configure background/foreground/cursor colors with a wrapping DPI-safe picker. Clicking **Ok** automatically syncs `Colour0`, `Colour2`, and `Colour3` into saved PuTTY/KiTTY profiles so embedded terminals match your chosen theme seamlessly.
@@ -366,7 +381,7 @@ Open via **Tools → AI Helper (Disabled by Default)...** or **`Ctrl+K`**.
 
 ---
 
-## 22. Production Safety Guards, Quick Reconnect & Orphan Cleanup
+## 23. Production Safety Guards, Quick Reconnect & Orphan Cleanup
 
 - **Production Safety Guards:** Sessions tagged `PROD` (or named `prod`) show a tab accent strip and require explicit confirmation before multi-line paste, multi-line snippets, or AI text insertion.
 - **Quick Reconnect:** Press **`Enter`** inside a disconnected tab to reconnect immediately (with optional exponential-backoff auto-reconnect).
@@ -374,7 +389,7 @@ Open via **Tools → AI Helper (Disabled by Default)...** or **`Ctrl+K`**.
 
 ---
 
-## 23. Crash Recovery & Session Journal
+## 24. Crash Recovery & Session Journal
 
 SuperPutty Pro continuously tracks your workspace so crashes, power loss, or Windows Update restarts never wipe your open tabs.
 
@@ -386,7 +401,7 @@ SuperPutty Pro continuously tracks your workspace so crashes, power loss, or Win
 
 ---
 
-## 24. Broadcast Command Bar (`Ctrl+Shift+B`)
+## 25. Broadcast Command Bar (`Ctrl+Shift+B`)
 
 Toggle via **View → Broadcast Command Bar**, **`Ctrl+Shift+B`**, or **`Ctrl+K`**.
 
@@ -401,7 +416,7 @@ Toggle via **View → Broadcast Command Bar**, **`Ctrl+Shift+B`**, or **`Ctrl+K`
 
 ---
 
-## 25. Saved Commands / Snippets & Autocomplete
+## 26. Saved Commands / Snippets & Autocomplete
 
 Save frequently used commands once and run them in seconds across any tab.
 
@@ -417,7 +432,7 @@ Save frequently used commands once and run them in seconds across any tab.
 
 ---
 
-## 26. Security Model & Defaults
+## 27. Security Model & Defaults
 
 - **Zero CLI passwords by default:** `-pw`, `-pwfile`, `--password`, and `user:password@` URIs are stripped/blocked everywhere (legacy opt-in `-pw` toggle defaults to `false` with warning confirmation).
 - **DTD / XXE prohibition:** All XML readers enforce `DtdProcessing.Prohibit` and `XmlResolver = null`.
@@ -427,7 +442,7 @@ Save frequently used commands once and run them in seconds across any tab.
 
 ---
 
-## 27. Keyboard Shortcuts
+## 28. Keyboard Shortcuts
 
 | Shortcut | Action |
 |---|---|
@@ -447,7 +462,7 @@ Customize additional shortcuts in **Tools → Options → Shortcuts**.
 
 ---
 
-## 28. Logging, Diagnostics & Troubleshooting
+## 29. Logging, Diagnostics & Troubleshooting
 
 - **Log file:** `%TEMP%\SuperPuTTY.log` (rotating 1 MB log files, also viewable live via **View → Log Viewer**).
 - **Diagnostics:** Open **Help → About → Diagnostics** to see version, active theme, runtime, configured paths, and loaded assemblies.
@@ -460,7 +475,7 @@ Customize additional shortcuts in **Tools → Options → Shortcuts**.
 
 ---
 
-## 29. License & Attribution
+## 30. License & Attribution
 
 Licensed under the **MIT License** (see `License.txt`).
 
