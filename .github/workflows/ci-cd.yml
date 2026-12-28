@@ -210,6 +210,12 @@ jobs:
         shell: pwsh
         run: |
           $ver = "${{ needs.test.outputs.version }}"
+          $chocolateyPackage = Get-ChildItem "artifacts\superputty-pro.*.nupkg" -File |
+            Sort-Object Name |
+            Select-Object -Last 1
+          if (-not $chocolateyPackage) {
+            throw "Chocolatey package not found in artifacts."
+          }
           $notesFile = ".github/release-notes/v$ver.md"
           $whatsNew = ""
           if (Test-Path $notesFile) {
@@ -242,12 +248,15 @@ jobs:
           - **`SuperPutty-Pro-v__VER__-x64.msix`** — Store-ready MSIX (x64)
           - **`SuperPutty-Pro-v__VER__-arm64.msix`** — Store-ready MSIX (ARM64)
           - **`SuperPutty-Pro-v__VER__-winget-manifests.zip`** — Validated Winget multi-file manifests
-          - **`superputty-pro.__VER__.nupkg`** — Chocolatey package
+          - **`__CHOCO_PACKAGE__`** — Chocolatey package
           - **`SHA256SUMS.txt`** — SHA-256 checksums verified by CI and the built-in HTTPS auto-updater
 
           > **Note:** PuTTY (`putty.exe`) is **not** bundled. Install PuTTY separately (e.g., `winget install PuTTY.PuTTY` or from https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html) and select its path on first launch or in **Tools → Options**.
           '@
-          $body = $template.Replace('__VER__', $ver).Replace('__WHATS_NEW__', $whatsNew)
+          $body = $template.
+            Replace('__VER__', $ver).
+            Replace('__CHOCO_PACKAGE__', $chocolateyPackage.Name).
+            Replace('__WHATS_NEW__', $whatsNew)
           Set-Content -Path "artifacts-release-notes.md" -Value $body -Encoding utf8
 
       - name: Upload assets to GitHub Release
