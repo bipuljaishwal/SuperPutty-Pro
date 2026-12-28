@@ -43,6 +43,7 @@ namespace SuperPutty
         public static Func<System.Collections.Generic.IReadOnlyList<string>> VaultReferenceProvider { get; set; }
 
         private ComboBox comboVaultRef;
+        private ComboBox comboEnvironment;
         private SessionData Session;
         private String OldHostname;
         private bool isInitialized = false;
@@ -147,7 +148,33 @@ namespace SuperPutty
             this.toolTip.SetToolTip(this.textBoxExtraArgs,
                 "Note: -pw is blocked by default for security (enable in Options -> GUI -> Security only if needed). Prefer SSH keys / Pageant or a Vault Secret.");
 
-            int shiftDown = (comboVaultRef.Bottom + gap + 4) - this.buttonImageSelect.Top;
+            // Environment Tag row (DEV / STAGING / PROD) for Broadcast filtering & safety guards
+            int envRowTop = comboVaultRef.Bottom + gap;
+            var lblEnv = new Label
+            {
+                AutoSize = true,
+                Text = "Environment",
+                Font = new Font("Segoe UI", 9F),
+                Location = new Point(this.groupBoxFileTransferOptions.Left, envRowTop + 4)
+            };
+            comboEnvironment = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Location = new Point(Math.Max(comboLeft, lblEnv.Left + lblWidth), envRowTop),
+                Size = new Size(Math.Min(200, comboWidth), rowHeight - 2),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left
+            };
+            comboEnvironment.Items.AddRange(new object[] { "Auto-detect", "DEV", "STAGING", "PROD" });
+            var curEnv = EnvironmentVisuals.GetEnvironment(Session);
+            comboEnvironment.SelectedIndex = !string.IsNullOrWhiteSpace(Session.Tags)
+                ? (curEnv == SuperPutty.Core.Models.EnvironmentTag.Dev ? 1
+                    : curEnv == SuperPutty.Core.Models.EnvironmentTag.Staging ? 2
+                    : curEnv == SuperPutty.Core.Models.EnvironmentTag.Prod ? 3 : 0)
+                : 0;
+            this.toolTip.SetToolTip(comboEnvironment,
+                "Controls Broadcast Bar filtering (DEV / STAGING / PROD), colored tab bars, and PROD safety confirmations.");
+
+            int shiftDown = (comboEnvironment.Bottom + gap + 4) - this.buttonImageSelect.Top;
             if (shiftDown > 0)
             {
                 // buttonSave and buttonCancel are anchored Bottom|Right, so growing ClientSize.Height moves them down once.
@@ -158,6 +185,8 @@ namespace SuperPutty
 
             this.Controls.Add(lblVault);
             this.Controls.Add(comboVaultRef);
+            this.Controls.Add(lblEnv);
+            this.Controls.Add(comboEnvironment);
             SuperPutty.Gui.ModernTheme.ApplyTheme(this);
             UpdateExtraArgsHighlight();
 
@@ -238,6 +267,16 @@ namespace SuperPutty
             Session.VaultReferenceId = comboVaultRef != null && !string.IsNullOrWhiteSpace(comboVaultRef.Text)
                 ? comboVaultRef.Text.Trim()
                 : null;
+            if (comboEnvironment != null)
+            {
+                Session.Tags = comboEnvironment.SelectedIndex switch
+                {
+                    1 => "DEV",
+                    2 => "STAGING",
+                    3 => "PROD",
+                    _ => null
+                };
+            }
 
             if (this.protoTypesMap.ContainsKey(comboBoxProto.SelectedItem))
                 Session.Proto = (ConnectionProtocol)this.protoTypesMap[comboBoxProto.SelectedItem];

@@ -203,6 +203,11 @@ namespace SuperPuttyUnitTests
             Assert.AreEqual(1, result.Failed);
             Assert.AreEqual(11, result.Skipped);
             Assert.LessOrEqual(maxObservedInFlight, 10);
+
+            // Auto-detect environment tokens from session names without manual tags
+            Assert.AreEqual(EnvironmentTag.Prod, SuperPutty.Core.Security.SafetyGuardService.InferEnvironment(null, "2.OCI Servers/heavy-prod-Server"));
+            Assert.AreEqual(EnvironmentTag.Staging, SuperPutty.Core.Security.SafetyGuardService.InferEnvironment(null, "app-staging-01"));
+            Assert.AreEqual(EnvironmentTag.Dev, SuperPutty.Core.Security.SafetyGuardService.InferEnvironment(null, "sandbox_local_01"));
         }
 
         // ==================== Snippets & Autocomplete ====================

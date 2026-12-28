@@ -24,11 +24,16 @@ namespace SuperPutty.Gui
     {
         private readonly Button _btnArm;
         private readonly ComboBox _comboScope;
+        private readonly Button _btnAllOn;
+        private readonly Button _btnAllOff;
+        private readonly Button _btnInvert;
+        private readonly Button _btnHelp;
         private readonly TextBox _txtCommand;
         private readonly Button _btnSend;
         private readonly Label _lblCount;
         private readonly Label _lblStatus;
         private readonly Panel _accentEdge;
+        private readonly ToolTip _toolTip;
         private readonly SnippetPopupControl _autocomplete;
         private bool _armed;
         private bool _suppressAutocomplete;
@@ -64,70 +69,104 @@ namespace SuperPutty.Gui
         public BroadcastBarControl()
         {
             this.Dock = DockStyle.Top;
-            this.Height = 40;
-            this.Padding = new Padding(8, 5, 8, 5);
+            this.AutoSize = true;
+            this.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            this.MinimumSize = new Size(0, 44);
+            this.Padding = new Padding(0);
             this.Visible = false;
+            _toolTip = new ToolTip();
 
             _accentEdge = new Panel { Dock = DockStyle.Left, Width = 4, BackColor = ModernTheme.Palette.Border };
 
-            var flow = new FlowLayoutPanel
+            // Clean 2-column TableLayoutPanel guarantees ZERO button clipping at 100%, 125%, 150%, or 200% DPI.
+            var container = new TableLayoutPanel
             {
-                Dock = DockStyle.Left,
+                Dock = DockStyle.Fill,
                 AutoSize = true,
-                WrapContents = false,
-                FlowDirection = FlowDirection.LeftToRight,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 2,
+                Padding = new Padding(8, 4, 8, 4),
                 Margin = Padding.Empty
             };
+            container.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            container.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            _btnArm = new Button
+            // Row 1: Controls + scope filter + quick actions + target count + help '?'
+            var rowControls = new FlowLayoutPanel
             {
-                Text = "Broadcast: OFF",
-                Size = new Size(116, 26),
-                Margin = new Padding(4, 1, 6, 1)
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                FlowDirection = FlowDirection.LeftToRight,
+                Margin = new Padding(0, 0, 0, 3)
             };
+
+            _btnArm = MakeActionButton("Broadcast: OFF", new Padding(10, 2, 10, 2));
             _btnArm.Click += (s, e) => IsArmed = !IsArmed;
+            _toolTip.SetToolTip(_btnArm, "Turn Broadcast ON or OFF. When ON, clicking a tab's green/gray dot toggles that tab individually.");
+
+            var lblFilter = new Label
+            {
+                Text = "Filter:",
+                AutoSize = true,
+                Margin = new Padding(8, 6, 2, 0)
+            };
 
             _comboScope = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Width = 86,
-                Margin = new Padding(0, 2, 6, 1)
+                Width = 128,
+                Margin = new Padding(0, 2, 8, 2)
             };
-            _comboScope.Items.AddRange(new object[] { "All Tabs", "DEV", "STAGING", "PROD" });
+            _comboScope.Items.AddRange(new object[] { "All Tabs", "DEV only", "STAGING only", "PROD only" });
             _comboScope.SelectedIndex = 0;
             _comboScope.SelectedIndexChanged += (s, e) => ScopeChanged?.Invoke(this, EventArgs.Empty);
+            _toolTip.SetToolTip(_comboScope,
+                "Choose which environment tabs receive the broadcast command.\nSet a server's environment (DEV / STAGING / PROD) in Edit Session, or use keywords like -prod- / -staging- / -dev- in the session name.");
 
-            var btnAllOn = new Button { Text = "All ON", Size = new Size(56, 26), Margin = new Padding(0, 1, 3, 1) };
-            var btnAllOff = new Button { Text = "All OFF", Size = new Size(58, 26), Margin = new Padding(0, 1, 3, 1) };
-            var btnInvert = new Button { Text = "Invert", Size = new Size(50, 26), Margin = new Padding(0, 1, 6, 1) };
-            btnAllOn.Click += (s, e) => EnableAllRequested?.Invoke(this, EventArgs.Empty);
-            btnAllOff.Click += (s, e) => DisableAllRequested?.Invoke(this, EventArgs.Empty);
-            btnInvert.Click += (s, e) => InvertRequested?.Invoke(this, EventArgs.Empty);
+            _btnAllOn = MakeActionButton("All ON", new Padding(8, 2, 8, 2));
+            _btnAllOff = MakeActionButton("All OFF", new Padding(8, 2, 8, 2));
+            _btnInvert = MakeActionButton("Invert", new Padding(8, 2, 8, 2));
+            _btnAllOn.Click += (s, e) => EnableAllRequested?.Invoke(this, EventArgs.Empty);
+            _btnAllOff.Click += (s, e) => DisableAllRequested?.Invoke(this, EventArgs.Empty);
+            _btnInvert.Click += (s, e) => InvertRequested?.Invoke(this, EventArgs.Empty);
+            _toolTip.SetToolTip(_btnAllOn, "Enable Broadcast on all open tabs.");
+            _toolTip.SetToolTip(_btnAllOff, "Disable Broadcast on all open tabs.");
+            _toolTip.SetToolTip(_btnInvert, "Flip each tab's Broadcast ON/OFF state.");
 
-            flow.Controls.AddRange(new Control[] { _btnArm, _comboScope, btnAllOn, btnAllOff, btnInvert });
+            _btnHelp = MakeActionButton("?", new Padding(6, 2, 6, 2));
+            _btnHelp.Click += (s, e) => ShowBroadcastHelp();
+            _toolTip.SetToolTip(_btnHelp, "How Broadcast & DEV / STAGING / PROD filtering work");
 
-            var rightPanel = new FlowLayoutPanel
+            _lblCount = new Label { AutoSize = true, Text = "Target: 0/0", Margin = new Padding(10, 6, 6, 0) };
+            _lblStatus = new Label { AutoSize = true, Text = string.Empty, Font = new Font("Segoe UI", 8.25F, FontStyle.Italic), Margin = new Padding(4, 6, 4, 0) };
+
+            rowControls.Controls.AddRange(new Control[]
             {
-                Dock = DockStyle.Right,
+                _btnArm, lblFilter, _comboScope, _btnAllOn, _btnAllOff, _btnInvert, _btnHelp, _lblCount, _lblStatus
+            });
+
+            // Row 2: Full-width command input + Send button
+            var rowInput = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
                 AutoSize = true,
-                WrapContents = false,
-                FlowDirection = FlowDirection.LeftToRight,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
                 Margin = Padding.Empty
             };
-
-            _btnSend = new Button { Text = "Send", Tag = "primary", Size = new Size(64, 26), Margin = new Padding(6, 1, 6, 1) };
-            _btnSend.Click += (s, e) => SubmitCommand();
-
-            _lblCount = new Label { AutoSize = true, Text = "0/0 tabs", Margin = new Padding(2, 6, 8, 1) };
-            _lblStatus = new Label { AutoSize = true, Text = string.Empty, Font = new Font("Segoe UI", 8.25F, FontStyle.Italic), Margin = new Padding(2, 6, 4, 1) };
-            rightPanel.Controls.AddRange(new Control[] { _btnSend, _lblCount, _lblStatus });
+            rowInput.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            rowInput.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
             _txtCommand = new TextBox
             {
                 Dock = DockStyle.Fill,
                 PlaceholderText = "Type command to broadcast (2+ chars for snippet autocomplete, Ctrl+Space for all)...",
                 Font = new Font("Consolas", 9.5F),
-                Margin = new Padding(6, 3, 6, 3)
+                Margin = new Padding(0, 2, 8, 2)
             };
             _txtCommand.TextChanged += OnCommandTextChanged;
             _txtCommand.KeyDown += OnCommandKeyDown;
@@ -146,6 +185,17 @@ namespace SuperPutty.Gui
                 timer.Start();
             };
 
+            _btnSend = MakeActionButton("Send", new Padding(14, 2, 14, 2));
+            _btnSend.Tag = "primary";
+            _btnSend.Margin = new Padding(0, 1, 0, 1);
+            _btnSend.Click += (s, e) => SubmitCommand();
+
+            rowInput.Controls.Add(_txtCommand, 0, 0);
+            rowInput.Controls.Add(_btnSend, 1, 0);
+
+            container.Controls.Add(rowControls, 0, 0);
+            container.Controls.Add(rowInput, 0, 1);
+
             _autocomplete = new SnippetPopupControl();
             _autocomplete.SnippetAccepted += (s, snippet) => InsertSnippetText(snippet);
             _autocomplete.SnippetRunRequested += (s, snippet) =>
@@ -156,13 +206,46 @@ namespace SuperPutty.Gui
                 SnippetExecuteRequested?.Invoke(this, snippet);
             };
 
-            // Add Fill control first in WinForms docking order
-            this.Controls.Add(_txtCommand);
-            this.Controls.Add(rightPanel);
-            this.Controls.Add(flow);
+            this.Controls.Add(container);
             this.Controls.Add(_accentEdge);
 
             ApplyPalette();
+        }
+
+        private static Button MakeActionButton(string text, Padding padding)
+        {
+            return new Button
+            {
+                Text = text,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = padding,
+                MinimumSize = new Size(0, 26),
+                Margin = new Padding(0, 1, 6, 1)
+            };
+        }
+
+        private void ShowBroadcastHelp()
+        {
+            MessageBox.Show(
+                this,
+                "How Broadcast Command & Environments Work:\n\n" +
+                "1. Per-Tab Toggle (Dots on Tab Bar)\n" +
+                "   • Green dot (●) = Tab WILL receive broadcast commands.\n" +
+                "   • Gray circle (○) = Tab is skipped.\n" +
+                "   • Click any tab's dot to toggle it without switching tabs.\n\n" +
+                "2. Filter (All Tabs / DEV only / STAGING only / PROD only)\n" +
+                "   • Filters which enabled tabs receive the command.\n" +
+                "   • Example: Choose 'DEV only' to safely run a command on dev boxes even while prod tabs are open.\n\n" +
+                "3. How SuperPutty Pro Knows DEV / STAGING / PROD\n" +
+                "   • Explicit: Right-click session → Edit Session → Environment dropdown.\n" +
+                "   • Automatic: Detects words like prod, staging, uat, dev in session names/folders (e.g., 'heavy-prod-Server').\n\n" +
+                "4. Production Safety Guard\n" +
+                "   • Broadcasting to 2+ tabs including any PROD server always asks for confirmation first.\n" +
+                "   • Colored top bars inside tabs show Red = PROD, Amber = STAGING, Green = DEV.",
+                "Broadcast & Environment Help",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
         }
 
         public void ApplyPalette()

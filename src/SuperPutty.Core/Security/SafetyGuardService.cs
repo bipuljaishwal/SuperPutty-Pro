@@ -36,15 +36,31 @@ namespace SuperPutty.Core.Security
             if (!string.IsNullOrWhiteSpace(sessionId))
             {
                 string id = sessionId.ToLowerInvariant();
-                if (id.StartsWith("prod/") || id.Contains("/prod/") || id.Contains("production"))
+                if (id.StartsWith("prod/") || id.Contains("/prod/") || id.Contains("production") ||
+                    HasToken(id, "prod"))
                     return EnvironmentTag.Prod;
-                if (id.StartsWith("staging/") || id.Contains("/staging/") || id.StartsWith("stage/"))
+                if (id.StartsWith("staging/") || id.Contains("/staging/") || id.StartsWith("stage/") ||
+                    HasToken(id, "staging") || HasToken(id, "stage") || HasToken(id, "uat") || HasToken(id, "preprod"))
                     return EnvironmentTag.Staging;
-                if (id.StartsWith("dev/") || id.Contains("/dev/"))
+                if (id.StartsWith("dev/") || id.Contains("/dev/") ||
+                    HasToken(id, "dev") || HasToken(id, "sandbox"))
                     return EnvironmentTag.Dev;
             }
 
             return EnvironmentTag.Unspecified;
+        }
+
+        private static bool HasToken(string value, string token)
+        {
+            string[] parts = value.Split(new[] { '/', '\\', '-', '_', '.', ' ', '(', ')' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (string part in parts)
+            {
+                if (string.Equals(part, token, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public static SafetyDecision EvaluatePaste(EnvironmentTag env, string text)
