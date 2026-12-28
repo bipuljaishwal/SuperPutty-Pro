@@ -1440,32 +1440,50 @@ namespace SuperPutty
 
         private void OpenSftpPanel()
         {
+            SessionData activeSession = (this.DockPanel.ActiveDocument is ctlPuttyPanel active) ? active.Session : null;
+            OpenSftpForSession(activeSession);
+        }
+
+        public void OpenSftpForSession(SessionData session)
+        {
             if (sftpDockWindow == null || sftpDockWindow.IsDisposed)
             {
                 sftpDockWindow = new SftpDockWindow();
             }
             sftpDockWindow.AttachVault(GetActiveVault());
-            if (this.DockPanel.ActiveDocument is ctlPuttyPanel active && active.Session != null)
-            {
-                var resolved = ResolveEffectiveEndpoint(active.Session);
-                sftpDockWindow.PrefillConnection(resolved.Host, resolved.Port, resolved.Username, active.Session.LocalPath, active.Session.RemotePath);
-                sftpDockWindow.SelectVaultEntry(active.Session.VaultReferenceId);
-            }
             sftpDockWindow.Show(this.DockPanel, DockState.DockRight);
+
+            if (session != null)
+            {
+                var resolved = ResolveEffectiveEndpoint(session);
+                sftpDockWindow.LoadFromSession(
+                    resolved.Host,
+                    resolved.Port,
+                    resolved.Username,
+                    resolved.PublicKeyFile,
+                    session.LocalPath,
+                    session.RemotePath,
+                    session.VaultReferenceId,
+                    autoConnect: true);
+            }
         }
 
-        private (string Host, int Port, string Username, string PuttyProfile) ResolveEffectiveEndpoint(SessionData session)
+        private (string Host, int Port, string Username, string PuttyProfile, string PublicKeyFile) ResolveEffectiveEndpoint(SessionData session)
         {
             string host = session?.Host ?? string.Empty;
             int port = session != null && session.Port > 0 ? session.Port : 22;
             string user = session?.Username ?? string.Empty;
             string profile = session?.PuttySession ?? string.Empty;
+            string publicKeyFile = string.Empty;
 
             if (!string.IsNullOrWhiteSpace(profile))
             {
                 try
                 {
-                    using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\SimonTatham\PuTTY\Sessions\" + profile))
+                    Microsoft.Win32.RegistryKey key =
+                        Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\SimonTatham\PuTTY\Sessions\" + profile)
+                        ?? Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\SimonTatham\PuTTY\Sessions\" + Uri.EscapeDataString(profile));
+                    using (key)
                     {
                         if (key != null)
                         {
@@ -1476,13 +1494,14 @@ namespace SuperPutty
                             object regPort = key.GetValue("PortNumber");
                             if (regPort != null && string.IsNullOrWhiteSpace(session?.Host) && int.TryParse(regPort.ToString(), out int p) && p > 0)
                                 port = p;
+                            publicKeyFile = Convert.ToString(key.GetValue("PublicKeyFile")) ?? string.Empty;
                         }
                     }
                 }
                 catch { }
             }
 
-            return (host, port, user, profile);
+            return (host, port, user, profile, publicKeyFile);
         }
 
         private string FindPlinkExecutable()

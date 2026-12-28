@@ -120,38 +120,47 @@ namespace SuperPutty.Gui
             rowHost.Controls.Add(_userBox, 2, 0);
             rowHost.Controls.Add(_btnConnect, 3, 0);
 
-            // Sub-row 2: Vault dropdown | Key file + ... | Password / Passphrase
+            // Sub-row 2: Labeled Auth controls — Vault | Key + Browse | Pass
             var rowAuth = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 AutoSize = true,
-                ColumnCount = 4,
+                ColumnCount = 5,
                 Margin = Padding.Empty
             };
-            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38F));
-            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32F));
-            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 30F));
+            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36F));
+            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34F));
+            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
 
-            _vaultBox = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Margin = new Padding(0, 2, 4, 2) };
-            _keyBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "Key file (opt.)", Margin = new Padding(0, 2, 2, 2) };
+            _vaultBox = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Margin = new Padding(0, 2, 6, 2) };
+            var lblKey = new Label { Text = "Key:", AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = p.TextMuted, Margin = new Padding(0, 5, 3, 2) };
+            _keyBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "OpenSSH key (opt.)", Margin = new Padding(0, 2, 2, 2) };
             var btnBrowse = new Button
             {
-                Text = "…",
-                Dock = DockStyle.Fill,
+                Text = "Browse",
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8F),
+                Cursor = Cursors.Hand,
                 BackColor = p.SurfaceBg,
                 ForeColor = p.TextPrimary,
-                Margin = new Padding(0, 1, 4, 1)
+                Padding = new Padding(4, 0, 4, 0),
+                Margin = new Padding(0, 1, 6, 1)
             };
-            btnBrowse.FlatAppearance.BorderColor = p.Border;
+            btnBrowse.FlatAppearance.BorderSize = 1;
+            btnBrowse.FlatAppearance.BorderColor = p.BorderSoft;
+            btnBrowse.FlatAppearance.MouseOverBackColor = p.HoverBg;
             btnBrowse.Click += (s, e) => BrowseKey();
-            _passwordBox = new TextBox { Dock = DockStyle.Fill, UseSystemPasswordChar = true, PlaceholderText = "Pass / passph.", Margin = new Padding(0, 2, 0, 2) };
+            _passwordBox = new TextBox { Dock = DockStyle.Fill, UseSystemPasswordChar = true, PlaceholderText = "Password / passphrase", Margin = new Padding(0, 2, 0, 2) };
 
             rowAuth.Controls.Add(_vaultBox, 0, 0);
-            rowAuth.Controls.Add(_keyBox, 1, 0);
-            rowAuth.Controls.Add(btnBrowse, 2, 0);
-            rowAuth.Controls.Add(_passwordBox, 3, 0);
+            rowAuth.Controls.Add(lblKey, 1, 0);
+            rowAuth.Controls.Add(_keyBox, 2, 0);
+            rowAuth.Controls.Add(btnBrowse, 3, 0);
+            rowAuth.Controls.Add(_passwordBox, 4, 0);
 
             _connFields.Controls.Add(rowHost, 0, 0);
             _connFields.Controls.Add(rowAuth, 0, 1);
@@ -254,14 +263,88 @@ namespace SuperPutty.Gui
 
         public void PrefillConnection(string? host, int port, string? username, string? localPath = null, string? remotePath = null)
         {
-            if (string.IsNullOrWhiteSpace(_hostBox.Text) && !string.IsNullOrWhiteSpace(host))
-                _hostBox.Text = host;
-            if (port >= 1 && port <= 65535 && _portBox.Value == 22)
-                _portBox.Value = port;
-            if (string.IsNullOrWhiteSpace(_userBox.Text) && !string.IsNullOrWhiteSpace(username))
-                _userBox.Text = username;
-            if (!string.IsNullOrWhiteSpace(localPath)) _initialLocalDir = localPath;
-            if (!string.IsNullOrWhiteSpace(remotePath)) _initialRemoteDir = remotePath;
+            LoadFromSession(host, port, username, keyPath: null, localPath: localPath, remotePath: remotePath, vaultRefId: null, autoConnect: false);
+        }
+
+        /// <summary>
+        /// Loads a saved session (including PuTTY registry profile values) into the SFTP Browser,
+        /// replacing stale values when switching sessions, and automatically connects whenever
+        /// credentials (an unlocked Vault entry or a usable key file) are available.
+        /// </summary>
+        public void LoadFromSession(
+            string? host,
+            int port,
+            string? username,
+            string? keyPath,
+            string? localPath,
+            string? remotePath,
+            string? vaultRefId,
+            bool autoConnect)
+        {
+            bool alreadySameConnected = _session != null &&
+                _session.IsConnected &&
+                string.Equals(_hostBox.Text.Trim(), (host ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(_userBox.Text.Trim(), (username ?? string.Empty).Trim(), StringComparison.Ordinal);
+
+            if (alreadySameConnected) return;
+
+            if (!string.IsNullOrWhiteSpace(host)) _hostBox.Text = host.Trim();
+            _portBox.Value = (port >= 1 && port <= 65535) ? port : 22;
+            if (!string.IsNullOrWhiteSpace(username)) _userBox.Text = username.Trim();
+            if (!string.IsNullOrWhiteSpace(keyPath)) _keyBox.Text = keyPath.Trim();
+            _initialLocalDir = !string.IsNullOrWhiteSpace(localPath) ? localPath : null;
+            _initialRemoteDir = !string.IsNullOrWhiteSpace(remotePath) ? remotePath : null;
+
+            RefreshVaultEntries();
+            if (!string.IsNullOrWhiteSpace(vaultRefId) && _vaultBox.Items.Contains(vaultRefId))
+            {
+                _vaultBox.SelectedItem = vaultRefId;
+            }
+
+            if (!autoConnect || _session != null) return;
+
+            bool hasVaultReady = _vault != null && _vault.IsUnlocked && _vaultBox.SelectedIndex > 0;
+            bool hasKeyFile = !string.IsNullOrWhiteSpace(_keyBox.Text) && System.IO.File.Exists(_keyBox.Text.Trim());
+
+            if (string.IsNullOrWhiteSpace(_hostBox.Text) || string.IsNullOrWhiteSpace(_userBox.Text))
+            {
+                _connFields.Visible = true;
+                _btnToggleConn.Text = "▴ Hide";
+                SetConnectionVisual(false, "Saved session has no host/username — enter details to connect.", ModernTheme.Palette.TextSecondary);
+                return;
+            }
+
+            if (hasVaultReady)
+            {
+                _ = ToggleConnectAsync();
+                return;
+            }
+
+            if (hasKeyFile)
+            {
+                string kp = _keyBox.Text.Trim();
+                if (kp.EndsWith(".ppk", StringComparison.OrdinalIgnoreCase))
+                {
+                    _connFields.Visible = true;
+                    _btnToggleConn.Text = "▴ Hide";
+                    SetConnectionVisual(false, "PuTTY .ppk key detected — pick an OpenSSH key, unlock Vault, or enter password.", Color.FromArgb(217, 119, 6));
+                    return;
+                }
+                _ = ToggleConnectAsync();
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(vaultRefId) && (_vault == null || !_vault.IsUnlocked))
+            {
+                _connFields.Visible = true;
+                _btnToggleConn.Text = "▴ Hide";
+                SetConnectionVisual(false, $"Unlock Vault to auto-connect using '{vaultRefId}'.", Color.FromArgb(217, 119, 6));
+                return;
+            }
+
+            _connFields.Visible = true;
+            _btnToggleConn.Text = "▴ Hide";
+            SetConnectionVisual(false, $"Loaded {_userBox.Text}@{_hostBox.Text}:{_portBox.Value} — select Vault / key / password to connect.", ModernTheme.Palette.TextSecondary);
         }
 
         private void BrowseKey()
@@ -357,6 +440,8 @@ namespace SuperPutty.Gui
                 _session = session;
                 _passwordBox.Clear();
                 SetConnectionVisual(true, $"Connected: {user}@{host}:{port}", Color.FromArgb(16, 185, 129));
+                _connFields.Visible = false;
+                _btnToggleConn.Text = "▾ Connection";
                 await _sftpPanel.AttachAsync(session, _initialRemoteDir, _initialLocalDir);
             }
             catch (Exception ex)

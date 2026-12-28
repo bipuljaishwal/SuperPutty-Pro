@@ -99,17 +99,17 @@ namespace SuperPutty.Gui
             var localInner = new Panel { Dock = DockStyle.Fill, BackColor = p.SurfaceBg };
 
             var localBar = MakePaneHeader(p);
-            var btnLocalHome = MakeToolBtn("⌂", "Go to Windows user home folder", p);
+            var btnLocalHome = MakeToolBtn("⌂ Home", "Go to Windows user home folder", p);
             btnLocalHome.Click += (s, e) => LoadLocalDirectory(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-            var btnLocalUp = MakeToolBtn("↑", "Parent local folder", p);
+            var btnLocalUp = MakeToolBtn("↑ Up", "Parent local folder", p);
             btnLocalUp.Click += (s, e) =>
             {
                 var parent = Directory.GetParent(_currentLocalDir);
                 if (parent != null) LoadLocalDirectory(parent.FullName);
             };
-            var btnLocalRefresh = MakeToolBtn("⟳", "Refresh local folder", p);
+            var btnLocalRefresh = MakeToolBtn("⟳ Refresh", "Refresh local folder (F5)", p);
             btnLocalRefresh.Click += (s, e) => LoadLocalDirectory(_currentLocalDir);
-            var btnUploadSel = MakeToolBtn("↑ Upload", "Upload selected files/folders to remote", p);
+            var btnUploadSel = MakeAccentToolBtn("↑ Upload", "Upload selected files/folders to remote", p);
             btnUploadSel.Click += async (s, e) => await RunSafeAsync("Upload", UploadSelectedLocalAsync);
 
             localBar.Controls.AddRange(new Control[]
@@ -205,7 +205,7 @@ namespace SuperPutty.Gui
             var remoteInner = new Panel { Dock = DockStyle.Fill, BackColor = p.SurfaceBg };
 
             var remoteBar = MakePaneHeader(p);
-            var btnRemBack = MakeToolBtn("←", "Back in remote history", p);
+            var btnRemBack = MakeToolBtn("← Back", "Back in remote history", p);
             btnRemBack.Click += async (s, e) =>
             {
                 if (_remoteBackHistory.Count > 0)
@@ -214,9 +214,9 @@ namespace SuperPutty.Gui
                     await LoadRemoteDirectoryAsync(prev, pushHistory: false);
                 }
             };
-            var btnRemHome = MakeToolBtn("⌂", "Go to remote home directory", p);
+            var btnRemHome = MakeToolBtn("⌂ Home", "Go to remote home directory", p);
             btnRemHome.Click += async (s, e) => await LoadRemoteDirectoryAsync(_remoteHomeDir);
-            var btnRemUp = MakeToolBtn("↑", "Parent remote folder", p);
+            var btnRemUp = MakeToolBtn("↑ Up", "Parent remote folder", p);
             btnRemUp.Click += async (s, e) =>
             {
                 string trimmed = _currentRemoteDir.TrimEnd('/');
@@ -224,15 +224,15 @@ namespace SuperPutty.Gui
                 string parent = idx <= 0 ? "/" : trimmed.Substring(0, idx);
                 await LoadRemoteDirectoryAsync(parent);
             };
-            var btnRemRefresh = MakeToolBtn("⟳", "Refresh remote folder", p);
+            var btnRemRefresh = MakeToolBtn("⟳ Refresh", "Refresh remote folder (F5)", p);
             btnRemRefresh.Click += async (s, e) => await LoadRemoteDirectoryAsync(_currentRemoteDir, pushHistory: false);
-            var btnNewDir = MakeToolBtn("+Dir", "Create new remote folder", p);
+            var btnNewDir = MakeToolBtn("+ Folder", "Create new remote folder", p);
             btnNewDir.Click += async (s, e) => await RunSafeAsync("Create folder", CreateRemoteDirectoryPromptAsync);
-            var btnNewFile = MakeToolBtn("+File", "Create new empty remote file", p);
+            var btnNewFile = MakeToolBtn("+ File", "Create new empty remote file", p);
             btnNewFile.Click += async (s, e) => await RunSafeAsync("Create file", CreateRemoteFilePromptAsync);
-            var btnDownSel = MakeToolBtn("↓ Down", "Download selected remote items", p);
+            var btnDownSel = MakeAccentToolBtn("↓ Download", "Download selected remote items", p);
             btnDownSel.Click += async (s, e) => await RunSafeAsync("Download", DownloadSelectedRemoteAsync);
-            var btnDelSel = MakeToolBtn("Del", "Delete selected remote items", p);
+            var btnDelSel = MakeDangerToolBtn("Delete", "Delete selected remote items (Del)", p);
             btnDelSel.Click += async (s, e) => await RunSafeAsync("Delete", DeleteSelectedRemoteAsync);
 
             remoteBar.Controls.AddRange(new Control[]
@@ -1003,11 +1003,12 @@ namespace SuperPutty.Gui
         private void ResizeFileColumns(ListView lv, bool includePerms)
         {
             if (lv.Columns.Count < (includePerms ? 4 : 3)) return;
-            int avail = Math.Max(260, lv.ClientSize.Width - 6);
-            int sizeW = 72;
-            int modW = 114;
-            int modeW = includePerms ? 48 : 0;
-            int nameW = Math.Max(110, avail - sizeW - modW - modeW);
+            int sb = SystemInformation.VerticalScrollBarWidth + 4;
+            int avail = Math.Max(260, lv.ClientSize.Width - sb);
+            int sizeW = 70;
+            int modW = 118;
+            int modeW = includePerms ? 52 : 0;
+            int nameW = Math.Max(100, avail - sizeW - modW - modeW);
             lv.Columns[0].Width = nameW;
             lv.Columns[1].Width = sizeW;
             lv.Columns[2].Width = modW;
@@ -1017,14 +1018,15 @@ namespace SuperPutty.Gui
         private void ResizeQueueColumns()
         {
             if (_queueList.Columns.Count < 6) return;
-            int avail = Math.Max(300, _queueList.ClientSize.Width - 6);
-            int dirW = 30;
-            int progW = 74;
-            int spdW = 68;
-            int etaW = 46;
+            int sb = SystemInformation.VerticalScrollBarWidth + 4;
+            int avail = Math.Max(320, _queueList.ClientSize.Width - sb);
+            int dirW = 36;
+            int progW = 84;
+            int spdW = 72;
+            int etaW = 50;
             int rem = Math.Max(100, avail - dirW - progW - spdW - etaW);
             _queueList.Columns[0].Width = dirW;
-            _queueList.Columns[1].Width = (int)(rem * 0.52);
+            _queueList.Columns[1].Width = (int)(rem * 0.50);
             _queueList.Columns[2].Width = progW;
             _queueList.Columns[3].Width = spdW;
             _queueList.Columns[4].Width = etaW;
@@ -1107,16 +1109,39 @@ namespace SuperPutty.Gui
                 Text = text,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                MinimumSize = new Size(26, 22),
-                Padding = new Padding(4, 0, 4, 0),
+                MinimumSize = new Size(28, 24),
+                Padding = new Padding(5, 1, 5, 1),
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 8F),
-                BackColor = p.SurfaceBg,
+                Cursor = Cursors.Hand,
+                BackColor = p.SurfaceAltBg,
                 ForeColor = p.TextPrimary,
-                Margin = new Padding(1, 1, 2, 1)
+                Margin = new Padding(1, 1, 3, 1)
             };
-            b.FlatAppearance.BorderColor = p.Border;
+            b.FlatAppearance.BorderSize = 0;
+            b.FlatAppearance.MouseOverBackColor = p.HoverBg;
+            b.FlatAppearance.MouseDownBackColor = p.PressedBg;
             _toolTip.SetToolTip(b, tooltip);
+            return b;
+        }
+
+        private Button MakeAccentToolBtn(string text, string tooltip, ModernPalette p)
+        {
+            var b = MakeToolBtn(text, tooltip, p);
+            b.BackColor = p.IsDark ? Color.FromArgb(30, 58, 95) : Color.FromArgb(224, 238, 255);
+            b.ForeColor = p.IsDark ? Color.FromArgb(147, 197, 253) : Color.FromArgb(29, 78, 216);
+            b.Font = new Font("Segoe UI", 8F, FontStyle.Bold);
+            b.FlatAppearance.MouseOverBackColor = p.IsDark ? Color.FromArgb(37, 72, 118) : Color.FromArgb(199, 224, 255);
+            b.FlatAppearance.MouseDownBackColor = p.IsDark ? Color.FromArgb(25, 50, 84) : Color.FromArgb(174, 210, 255);
+            return b;
+        }
+
+        private Button MakeDangerToolBtn(string text, string tooltip, ModernPalette p)
+        {
+            var b = MakeToolBtn(text, tooltip, p);
+            b.ForeColor = Color.FromArgb(220, 53, 69);
+            b.FlatAppearance.MouseOverBackColor = p.IsDark ? Color.FromArgb(68, 28, 32) : Color.FromArgb(254, 226, 226);
+            b.FlatAppearance.MouseDownBackColor = p.IsDark ? Color.FromArgb(88, 32, 38) : Color.FromArgb(252, 199, 199);
             return b;
         }
 

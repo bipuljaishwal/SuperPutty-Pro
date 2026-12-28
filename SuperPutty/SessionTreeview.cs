@@ -459,7 +459,14 @@ namespace SuperPutty
         private void fileBrowserToolStripMenuItem_Click(object sender, EventArgs e)
         {
             SessionData session = (SessionData)treeView1.SelectedNode.Tag;
-            SuperPuTTY.OpenScpSession(session);
+            if (SuperPuTTY.MainForm != null && !SuperPuTTY.MainForm.IsDisposed)
+            {
+                SuperPuTTY.MainForm.OpenSftpForSession(session);
+            }
+            else
+            {
+                SuperPuTTY.OpenScpSession(session);
+            }
         }
 
         /// <summary>

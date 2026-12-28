@@ -1,3 +1,4 @@
+#nullable enable
 /*
  * Copyright (c) 2009 - 2023 Jim Radford https://www.jimradford.com/
  * Copyright (c) 2026 Bipul Jaishwal (SuperPutty Pro)
@@ -7,28 +8,68 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using SuperPutty.Core.Snippets;
 
 namespace SuperPutty.Gui
 {
     /// <summary>
-    /// Borderless, non-activating, owner-drawn autocomplete popup anchored beneath the
-    /// Broadcast Bar or Send Commands input box.
+    /// Borderless, strictly non-activating autocomplete popup (WS_EX_NOACTIVATE + SW_SHOWNOACTIVATE)
+    /// anchored beneath the Broadcast Bar or Send Commands input box. Never steals keyboard focus
+    /// away from the text box even when embedded PuTTY windows are hosted in the main form.
     /// </summary>
     public sealed class SnippetPopupControl : Form
     {
+        private const int WS_EX_NOACTIVATE = 0x08000000;
+        private const int WS_EX_TOOLWINDOW = 0x00000080;
+        private const int WS_EX_TOPMOST = 0x00000008;
+        private const int WM_MOUSEACTIVATE = 0x0021;
+        private const int MA_NOACTIVATE = 3;
+        private const int SW_SHOWNOACTIVATE = 4;
+        private const int SW_HIDE = 0;
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private const uint SWP_NOACTIVATE = 0x0010;
+        private const uint SWP_SHOWWINDOW = 0x0040;
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
         private readonly ListBox _list;
         private readonly Label _hint;
         private readonly Font _nameFont;
         private readonly Font _cmdFont;
         private readonly Font _badgeFont;
         private IReadOnlyList<SnippetSuggestion> _items = Array.Empty<SnippetSuggestion>();
+        private bool _isShown;
 
-        public event EventHandler<SnippetDefinition> SnippetAccepted;
-        public event EventHandler<SnippetDefinition> SnippetRunRequested;
+        public event EventHandler<SnippetDefinition>? SnippetAccepted;
+        public event EventHandler<SnippetDefinition>? SnippetRunRequested;
 
         protected override bool ShowWithoutActivation => true;
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
+                return cp;
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_MOUSEACTIVATE)
+            {
+                m.Result = (IntPtr)MA_NOACTIVATE;
+                return;
+            }
+            base.WndProc(ref m);
+        }
 
         public SnippetPopupControl()
         {
@@ -54,13 +95,20 @@ namespace SuperPutty.Gui
                 IntegralHeight = false
             };
             _list.DrawItem += OnDrawItem;
-            _list.Click += (s, e) => AcceptCurrent(runImmediately: false);
-            _list.DoubleClick += (s, e) => AcceptCurrent(runImmediately: true);
+            _list.MouseClick += (s, e) =>
+            {
+                int idx = _list.IndexFromPoint(e.Location);
+                if (idx >= 0 && idx < _items.Count)
+                {
+                    _list.SelectedIndex = idx;
+                    AcceptCurrent(runImmediately: false);
+                }
+            };
 
             _hint = new Label
             {
                 Dock = DockStyle.Bottom,
-                Height = 20,
+                Height = 22,
                 Text = "↑↓ Navigate  ·  Tab / Click Insert  ·  Shift+Enter Run  ·  Esc Close",
                 TextAlign = ContentAlignment.MiddleCenter,
                 Font = new Font("Segoe UI", 7.5F, FontStyle.Regular)
@@ -70,9 +118,9 @@ namespace SuperPutty.Gui
             this.Controls.Add(_hint);
         }
 
-        public bool HasSuggestions => this.Visible && _items.Count > 0;
+        public bool HasSuggestions => _isShown && this.Visible && _items.Count > 0;
 
-        public SnippetDefinition SelectedSnippet =>
+        public SnippetDefinition? SelectedSnippet =>
             (_list.SelectedIndex >= 0 && _list.SelectedIndex < _items.Count)
                 ? _items[_list.SelectedIndex].Snippet
                 : null;
@@ -82,7 +130,7 @@ namespace SuperPutty.Gui
             _items = suggestions ?? Array.Empty<SnippetSuggestion>();
             if (_items.Count == 0 || anchor == null || anchor.IsDisposed || !anchor.IsHandleCreated)
             {
-                Hide();
+                HidePopup();
                 return;
             }
 
@@ -107,35 +155,47 @@ namespace SuperPutty.Gui
             }
 
             int visibleRows = Math.Min(6, _items.Count);
-            this.Width = Math.Max(420, Math.Min(640, anchor.Width + 120));
-            this.Height = (visibleRows * _list.ItemHeight) + _hint.Height + 4;
+            int width = Math.Max(420, Math.Min(640, anchor.Width + 120));
+            int height = (visibleRows * _list.ItemHeight) + _hint.Height + 4;
 
             Point screenPt = anchor.PointToScreen(new Point(0, anchor.Height + 2));
             Screen screen = Screen.FromControl(anchor);
-            if (screenPt.Y + this.Height > screen.WorkingArea.Bottom)
+            if (screenPt.Y + height > screen.WorkingArea.Bottom)
             {
-                screenPt.Y = anchor.PointToScreen(new Point(0, 0)).Y - this.Height - 2;
+                screenPt.Y = anchor.PointToScreen(new Point(0, 0)).Y - height - 2;
             }
-            if (screenPt.X + this.Width > screen.WorkingArea.Right)
+            if (screenPt.X + width > screen.WorkingArea.Right)
             {
-                screenPt.X = Math.Max(screen.WorkingArea.Left, screen.WorkingArea.Right - this.Width);
+                screenPt.X = Math.Max(screen.WorkingArea.Left, screen.WorkingArea.Right - width);
             }
 
-            this.Location = screenPt;
-            if (!this.Visible)
+            if (!this.IsHandleCreated)
             {
-                Form owner = anchor.FindForm();
-                if (owner != null && !owner.IsDisposed)
-                {
-                    this.Show(owner);
-                }
-                else
-                {
-                    this.Show();
-                }
+                this.CreateHandle();
             }
-            this.BringToFront();
+
+            // Strictly non-activating Win32 positioning + reveal — NEVER steals focus from _txtCommand / PuTTY.
+            SetWindowPos(this.Handle, HWND_TOPMOST, screenPt.X, screenPt.Y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            if (!_isShown)
+            {
+                ShowWindow(this.Handle, SW_SHOWNOACTIVATE);
+                _isShown = true;
+            }
             _list.Invalidate();
+        }
+
+        public new void Hide()
+        {
+            HidePopup();
+        }
+
+        private void HidePopup()
+        {
+            if (this.IsHandleCreated && _isShown)
+            {
+                ShowWindow(this.Handle, SW_HIDE);
+            }
+            _isShown = false;
         }
 
         public void MoveSelection(int delta)
@@ -148,9 +208,9 @@ namespace SuperPutty.Gui
 
         public void AcceptCurrent(bool runImmediately)
         {
-            SnippetDefinition snippet = SelectedSnippet;
+            SnippetDefinition? snippet = SelectedSnippet;
             if (snippet == null) return;
-            Hide();
+            HidePopup();
             if (runImmediately)
             {
                 SnippetRunRequested?.Invoke(this, snippet);
@@ -161,7 +221,7 @@ namespace SuperPutty.Gui
             }
         }
 
-        private void OnDrawItem(object sender, DrawItemEventArgs e)
+        private void OnDrawItem(object? sender, DrawItemEventArgs e)
         {
             if (e.Index < 0 || e.Index >= _items.Count) return;
 
@@ -178,7 +238,6 @@ namespace SuperPutty.Gui
             int x = e.Bounds.Left + 10;
             int y = e.Bounds.Top + 4;
 
-            // Alias badge
             if (!string.IsNullOrWhiteSpace(s.Alias))
             {
                 string badge = s.Alias.ToUpperInvariant();
