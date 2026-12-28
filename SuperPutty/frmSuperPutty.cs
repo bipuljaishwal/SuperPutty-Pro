@@ -1315,7 +1315,7 @@ namespace SuperPutty
         private DynamicInventoryPanel dynamicInventoryPanel;
         private AiAssistantPanel aiAssistantPanel;
         private CredentialVaultPanel credentialVaultPanel;
-        private SftpDockWindow sftpDockWindow;
+        private readonly List<SftpDockWindow> openSftpTabs = new List<SftpDockWindow>();
         private TelemetryBarControl telemetryBar;
         private ToolStripMenuItem telemetryMenuItem;
         private SuperPutty.Security.Vault.AesGcmArgon2Vault activeVault;
@@ -1345,9 +1345,12 @@ namespace SuperPutty
             {
                 tunnelManagerPanel.RefreshVaultEntries();
             }
-            if (sftpDockWindow != null && !sftpDockWindow.IsDisposed)
+            foreach (SftpDockWindow sftpTab in openSftpTabs.ToArray())
             {
-                sftpDockWindow.RefreshVaultEntries();
+                if (sftpTab != null && !sftpTab.IsDisposed)
+                {
+                    sftpTab.RefreshVaultEntries();
+                }
             }
         }
 
@@ -1461,16 +1464,21 @@ namespace SuperPutty
 
         public void OpenSftpForSession(SessionData session)
         {
+            SftpDockWindow sftpTab = new SftpDockWindow();
+            sftpTab.FormClosed += (s, e) => openSftpTabs.Remove(sftpTab);
+            openSftpTabs.Add(sftpTab);
+
+            if (session != null && !string.IsNullOrWhiteSpace(session.SessionName))
+            {
+                sftpTab.SessionDisplayName = session.SessionName;
+            }
+
             this.SuspendLayout();
             try
             {
-                if (sftpDockWindow == null || sftpDockWindow.IsDisposed)
-                {
-                    sftpDockWindow = new SftpDockWindow();
-                }
-                sftpDockWindow.AttachVault(GetActiveVault());
-                sftpDockWindow.Show(this.DockPanel, DockState.Document);
-                sftpDockWindow.Activate();
+                sftpTab.AttachVault(GetActiveVault());
+                sftpTab.Show(this.DockPanel, DockState.Document);
+                sftpTab.Activate();
             }
             finally
             {
@@ -1480,7 +1488,11 @@ namespace SuperPutty
             if (session != null)
             {
                 var resolved = ResolveEffectiveEndpoint(session);
-                sftpDockWindow.LoadFromSession(
+                if (string.IsNullOrWhiteSpace(sftpTab.SessionDisplayName) && !string.IsNullOrWhiteSpace(resolved.Host))
+                {
+                    sftpTab.SessionDisplayName = resolved.Host;
+                }
+                sftpTab.LoadFromSession(
                     resolved.Host,
                     resolved.Port,
                     resolved.Username,

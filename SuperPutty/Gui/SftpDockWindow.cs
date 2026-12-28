@@ -42,6 +42,26 @@ namespace SuperPutty.Gui
         private SshNetSftpSession? _session;
         private string? _initialLocalDir;
         private string? _initialRemoteDir;
+        private string? _sessionDisplayName;
+
+        public string? SessionDisplayName
+        {
+            get => _sessionDisplayName;
+            set
+            {
+                _sessionDisplayName = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+                UpdateTabTitle();
+            }
+        }
+
+        private void UpdateTabTitle()
+        {
+            string label = !string.IsNullOrWhiteSpace(_sessionDisplayName)
+                ? _sessionDisplayName!
+                : _hostBox.Text.Trim();
+            this.TabText = string.IsNullOrWhiteSpace(label) ? "SFTP" : $"SFTP: {label}";
+            this.Text = string.IsNullOrWhiteSpace(label) ? "SFTP Browser" : $"SFTP — {label}";
+        }
 
         public SftpDockWindow()
         {
@@ -292,6 +312,7 @@ namespace SuperPutty.Gui
             if (alreadySameConnected) return;
 
             if (!string.IsNullOrWhiteSpace(host)) _hostBox.Text = host.Trim();
+            UpdateTabTitle();
             _portBox.Value = (port >= 1 && port <= 65535) ? port : 22;
             if (!string.IsNullOrWhiteSpace(username)) _userBox.Text = username.Trim();
             if (!string.IsNullOrWhiteSpace(keyPath)) _keyBox.Text = keyPath.Trim();
@@ -367,7 +388,7 @@ namespace SuperPutty.Gui
             _statusDot.BackColor = color;
             _statusLabel.Text = message;
             _statusLabel.ForeColor = connected ? Color.FromArgb(16, 185, 129) : color;
-            this.TabText = connected ? $"SFTP: {_hostBox.Text.Trim()}" : "SFTP";
+            UpdateTabTitle();
             _btnConnect.Text = connected ? "Disconnect" : "Connect";
             if (connected)
             {
