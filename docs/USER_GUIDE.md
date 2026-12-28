@@ -84,7 +84,7 @@ Existing `Sessions.XML` and layout XML files remain fully compatible.
 
 ## 3. Interface Overview, Docking & Layouts
 
-- **Single Modern Tab Bar:** Windows Terminal-style tab bar supporting rounded active tabs, hover states, close buttons, middle-click close, drag-to-reorder, `+` new tab button, quick-launch dropdown menu, and full **right-click tab context menu** (**Close**, **Close Others**, **Close Tabs to the Right**, **Close All**, **Rename Tab...**, **Duplicate Session**, **Open SFTP Browser**, **Reconnect Session / Refresh Window**, **Accept Broadcast Commands**, and **Copy Tab Title**).
+- **Single Modern Tab Bar:** Windows Terminal-style tab bar supporting rounded active tabs, hover states, hover tooltips (full tab title and `host:port`, plus `+` and `▾` controls), close buttons, middle-click close, drag-to-reorder, `+` new tab button, quick-launch dropdown menu, and full **right-click tab context menu** (**Close**, **Close Others**, **Close Tabs to the Right**, **Close All**, **Rename Tab...**, **Duplicate Session**, **Open SFTP Browser**, **Reconnect Session / Refresh Window**, **Accept Broadcast Commands**, and **Copy Tab Title**).
 - **Menu & Toolbars (Click-Through):** First click on `File`, `View`, `Tools`, `Help`, or toolbar buttons activates immediately even when focus was inside an embedded PuTTY terminal.
 - **Dockable Tool Windows:**
   - **Sessions** — Tree view of folders and sessions with instant search filter and folder icons
@@ -241,8 +241,8 @@ Open via **Tools → Credential Vault...** or **`Ctrl+K`**.
 - **Drag-and-drop key import/export:** Drag `.ppk` or `.pem` files directly onto the Vault list (or click **Import Key (.ppk/.pem)...**). Encrypted keys authenticate SSH.NET SFTP sessions in memory without writing decrypted keys to disk. Click **Export Key...** when you need to restore a key file.
 - **Entry management:** **Save**, **Edit...**, **Copy Ref ID**, **Copy Secret**, **Delete**, and **Lock Vault** (zeroes the master key from memory immediately).
 - **Session bindings:** Paste or pick a Reference ID in **Edit Session → Vault Secret** so SFTP, SSH Tunnel Manager, and Telemetry reuse credentials automatically.
-- **Vault Settings...:**
-  - **Unlock Mode:** *Master Password Only*, *Windows Hello Quick-Unlock (DPAPI + PIN/Biometric)*, or opt-in *Auto-Unlock on Windows Login (DPAPI CurrentUser)*.
+- **Vault Settings... (with Lockout Protection):**
+  - **Unlock Mode:** *Master Password Only*, *Windows Hello Quick-Unlock (DPAPI + PIN/Biometric)*, or opt-in *Auto-Unlock on Windows Login (DPAPI CurrentUser)*. Switching to *Master Password Only* prompts you to create a Master Password first if no Vault exists yet, and requires verifying your current Master Password before removing DPAPI quick-unlock keys so you can never lock yourself out.
   - **Auto-Lock:** Configurable idle timeout (`1`, `5`, `15`, `30 minutes`, or `Never`), lock immediately on Windows lock (`Win+L`) / logoff, and lock immediately on sleep/suspend.
   - **Key Rotation & Backups:** Rotate your Master Password (`ChangeMasterPassphrase`) and export/restore encrypted vault backups.
 
@@ -265,12 +265,13 @@ All active tunnels close automatically when the panel or application closes.
 
 Open via **Tools → SFTP Browser...** or **`Ctrl+K`**.
 
-- FileZilla-style dual-pane **local + remote** file browser powered by `SSH.NET` with session `LocalPath`/`RemotePath` prefill.
+- FileZilla-style dual-pane **local + remote** file browser powered by `SSH.NET` that opens as a **Document Tab** named **`SFTP: <SessionName>`** — open multiple SFTP tabs simultaneously for different servers with session `LocalPath`/`RemotePath` prefill.
+- **Responsive layout & smooth transitions:** Automatically switches to side-by-side panes when wide enough (`≥ 760px`) and stacks vertically on narrow windows.
 - **Auto-connect from saved sessions:** Right-clicking a session → **File Transfer** or opening **Tools → SFTP Browser** loads the session's `HostName`, `PortNumber`, `UserName`, `PublicKeyFile` (including PuTTY registry profiles), and `VaultReferenceId` automatically, connects when credentials are ready, and collapses the connection bar upon success.
 - **Auto-opens your remote home directory** (e.g., `/home/ubuntu`) instead of read-only `/` with **`⌂ Home`** buttons on both Local and Remote panes.
-- **Collapsible 2-row connection bar** (`Host | Port | User | Connect` and `Vault | Key file | Password`) with a live status dot and **`▴ Hide / ▾ Connect bar`** toggle so nothing clips even at narrow sidebar widths.
-- **Crisp folder/file icons & keyboard navigation:** GDI+ icons, responsive column sizing, drag-drop border highlights, `F5` refresh, `F2` rename, `Del` delete, `Backspace` parent, `Enter` open/upload, and **Open in Explorer**.
-- Authenticate via **key file**, **in-memory password**, or **Vault entry** (including zero-disk `PrivateKeyContent` blobs). When the Vault is locked, the dropdown reads `(Unlock Vault to pick)`.
+- **Collapsible 2-row connection bar** (`Host | Port | User | Connect` and `Vault | Unlock | Key file | Password`) with a live status dot and **`▴ Hide / ▾ Connection`** toggle so nothing clips even at narrow widths.
+- **Crisp folder/file icons & keyboard navigation:** GDI+ icons, responsive column sizing, directory symlink resolution, drag-drop border highlights, `F5` refresh, `F2` rename, `Del` delete, `Backspace` parent, `Enter` open/upload, and **Open in Explorer**.
+- **Inline Vault Unlock & smart entry feedback:** When the Vault is locked, an inline amber **`Unlock`** button appears right beside the Vault dropdown so you can unlock without leaving SFTP (refreshing all open SFTP tabs). When unlocked, picking a **`PrivateKeyPath`** fills the key path directly, **`PrivateKeyContent`** shows `(encrypted Vault key: <id>)` for zero-disk in-memory auth, and **`Password`/`Passphrase`/`ApiToken`** shows `••••• (from Vault: <id>)` without ever exposing plaintext secrets in a textbox.
 - **Bidirectional drag-and-drop** upload/download and recursive folder transfers.
 - **Graphical Live Transfer Queue:** Bounded concurrency, owner-drawn live progress bars (blue active, green completed, red failed), speed, ETA, cancel, retry, header activity counter, and overwrite **Conflict Dialog**.
 - **Error-safe operations:** Permission denied, missing path, and SSH errors show clear actionable status messages instead of crashing.
@@ -379,7 +380,7 @@ Toggle via **View → Broadcast Command Bar**, **`Ctrl+Shift+B`**, or **`Ctrl+K`
 - **Environment filter (`Filter:`):** Target **All Tabs**, **DEV only**, **STAGING only**, or **PROD only**.
   - Set each server's environment explicitly in **Edit Session → Environment** (`Auto-detect`, `DEV`, `STAGING`, `PROD`).
   - With `Auto-detect`, SuperPutty Pro recognizes environment tokens in tags and session names (e.g., `heavy-prod-Server` → `PROD`, `app-staging-01` → `STAGING`, `sandbox_local_01` → `DEV`).
-- **Quick actions & help:** **All ON**, **All OFF**, **Invert**, live target counter (`Target: 3/5`), last batch result summary, and **`?`** inline help explaining environment filtering.
+- **Quick actions & help:** **All ON**, **All OFF**, **Invert**, live target counter (`Target: 3/5`), last batch result summary, and a themed **`?`** Broadcast & Environment Help dialog with card-based visual guide.
 - **Smart `PROD` safety gating:** Broadcasting to multiple targets that include `PROD` shows a command preview and lets you opt in with **`"Don't ask again for simple single-line commands while Broadcast stays ON"`** (resets when Broadcast turns OFF or hides). Multi-line payloads and destructive/service-impacting commands (`rm -rf`, `reboot`, `shutdown`, `systemctl stop/restart`, etc.) **always** require confirmation.
 - **DPI-safe 2-row layout:** Wraps cleanly at `100%`, `125%`, `150%`, and `200%` display scaling without clipped buttons.
 
@@ -389,7 +390,7 @@ Toggle via **View → Broadcast Command Bar**, **`Ctrl+Shift+B`**, or **`Ctrl+K`
 
 Save frequently used commands once and run them in seconds across any tab.
 
-- **2-character autocomplete:** Start typing any 2+ characters in the **Broadcast Command Bar** or **Send Commands Toolbar** to pop up ranked matches by alias, name, command text, and frecency. Press **`Ctrl+Space`** anytime to show all snippets.
+- **2-character autocomplete (non-activating dropdown):** Start typing any 2+ characters in the **Broadcast Command Bar** or **Send Commands Toolbar** to pop up a smooth, native `ToolStripDropDown` suggestion list ranked by alias, name, command text, and frecency without stealing focus from your input box. Press **`Ctrl+Space`** anytime to show all snippets.
   - `Up` / `Down`: select suggestion
   - `Tab`: insert into input box
   - `Shift+Enter`: execute immediately

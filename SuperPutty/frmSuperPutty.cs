@@ -1464,7 +1464,10 @@ namespace SuperPutty
 
         public void OpenSftpForSession(SessionData session)
         {
-            SftpDockWindow sftpTab = new SftpDockWindow();
+            SftpDockWindow sftpTab = new SftpDockWindow
+            {
+                UnlockVaultRequested = OpenVaultUnlockAsync
+            };
             sftpTab.FormClosed += (s, e) => openSftpTabs.Remove(sftpTab);
             openSftpTabs.Add(sftpTab);
 

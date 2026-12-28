@@ -32,6 +32,7 @@ namespace SuperPutty.Gui
         private readonly TextBox _keyBox;
         private readonly TextBox _passwordBox;
         private readonly ComboBox _vaultBox;
+        private readonly Button _btnUnlockVault;
         private readonly Button _btnConnect;
         private readonly Button _btnToggleConn;
         private readonly Panel _statusDot;
@@ -43,6 +44,9 @@ namespace SuperPutty.Gui
         private string? _initialLocalDir;
         private string? _initialRemoteDir;
         private string? _sessionDisplayName;
+        private string? _vaultPopulatedKeyPath;
+
+        public Func<Task<bool>>? UnlockVaultRequested { get; set; }
 
         public string? SessionDisplayName
         {
@@ -141,21 +145,42 @@ namespace SuperPutty.Gui
             rowHost.Controls.Add(_userBox, 2, 0);
             rowHost.Controls.Add(_btnConnect, 3, 0);
 
-            // Sub-row 2: Labeled Auth controls — Vault | Key + Browse | Pass
+            // Sub-row 2: Labeled Auth controls — Vault | Unlock | Key + Browse | Pass
             var rowAuth = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 AutoSize = true,
-                ColumnCount = 5,
+                ColumnCount = 6,
                 Margin = Padding.Empty
             };
+            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32F));
+            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36F));
             rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34F));
-            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
+            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32F));
 
-            _vaultBox = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Margin = new Padding(0, 2, 6, 2) };
+            _vaultBox = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Margin = new Padding(0, 2, 4, 2) };
+            _vaultBox.SelectedIndexChanged += OnVaultSelectionChanged;
+
+            _btnUnlockVault = new Button
+            {
+                Text = "Unlock",
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8F, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                BackColor = p.IsDark ? Color.FromArgb(46, 40, 20) : Color.FromArgb(254, 243, 199),
+                ForeColor = p.IsDark ? Color.FromArgb(251, 191, 36) : Color.FromArgb(146, 64, 14),
+                Padding = new Padding(6, 0, 6, 0),
+                Margin = new Padding(0, 1, 8, 1),
+                Visible = false
+            };
+            _btnUnlockVault.FlatAppearance.BorderSize = 1;
+            _btnUnlockVault.FlatAppearance.BorderColor = Color.FromArgb(217, 119, 6);
+            _btnUnlockVault.Click += async (s, e) => await UnlockVaultInlineAsync();
+
             var lblKey = new Label { Text = "Key:", AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = p.TextMuted, Margin = new Padding(0, 5, 3, 2) };
             _keyBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "OpenSSH key (opt.)", Margin = new Padding(0, 2, 2, 2) };
             var btnBrowse = new Button
@@ -168,8 +193,8 @@ namespace SuperPutty.Gui
                 Cursor = Cursors.Hand,
                 BackColor = p.SurfaceBg,
                 ForeColor = p.TextPrimary,
-                Padding = new Padding(4, 0, 4, 0),
-                Margin = new Padding(0, 1, 6, 1)
+                Padding = new Padding(6, 0, 6, 0),
+                Margin = new Padding(0, 1, 10, 1)
             };
             btnBrowse.FlatAppearance.BorderSize = 1;
             btnBrowse.FlatAppearance.BorderColor = p.BorderSoft;
@@ -178,10 +203,11 @@ namespace SuperPutty.Gui
             _passwordBox = new TextBox { Dock = DockStyle.Fill, UseSystemPasswordChar = true, PlaceholderText = "Password / passphrase", Margin = new Padding(0, 2, 0, 2) };
 
             rowAuth.Controls.Add(_vaultBox, 0, 0);
-            rowAuth.Controls.Add(lblKey, 1, 0);
-            rowAuth.Controls.Add(_keyBox, 2, 0);
-            rowAuth.Controls.Add(btnBrowse, 3, 0);
-            rowAuth.Controls.Add(_passwordBox, 4, 0);
+            rowAuth.Controls.Add(_btnUnlockVault, 1, 0);
+            rowAuth.Controls.Add(lblKey, 2, 0);
+            rowAuth.Controls.Add(_keyBox, 3, 0);
+            rowAuth.Controls.Add(btnBrowse, 4, 0);
+            rowAuth.Controls.Add(_passwordBox, 5, 0);
 
             _connFields.Controls.Add(rowHost, 0, 0);
             _connFields.Controls.Add(rowAuth, 0, 1);
@@ -262,7 +288,8 @@ namespace SuperPutty.Gui
             string? selected = _vaultBox.SelectedIndex > 0 ? _vaultBox.SelectedItem?.ToString() : null;
             _vaultBox.Items.Clear();
             bool unlocked = _vault != null && _vault.IsUnlocked;
-            _vaultBox.Items.Add(unlocked ? "(No Vault entry)" : "(Unlock Vault to pick)");
+            _btnUnlockVault.Visible = _vault != null && !unlocked;
+            _vaultBox.Items.Add(unlocked ? "(No Vault entry)" : "(Vault locked)");
             if (unlocked)
             {
                 foreach (VaultEntrySummary entry in _vault!.ListEntries())
@@ -274,6 +301,88 @@ namespace SuperPutty.Gui
                 _vaultBox.SelectedItem = selected;
             else
                 _vaultBox.SelectedIndex = 0;
+        }
+
+        private async Task UnlockVaultInlineAsync()
+        {
+            if (UnlockVaultRequested == null) return;
+            if (await UnlockVaultRequested())
+            {
+                RefreshVaultEntries();
+                if (_session == null)
+                {
+                    SetConnectionVisual(false, "Vault unlocked — pick an entry or click Connect.", Color.FromArgb(16, 185, 129));
+                }
+            }
+        }
+
+        private void OnVaultSelectionChanged(object? sender, EventArgs e)
+        {
+            if (_vault == null || !_vault.IsUnlocked || _vaultBox.SelectedIndex <= 0)
+            {
+                if (_vaultPopulatedKeyPath != null &&
+                    string.Equals(_keyBox.Text, _vaultPopulatedKeyPath, StringComparison.Ordinal))
+                {
+                    _keyBox.Text = string.Empty;
+                }
+                _vaultPopulatedKeyPath = null;
+                _keyBox.PlaceholderText = "OpenSSH key (opt.)";
+                _passwordBox.PlaceholderText = "Password / passphrase";
+                return;
+            }
+
+            string? refId = _vaultBox.SelectedItem?.ToString();
+            if (string.IsNullOrEmpty(refId)) return;
+
+            var summary = System.Linq.Enumerable.FirstOrDefault(_vault.ListEntries(), x => string.Equals(x.ReferenceId, refId, StringComparison.OrdinalIgnoreCase));
+            if (summary == null) return;
+
+            // Never place decrypted secrets into a visible TextBox — populate non-secret paths directly
+            // and show crystal-clear placeholder & status indicators for encrypted keys and passwords.
+            if (summary.Kind == CredentialKind.PrivateKeyPath)
+            {
+                string? keyPath = _vault.GetSecretString(refId);
+                if (!string.IsNullOrWhiteSpace(keyPath))
+                {
+                    _keyBox.Text = keyPath;
+                    _vaultPopulatedKeyPath = keyPath;
+                }
+                _passwordBox.PlaceholderText = "Passphrase (optional)";
+                if (_session == null)
+                    SetConnectionVisual(false, $"Vault key path loaded from '{refId}' — click Connect.", Color.FromArgb(16, 185, 129));
+            }
+            else if (summary.Kind == CredentialKind.PrivateKeyContent)
+            {
+                if (_vaultPopulatedKeyPath != null &&
+                    string.Equals(_keyBox.Text, _vaultPopulatedKeyPath, StringComparison.Ordinal))
+                {
+                    _keyBox.Text = string.Empty;
+                }
+                _vaultPopulatedKeyPath = null;
+                _keyBox.PlaceholderText = $"(encrypted Vault key: {refId})";
+                _passwordBox.PlaceholderText = "Key passphrase (if any)";
+                if (_session == null)
+                    SetConnectionVisual(false, $"Ready — encrypted Vault key '{refId}' will authenticate in memory.", Color.FromArgb(16, 185, 129));
+            }
+            else
+            {
+                if (_vaultPopulatedKeyPath != null &&
+                    string.Equals(_keyBox.Text, _vaultPopulatedKeyPath, StringComparison.Ordinal))
+                {
+                    _keyBox.Text = string.Empty;
+                }
+                _vaultPopulatedKeyPath = null;
+                _keyBox.PlaceholderText = "OpenSSH key (opt.)";
+                _passwordBox.PlaceholderText = $"••••• (from Vault: {refId})";
+                if (_session == null)
+                {
+                    bool hasKey = !string.IsNullOrWhiteSpace(_keyBox.Text);
+                    string msg = hasKey
+                        ? $"Ready — Vault '{refId}' will be used as passphrase for the Key above (clear Key box to use as SSH password)."
+                        : $"Ready — Vault secret '{refId}' will authenticate on Connect.";
+                    SetConnectionVisual(false, msg, Color.FromArgb(16, 185, 129));
+                }
+            }
         }
 
         public void SelectVaultEntry(string? referenceId)

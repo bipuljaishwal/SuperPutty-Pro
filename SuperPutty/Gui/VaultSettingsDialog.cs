@@ -287,24 +287,37 @@ namespace SuperPutty.Gui
             using var dlg = new Form
             {
                 Text = "Set Vault Master Password",
-                FormBorderStyle = FormBorderStyle.FixedDialog,
+                FormBorderStyle = FormBorderStyle.Sizable,
                 StartPosition = FormStartPosition.CenterParent,
                 MaximizeBox = false,
                 MinimizeBox = false,
-                ClientSize = new Size(380, 185)
+                ShowInTaskbar = false,
+                MinimumSize = new Size(420, 250),
+                ClientSize = new Size(440, 260),
+                Font = new Font("Segoe UI", 9F)
+            };
+            var layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(16),
+                ColumnCount = 1,
+                AutoSize = true
             };
             var lblInfo = new Label
             {
                 Text = "Create a strong Master Password (min 8 chars). Store it safely — SuperPutty Pro cannot recover a lost Master Password.",
-                Location = new Point(16, 12),
-                Size = new Size(348, 36)
+                AutoSize = true,
+                MaximumSize = new Size(396, 0),
+                Margin = new Padding(0, 0, 0, 10)
             };
-            var lblNew = new Label { Text = "Master Password:", Location = new Point(16, 52), AutoSize = true };
-            var txtNew = new TextBox { UseSystemPasswordChar = true, Location = new Point(16, 72), Size = new Size(346, 24) };
-            var lblCfg = new Label { Text = "Confirm Password:", Location = new Point(16, 102), AutoSize = true };
-            var txtCfg = new TextBox { UseSystemPasswordChar = true, Location = new Point(16, 122), Size = new Size(346, 24) };
-            var btnOk = new Button { Text = "Create Vault", Tag = "primary", Location = new Point(176, 152), Size = new Size(96, 28) };
-            var btnCancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(280, 152), Size = new Size(82, 28) };
+            var lblNew = new Label { Text = "Master Password:", AutoSize = true, Margin = new Padding(0, 2, 0, 2) };
+            var txtNew = new TextBox { UseSystemPasswordChar = true, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8) };
+            var lblCfg = new Label { Text = "Confirm Password:", AutoSize = true, Margin = new Padding(0, 2, 0, 2) };
+            var txtCfg = new TextBox { UseSystemPasswordChar = true, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 12) };
+
+            var btns = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Margin = Padding.Empty };
+            var btnCancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Size = new Size(84, 30) };
+            var btnOk = new Button { Text = "Create Vault", Tag = "primary", Size = new Size(104, 30) };
 
             btnOk.Click += (s, e) =>
             {
@@ -331,7 +344,15 @@ namespace SuperPutty.Gui
                 }
             };
 
-            dlg.Controls.AddRange(new Control[] { lblInfo, lblNew, txtNew, lblCfg, txtCfg, btnOk, btnCancel });
+            btns.Controls.Add(btnCancel);
+            btns.Controls.Add(btnOk);
+            layout.Controls.Add(lblInfo);
+            layout.Controls.Add(lblNew);
+            layout.Controls.Add(txtNew);
+            layout.Controls.Add(lblCfg);
+            layout.Controls.Add(txtCfg);
+            layout.Controls.Add(btns);
+            dlg.Controls.Add(layout);
             dlg.AcceptButton = btnOk;
             dlg.CancelButton = btnCancel;
             ModernTheme.ApplyTheme(dlg);
@@ -343,21 +364,33 @@ namespace SuperPutty.Gui
             using var dlg = new Form
             {
                 Text = "Verify Master Password",
-                FormBorderStyle = FormBorderStyle.FixedDialog,
+                FormBorderStyle = FormBorderStyle.Sizable,
                 StartPosition = FormStartPosition.CenterParent,
                 MaximizeBox = false,
                 MinimizeBox = false,
-                ClientSize = new Size(400, 165)
+                ShowInTaskbar = false,
+                MinimumSize = new Size(420, 195),
+                ClientSize = new Size(450, 210),
+                Font = new Font("Segoe UI", 9F)
+            };
+            var layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(16),
+                ColumnCount = 1,
+                AutoSize = true
             };
             var lblInfo = new Label
             {
                 Text = "Before removing Windows Hello / Auto-Unlock, enter your current Master Password to confirm you will NOT be locked out.",
-                Location = new Point(16, 14),
-                Size = new Size(368, 40)
+                AutoSize = true,
+                MaximumSize = new Size(406, 0),
+                Margin = new Padding(0, 0, 0, 12)
             };
-            var txtPass = new TextBox { UseSystemPasswordChar = true, Location = new Point(16, 66), Size = new Size(366, 24) };
-            var btnOk = new Button { Text = "Verify & Save", Tag = "primary", Location = new Point(196, 114), Size = new Size(98, 28) };
-            var btnCancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(302, 114), Size = new Size(80, 28) };
+            var txtPass = new TextBox { UseSystemPasswordChar = true, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 14) };
+            var btns = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Margin = Padding.Empty };
+            var btnCancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Size = new Size(84, 30) };
+            var btnOk = new Button { Text = "Verify && Save", Tag = "primary", Size = new Size(110, 30) };
 
             btnOk.Click += (s, e) =>
             {
@@ -375,7 +408,12 @@ namespace SuperPutty.Gui
                 dlg.Close();
             };
 
-            dlg.Controls.AddRange(new Control[] { lblInfo, txtPass, btnOk, btnCancel });
+            btns.Controls.Add(btnCancel);
+            btns.Controls.Add(btnOk);
+            layout.Controls.Add(lblInfo);
+            layout.Controls.Add(txtPass);
+            layout.Controls.Add(btns);
+            dlg.Controls.Add(layout);
             dlg.AcceptButton = btnOk;
             dlg.CancelButton = btnCancel;
             ModernTheme.ApplyTheme(dlg);
