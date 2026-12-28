@@ -857,7 +857,7 @@ namespace SuperPutty
             // 
             this.notifyicon.ContextMenuStrip = this.notifyIconContextMenuStrip;
             this.notifyicon.Icon = ((System.Drawing.Icon)(resources.GetObject("notifyicon.Icon")));
-            this.notifyicon.Text = "SuperPuTTY";
+            this.notifyicon.Text = "SuperPutty Pro";
             this.notifyicon.MouseClick += new System.Windows.Forms.MouseEventHandler(this.notifyicon_MouseClick);
             // 
             // notifyIconContextMenuStrip
@@ -871,7 +871,7 @@ namespace SuperPutty
             // 
             this.exitSuperPuTTYToolStripMenuItem.Name = "exitSuperPuTTYToolStripMenuItem";
             this.exitSuperPuTTYToolStripMenuItem.Size = new System.Drawing.Size(160, 22);
-            this.exitSuperPuTTYToolStripMenuItem.Text = "Exit SuperPuTTY";
+            this.exitSuperPuTTYToolStripMenuItem.Text = "Exit SuperPutty Pro";
             this.exitSuperPuTTYToolStripMenuItem.Click += new System.EventHandler(this.exitSuperPuTTYToolStripMenuItem_Click);
             // 
             // sessionDetailToolStripMenuItem

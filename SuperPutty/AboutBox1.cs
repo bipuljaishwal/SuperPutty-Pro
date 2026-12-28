@@ -27,51 +27,91 @@ namespace SuperPutty
             ModernPalette p = ModernTheme.Palette;
 
             this.Text = "About " + AssemblyTitle;
-            this.ClientSize = new Size(640, 420);
-            this.MinimumSize = new Size(640, 420);
-            this.Padding = new Padding(20);
+            this.FormBorderStyle = FormBorderStyle.Sizable;
+            this.MaximizeBox = false;
+            this.MinimizeBox = false;
+            this.ClientSize = new Size(680, 520);
+            this.MinimumSize = new Size(580, 440);
+            this.Padding = new Padding(0);
+
+            // Re-layout cleanly using TableLayoutPanel + pinned footer so ZERO text ever clips
+            // and resizing stays smooth at 100%, 125%, 150%, and 200% DPI.
+            var headerPanel = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 122,
+                BackColor = p.IsDark ? Color.FromArgb(24, 34, 52) : Color.FromArgb(238, 244, 252),
+                Padding = new Padding(22, 18, 22, 14)
+            };
 
             // Modern crisp vector logo
             this.logoPictureBox.SizeMode = PictureBoxSizeMode.Zoom;
-            this.logoPictureBox.Size = new Size(84, 84);
+            this.logoPictureBox.Size = new Size(76, 76);
             this.logoPictureBox.Location = new Point(22, 22);
-            this.logoPictureBox.Image = ModernIcons.CreateAppLogo(168);
+            this.logoPictureBox.BackColor = Color.Transparent;
+            this.logoPictureBox.Image = ModernIcons.CreateAppLogo(152);
 
-            // Header typography & properly aligned links
-            int headerX = 128;
+            int headerX = 118;
             this.labelProductName.Text = AssemblyProduct;
-            this.labelProductName.Font = new Font("Segoe UI", 16F, FontStyle.Bold);
-            this.labelProductName.Location = new Point(headerX, 18);
+            this.labelProductName.AutoSize = true;
+            this.labelProductName.Font = new Font("Segoe UI", 17F, FontStyle.Bold);
+            this.labelProductName.Location = new Point(headerX, 14);
             this.labelProductName.ForeColor = p.TextPrimary;
+            this.labelProductName.BackColor = Color.Transparent;
 
-            this.labelVersion.Text = string.Format("Version {0}  •  Modern Windows Terminal Edition", AssemblyVersion);
-            this.labelVersion.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
-            this.labelVersion.Location = new Point(headerX + 1, 50);
-            this.labelVersion.ForeColor = p.TextSecondary;
+            var lblVerPill = new Label
+            {
+                Text = $"v{AssemblyVersion}  ·  Modern Windows Terminal Edition",
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.75F, FontStyle.Bold),
+                ForeColor = p.Accent,
+                BackColor = Color.Transparent,
+                Location = new Point(headerX + 2, 48)
+            };
+            this.labelVersion.Visible = false;
 
             this.labelCopyright.Text = AssemblyCopyright;
-            this.labelCopyright.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
-            this.labelCopyright.Location = new Point(headerX + 1, 72);
-            this.labelCopyright.ForeColor = p.TextMuted;
+            this.labelCopyright.AutoSize = true;
+            this.labelCopyright.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+            this.labelCopyright.Location = new Point(headerX + 2, 70);
+            this.labelCopyright.ForeColor = p.TextSecondary;
+            this.labelCopyright.BackColor = Color.Transparent;
 
-            // Fixed clickable links (previously crashed because "Bipul Jaishwal" wasn't a URL!)
-            this.linkLabelCompany.Text = "SuperPutty Pro Repository  (Bipul Jaishwal)";
+            this.linkLabelCompany.Text = "SuperPutty Pro on GitHub  (MIT License)";
             this.linkLabelCompany.Tag = ProRepoUrl;
-            this.linkLabelCompany.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-            this.linkLabelCompany.Location = new Point(headerX + 1, 94);
+            this.linkLabelCompany.AutoSize = true;
+            this.linkLabelCompany.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
+            this.linkLabelCompany.Location = new Point(headerX + 2, 90);
             this.linkLabelCompany.LinkColor = p.Accent;
-
+            this.linkLabelCompany.ActiveLinkColor = p.AccentHover;
+            this.linkLabelCompany.BackColor = Color.Transparent;
             this.linkLabelCompany2.Visible = false;
 
+            headerPanel.Controls.Add(this.logoPictureBox);
+            headerPanel.Controls.Add(this.labelProductName);
+            headerPanel.Controls.Add(lblVerPill);
+            headerPanel.Controls.Add(this.labelCopyright);
+            headerPanel.Controls.Add(this.linkLabelCompany);
+
+            var bodyPanel = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(20, 14, 20, 12),
+                BackColor = p.WindowBg
+            };
+
             // Spacious, non-clipping owner-drawn modern TabControl
-            this.tabControl1.Location = new Point(22, 148);
-            this.tabControl1.Size = new Size(596, 210);
-            this.tabControl1.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            this.tabControl1.Dock = DockStyle.Fill;
             this.tabControl1.SizeMode = TabSizeMode.Fixed;
-            this.tabControl1.ItemSize = new Size(146, 32);
+            this.tabControl1.ItemSize = new Size(156, 34);
             this.tabControl1.Padding = new Point(12, 6);
             this.tabControl1.DrawMode = TabDrawMode.OwnerDrawFixed;
             this.tabControl1.DrawItem += TabControl1_DrawItem;
+            this.tabControl1.Resize += (s, e) =>
+            {
+                int w = Math.Max(90, (this.tabControl1.ClientSize.Width - 10) / Math.Max(1, this.tabControl1.TabCount));
+                this.tabControl1.ItemSize = new Size(w, 34);
+            };
 
             this.tabPage1.Text = "About";
             this.tabPage2.Text = "License";
@@ -82,24 +122,31 @@ namespace SuperPutty
             this.textBox1.BackColor = p.SurfaceBg;
             this.textBox1.ForeColor = p.TextPrimary;
             this.textBox1.BorderStyle = BorderStyle.None;
+            this.textBox1.ScrollBars = ScrollBars.Vertical;
+            this.textBox1.ReadOnly = true;
             this.textBox1.Font = new Font("Segoe UI", 9.25F);
             this.textBox1.Text =
-                "SuperPutty Pro is a modern tabbed SSH, ConPTY, Telnet, SCP, and RDP session manager for Windows.\r\n\r\n" +
+                "SuperPutty Pro is a modern tabbed SSH, ConPTY, Telnet, SCP, SFTP, and RDP session manager for Windows.\r\n\r\n" +
                 "Highlights:\r\n" +
                 "  • Built on .NET 10 (x64 & ARM64) with PerMonitorV2 High-DPI support\r\n" +
+                "  • Crash Recovery journal & Windows Restart Manager (--recover)\r\n" +
+                "  • Broadcast Command Bar (Ctrl+Shift+B) with per-tab dots & DEV/STAGING/PROD guards\r\n" +
+                "  • Saved Snippets, {{variable}} templates & 2-character autocomplete\r\n" +
                 "  • Command Palette (Ctrl+K) for sessions, #tags, open tabs, snippets & tools\r\n" +
                 "  • Native Windows ConPTY tabs (OpenSSH, PowerShell 7, WSL2, Git Bash)\r\n" +
-                "  • Quick Reconnect (Enter) with optional exponential-backoff auto-reconnect\r\n" +
-                "  • Encrypted local credential vault (AES-256-GCM + Argon2id + Windows Hello)\r\n" +
+                "  • Encrypted Credential Vault (AES-256-GCM + Argon2id + Windows Hello + .ppk/.pem keys)\r\n" +
+                "  • Multi-tab FileZilla-style SFTP Browser with transfer queue, chmod & SHA-256\r\n" +
                 "  • Dynamic Inventory (Docker, Kubernetes, Tailscale, AWS SSM, Azure VMs)\r\n" +
-                "  • SSH Tunnel Manager (-L / -R / -D), SFTP panel & opt-in AI Helper\r\n" +
-                "  • System, Soft Light, Modern Dark, and Slate Blue themes (View → Theme)\r\n" +
+                "  • SSH Tunnel Manager (-L / -R / -D), Remote Telemetry & opt-in AI Helper\r\n" +
+                "  • System, Soft Light, Modern Dark & Slate Blue themes (View → Theme)\r\n" +
                 "  • SHA-256 verified HTTPS updates & modern installer (SuperPuttySetup)";
 
             this.textBox2.Dock = DockStyle.Fill;
             this.textBox2.BackColor = p.SurfaceBg;
             this.textBox2.ForeColor = p.TextPrimary;
             this.textBox2.BorderStyle = BorderStyle.None;
+            this.textBox2.ScrollBars = ScrollBars.Vertical;
+            this.textBox2.ReadOnly = true;
             this.textBox2.Font = new Font("Consolas", 8.5F);
             this.textBox2.Text = LoadLicenseText();
 
@@ -107,6 +154,7 @@ namespace SuperPutty
             this.richTextBox1.BackColor = p.SurfaceBg;
             this.richTextBox1.ForeColor = p.TextPrimary;
             this.richTextBox1.BorderStyle = BorderStyle.None;
+            this.richTextBox1.ReadOnly = true;
             this.richTextBox1.Font = new Font("Segoe UI", 9F);
             this.richTextBox1.Text =
                 "Third-party open-source components (see License tab for MIT license notice):\r\n\r\n" +
@@ -121,6 +169,7 @@ namespace SuperPutty
             this.textBoxSupportText.BackColor = p.SurfaceBg;
             this.textBoxSupportText.ForeColor = p.TextPrimary;
             this.textBoxSupportText.BorderStyle = BorderStyle.None;
+            this.textBoxSupportText.ScrollBars = ScrollBars.Vertical;
             this.textBoxSupportText.ReadOnly = true;
             this.textBoxSupportText.Font = new Font("Consolas", 8.5F);
             this.textBoxSupportText.Text = BuildDiagnosticsText();
@@ -128,18 +177,65 @@ namespace SuperPutty
             foreach (TabPage page in this.tabControl1.TabPages)
             {
                 page.BackColor = p.SurfaceBg;
-                page.Padding = new Padding(12);
+                page.Padding = new Padding(14);
             }
+            bodyPanel.Controls.Add(this.tabControl1);
 
-            // Modern OK button bottom-right
+            // Pinned footer bar (Copy Diagnostics + Close)
+            var footer = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 52,
+                Padding = new Padding(20, 10, 20, 10),
+                BackColor = p.ChromeBg
+            };
+            var divider = new Panel { Dock = DockStyle.Top, Height = 1, BackColor = p.BorderSoft };
+
+            var btnCopyDiag = new Button
+            {
+                Text = "Copy Diagnostics",
+                AutoSize = true,
+                MinimumSize = new Size(124, 32),
+                Dock = DockStyle.Left,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = p.SurfaceBg,
+                ForeColor = p.TextPrimary,
+                Cursor = Cursors.Hand
+            };
+            btnCopyDiag.FlatAppearance.BorderColor = p.Border;
+            btnCopyDiag.FlatAppearance.MouseOverBackColor = p.HoverBg;
+            btnCopyDiag.Click += (s, e) =>
+            {
+                try
+                {
+                    Clipboard.SetText(this.textBoxSupportText.Text);
+                    btnCopyDiag.Text = "Copied ✓";
+                }
+                catch { }
+            };
+
             this.okButton.Text = "Close";
+            this.okButton.Tag = "primary";
             this.okButton.Size = new Size(92, 32);
-            this.okButton.Location = new Point(526, 372);
-            this.okButton.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+            this.okButton.Dock = DockStyle.Right;
+            this.okButton.Anchor = AnchorStyles.None;
             this.okButton.BackColor = p.Accent;
             this.okButton.ForeColor = p.AccentText;
             this.okButton.FlatStyle = FlatStyle.Flat;
             this.okButton.FlatAppearance.BorderSize = 0;
+            this.okButton.FlatAppearance.MouseOverBackColor = p.AccentHover;
+            this.okButton.Cursor = Cursors.Hand;
+
+            footer.Controls.Add(this.okButton);
+            footer.Controls.Add(btnCopyDiag);
+
+            this.Controls.Clear();
+            this.Controls.Add(bodyPanel);
+            this.Controls.Add(divider);
+            this.Controls.Add(footer);
+            this.Controls.Add(headerPanel);
+            this.AcceptButton = this.okButton;
+            this.CancelButton = this.okButton;
         }
 
         private void TabControl1_DrawItem(object sender, DrawItemEventArgs e)

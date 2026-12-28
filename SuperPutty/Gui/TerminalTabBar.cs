@@ -233,16 +233,12 @@ namespace SuperPutty.Gui
 
             if (tabs.Count == 0)
             {
-                Rectangle emptyHint = new Rectangle(14, 0, Math.Max(0, plusBounds.Left - 20), Height);
-                using (SolidBrush dot = new SolidBrush(p.Accent))
-                {
-                    g.FillEllipse(dot, 14, Height / 2 - 3, 6, 6);
-                }
+                int hintX = dropBounds.Right + 14;
                 TextRenderer.DrawText(
                     g,
                     "No active sessions — click + to connect",
                     Font,
-                    new Rectangle(28, 0, Math.Max(0, Width - 120), Height),
+                    new Rectangle(hintX, 0, Math.Max(0, Width - hintX - 12), Height),
                     inactiveTabText,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
             }

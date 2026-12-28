@@ -2382,7 +2382,7 @@ namespace SuperPutty
         {
             if (this.DockPanel.ActiveDocument == null)
             {
-                this.Text = "SuperPuTTY";
+                this.Text = "SuperPutty Pro";
             }
             else
             {
