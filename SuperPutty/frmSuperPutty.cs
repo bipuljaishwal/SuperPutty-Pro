@@ -274,6 +274,10 @@ namespace SuperPutty
             broadcastBar = new BroadcastBarControl();
             broadcastBar.ArmedChanged += (s, e) =>
             {
+                if (!broadcastBar.IsArmed || !broadcastBar.Visible)
+                {
+                    prodBroadcastConfirmedForSession = false;
+                }
                 terminalTabBar.ShowBroadcastToggles = broadcastBar.Visible;
                 RefreshBroadcastTargetCounts();
             };
@@ -927,6 +931,7 @@ namespace SuperPutty
             }
             else
             {
+                prodBroadcastConfirmedForSession = false;
                 terminalTabBar?.Invalidate();
             }
         }
@@ -1013,9 +1018,18 @@ namespace SuperPutty
             }
 
             var safety = SuperPutty.Core.Productivity.BroadcastDispatcher.EvaluateSafety(targets, commandText);
-            if (!EnvironmentVisuals.ConfirmIfRequired(this, safety, "Confirm Broadcast Command — PROD"))
+            bool isHighRisk = SuperPutty.Core.Productivity.BroadcastDispatcher.IsHighRiskCommand(commandText);
+            if (safety.RequiresConfirmation && (isHighRisk || !prodBroadcastConfirmedForSession))
             {
-                return;
+                if (!EnvironmentVisuals.ConfirmBroadcast(
+                    this, safety, "Confirm Broadcast Command — PROD", commandText, isHighRisk, out bool suppressSimple))
+                {
+                    return;
+                }
+                if (suppressSimple)
+                {
+                    prodBroadcastConfirmedForSession = true;
+                }
             }
 
             string payload = appendNewline && !commandText.EndsWith("\r") && !commandText.EndsWith("\n")
@@ -1276,6 +1290,7 @@ namespace SuperPutty
         }
 
         private BroadcastBarControl broadcastBar;
+        private bool prodBroadcastConfirmedForSession;
         private ToolStripMenuItem broadcastMenuItem;
         private SnippetsPanel snippetsPanel;
         private SnippetPopupControl toolbarSnippetPopup;

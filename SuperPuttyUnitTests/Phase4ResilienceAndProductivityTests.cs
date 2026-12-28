@@ -208,6 +208,14 @@ namespace SuperPuttyUnitTests
             Assert.AreEqual(EnvironmentTag.Prod, SuperPutty.Core.Security.SafetyGuardService.InferEnvironment(null, "2.OCI Servers/heavy-prod-Server"));
             Assert.AreEqual(EnvironmentTag.Staging, SuperPutty.Core.Security.SafetyGuardService.InferEnvironment(null, "app-staging-01"));
             Assert.AreEqual(EnvironmentTag.Dev, SuperPutty.Core.Security.SafetyGuardService.InferEnvironment(null, "sandbox_local_01"));
+
+            // Smart PROD confirmation: simple single-line commands vs high-risk/multi-line
+            Assert.IsFalse(BroadcastDispatcher.IsHighRiskCommand("ls -la"));
+            Assert.IsFalse(BroadcastDispatcher.IsHighRiskCommand("uptime"));
+            Assert.IsFalse(BroadcastDispatcher.IsHighRiskCommand("df -h"));
+            Assert.IsTrue(BroadcastDispatcher.IsHighRiskCommand("rm -rf /tmp/foo"));
+            Assert.IsTrue(BroadcastDispatcher.IsHighRiskCommand("sudo systemctl restart nginx"));
+            Assert.IsTrue(BroadcastDispatcher.IsHighRiskCommand("echo a\necho b"));
         }
 
         // ==================== Snippets & Autocomplete ====================

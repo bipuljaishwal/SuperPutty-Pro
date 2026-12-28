@@ -285,15 +285,19 @@ namespace SuperPutty.Gui
             if (connected)
             {
                 _btnConnect.BackColor = p.SurfaceBg;
-                _btnConnect.ForeColor = Color.FromArgb(248, 113, 113);
+                _btnConnect.ForeColor = Color.FromArgb(220, 53, 69);
                 _btnConnect.FlatAppearance.BorderSize = 1;
-                _btnConnect.FlatAppearance.BorderColor = Color.FromArgb(248, 113, 113);
+                _btnConnect.FlatAppearance.BorderColor = Color.FromArgb(220, 53, 69);
+                _btnConnect.FlatAppearance.MouseOverBackColor = p.IsDark ? Color.FromArgb(68, 28, 32) : Color.FromArgb(254, 242, 242);
+                _btnConnect.FlatAppearance.MouseDownBackColor = p.IsDark ? Color.FromArgb(88, 32, 38) : Color.FromArgb(254, 226, 226);
             }
             else
             {
                 _btnConnect.BackColor = p.Accent;
                 _btnConnect.ForeColor = p.AccentText;
                 _btnConnect.FlatAppearance.BorderSize = 0;
+                _btnConnect.FlatAppearance.MouseOverBackColor = p.AccentHover;
+                _btnConnect.FlatAppearance.MouseDownBackColor = p.Accent;
             }
         }
 

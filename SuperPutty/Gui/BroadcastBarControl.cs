@@ -299,20 +299,38 @@ namespace SuperPutty.Gui
         private void UpdateVisualState(int targetedCount, int totalConnected, int prodTargeted)
         {
             ModernPalette p = ModernTheme.Palette;
+            _btnArm.FlatStyle = FlatStyle.Flat;
             if (!_armed)
             {
                 _btnArm.Text = "Broadcast: OFF";
                 _btnArm.BackColor = p.SurfaceBg;
                 _btnArm.ForeColor = p.TextSecondary;
+                _btnArm.FlatAppearance.BorderSize = 1;
+                _btnArm.FlatAppearance.BorderColor = p.Border;
+                _btnArm.FlatAppearance.MouseOverBackColor = p.HoverBg;
+                _btnArm.FlatAppearance.MouseDownBackColor = p.PressedBg;
                 _accentEdge.BackColor = p.Border;
                 return;
             }
 
             bool hasProd = prodTargeted > 0;
             _btnArm.Text = "Broadcast: ON";
-            _btnArm.BackColor = hasProd ? Color.FromArgb(196, 54, 54) : Color.FromArgb(202, 138, 4);
             _btnArm.ForeColor = Color.White;
-            _accentEdge.BackColor = hasProd ? Color.FromArgb(239, 68, 68) : Color.FromArgb(245, 158, 11);
+            _btnArm.FlatAppearance.BorderSize = 0;
+            if (hasProd)
+            {
+                _btnArm.BackColor = Color.FromArgb(196, 54, 54);
+                _btnArm.FlatAppearance.MouseOverBackColor = Color.FromArgb(165, 38, 38);
+                _btnArm.FlatAppearance.MouseDownBackColor = Color.FromArgb(136, 28, 28);
+                _accentEdge.BackColor = Color.FromArgb(239, 68, 68);
+            }
+            else
+            {
+                _btnArm.BackColor = Color.FromArgb(202, 138, 4);
+                _btnArm.FlatAppearance.MouseOverBackColor = Color.FromArgb(168, 112, 0);
+                _btnArm.FlatAppearance.MouseDownBackColor = Color.FromArgb(138, 92, 0);
+                _accentEdge.BackColor = Color.FromArgb(245, 158, 11);
+            }
         }
 
         private void OnCommandTextChanged(object sender, EventArgs e)
