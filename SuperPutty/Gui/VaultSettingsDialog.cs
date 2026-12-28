@@ -39,13 +39,14 @@ namespace SuperPutty.Gui
             _autoUnlockKeyPath = autoUnlockKeyPath;
 
             Text = "Credential Vault Settings";
-            FormBorderStyle = FormBorderStyle.FixedDialog;
+            FormBorderStyle = FormBorderStyle.Sizable;
             StartPosition = FormStartPosition.CenterParent;
             MaximizeBox = false;
             MinimizeBox = false;
             ShowInTaskbar = false;
             Font = new Font("Segoe UI", 9F);
-            ClientSize = new Size(520, 355);
+            MinimumSize = new Size(520, 345);
+            ClientSize = new Size(560, 370);
 
             var layout = new TableLayoutPanel
             {
@@ -121,7 +122,12 @@ namespace SuperPutty.Gui
                 WrapContents = true,
                 Padding = new Padding(0, 4, 0, 10)
             };
-            var btnChangePass = new Button { Text = "Change Master Password...", AutoSize = true, MinimumSize = new Size(165, 28) };
+            var btnChangePass = new Button
+            {
+                Text = _vault.VaultExists ? "Change Master Password..." : "Set Master Password...",
+                AutoSize = true,
+                MinimumSize = new Size(165, 28)
+            };
             var btnBackup = new Button { Text = "Backup Vault...", AutoSize = true, MinimumSize = new Size(110, 28) };
             var btnRestore = new Button { Text = "Restore Vault...", AutoSize = true, MinimumSize = new Size(110, 28) };
 
@@ -156,7 +162,14 @@ namespace SuperPutty.Gui
 
         private static void AddRow(TableLayoutPanel table, int row, string label, Control ctrl)
         {
-            var lbl = new Label { Text = label, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 6, 10, 6) };
+            var lbl = new Label
+            {
+                Text = label,
+                AutoSize = true,
+                MinimumSize = new Size(110, 0),
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, 6, 12, 6)
+            };
             ctrl.Margin = new Padding(0, 4, 0, 4);
             table.Controls.Add(lbl, 0, row);
             table.Controls.Add(ctrl, 1, row);
@@ -195,6 +208,35 @@ namespace SuperPutty.Gui
                 4 => 0,
                 _ => 15
             };
+
+            // Lockout protection: NEVER switch to Master Password Only without ensuring a Master Password
+            // actually exists (for new vaults) and is verified (before clearing DPAPI quick-unlock keys).
+            if (mode == VaultUnlockMode.MasterPasswordOnly)
+            {
+                if (!_vault.VaultExists)
+                {
+                    DialogResult setNow = MessageBox.Show(
+                        this,
+                        "You haven't created a Vault Master Password yet.\n\n" +
+                        "Set a Master Password now before enabling 'Master Password Only' mode?",
+                        "Set Master Password First",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button1);
+                    if (setNow != DialogResult.Yes || !PromptCreateMasterPassword())
+                    {
+                        return;
+                    }
+                }
+                else
+                {
+                    bool hasDpapiKey = new WindowsHelloVaultUnlock(_helloKeyPath).HasSealedKey || File.Exists(_autoUnlockKeyPath);
+                    if (hasDpapiKey && !PromptVerifyCurrentMasterPassword())
+                    {
+                        return;
+                    }
+                }
+            }
 
             SetPref("VaultUnlockMode", mode.ToString());
             SetPref("VaultIdleLockMinutes", idleMins.ToString());
@@ -240,11 +282,111 @@ namespace SuperPutty.Gui
             Close();
         }
 
+        private bool PromptCreateMasterPassword()
+        {
+            using var dlg = new Form
+            {
+                Text = "Set Vault Master Password",
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = FormStartPosition.CenterParent,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                ClientSize = new Size(380, 185)
+            };
+            var lblInfo = new Label
+            {
+                Text = "Create a strong Master Password (min 8 chars). Store it safely — SuperPutty Pro cannot recover a lost Master Password.",
+                Location = new Point(16, 12),
+                Size = new Size(348, 36)
+            };
+            var lblNew = new Label { Text = "Master Password:", Location = new Point(16, 52), AutoSize = true };
+            var txtNew = new TextBox { UseSystemPasswordChar = true, Location = new Point(16, 72), Size = new Size(346, 24) };
+            var lblCfg = new Label { Text = "Confirm Password:", Location = new Point(16, 102), AutoSize = true };
+            var txtCfg = new TextBox { UseSystemPasswordChar = true, Location = new Point(16, 122), Size = new Size(346, 24) };
+            var btnOk = new Button { Text = "Create Vault", Tag = "primary", Location = new Point(176, 152), Size = new Size(96, 28) };
+            var btnCancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(280, 152), Size = new Size(82, 28) };
+
+            btnOk.Click += (s, e) =>
+            {
+                if (txtNew.Text.Length < 8)
+                {
+                    MessageBox.Show(dlg, "Master Password must be at least 8 characters.", "Weak Password", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                if (txtNew.Text != txtCfg.Text)
+                {
+                    MessageBox.Show(dlg, "Passwords do not match.", "Mismatch", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                try
+                {
+                    _vault.InitializeNew(txtNew.Text);
+                    MessageBox.Show(dlg, "Vault created and unlocked with your new Master Password.", "Vault Ready", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    dlg.DialogResult = DialogResult.OK;
+                    dlg.Close();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(dlg, "Could not create vault: " + ex.Message, "Vault Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            };
+
+            dlg.Controls.AddRange(new Control[] { lblInfo, lblNew, txtNew, lblCfg, txtCfg, btnOk, btnCancel });
+            dlg.AcceptButton = btnOk;
+            dlg.CancelButton = btnCancel;
+            ModernTheme.ApplyTheme(dlg);
+            return dlg.ShowDialog(this) == DialogResult.OK;
+        }
+
+        private bool PromptVerifyCurrentMasterPassword()
+        {
+            using var dlg = new Form
+            {
+                Text = "Verify Master Password",
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                StartPosition = FormStartPosition.CenterParent,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                ClientSize = new Size(400, 165)
+            };
+            var lblInfo = new Label
+            {
+                Text = "Before removing Windows Hello / Auto-Unlock, enter your current Master Password to confirm you will NOT be locked out.",
+                Location = new Point(16, 14),
+                Size = new Size(368, 40)
+            };
+            var txtPass = new TextBox { UseSystemPasswordChar = true, Location = new Point(16, 66), Size = new Size(366, 24) };
+            var btnOk = new Button { Text = "Verify & Save", Tag = "primary", Location = new Point(196, 114), Size = new Size(98, 28) };
+            var btnCancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(302, 114), Size = new Size(80, 28) };
+
+            btnOk.Click += (s, e) =>
+            {
+                // Probe with a separate read-only vault instance so the live unlocked vault is never disturbed.
+                var probe = new AesGcmArgon2Vault(_vault.VaultFilePath);
+                bool ok = probe.UnlockWithPassphrase(txtPass.Text);
+                probe.Lock();
+                if (!ok)
+                {
+                    MessageBox.Show(dlg, "Incorrect Master Password. Quick-unlock was NOT removed so you stay safe from lockout.",
+                        "Verification Failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                dlg.DialogResult = DialogResult.OK;
+                dlg.Close();
+            };
+
+            dlg.Controls.AddRange(new Control[] { lblInfo, txtPass, btnOk, btnCancel });
+            dlg.AcceptButton = btnOk;
+            dlg.CancelButton = btnCancel;
+            ModernTheme.ApplyTheme(dlg);
+            return dlg.ShowDialog(this) == DialogResult.OK;
+        }
+
         private void ChangeMasterPassword()
         {
             if (!_vault.VaultExists)
             {
-                MessageBox.Show(this, "Create the vault first before changing its password.", "Vault", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                PromptCreateMasterPassword();
                 return;
             }
 
