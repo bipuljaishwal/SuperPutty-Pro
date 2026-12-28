@@ -266,9 +266,13 @@ All active tunnels close automatically when the panel or application closes.
 Open via **Tools → SFTP Browser...** or **`Ctrl+K`**.
 
 - FileZilla-style dual-pane **local + remote** file browser powered by `SSH.NET` with session `LocalPath`/`RemotePath` prefill.
-- Authenticate via **key file**, **in-memory password**, or **Vault entry** (including zero-disk `PrivateKeyContent` blobs).
+- **Auto-opens your remote home directory** (e.g., `/home/ubuntu`) instead of read-only `/` with **`⌂` Home** buttons on both Local and Remote panes.
+- **Collapsible 2-row connection bar** (`Host | Port | User | Connect` and `Vault | Key file | Password`) with a live status dot and **`▴ Hide / ▾ Connect bar`** toggle so nothing clips even at narrow sidebar widths.
+- **Crisp folder/file icons & keyboard navigation:** GDI+ icons, responsive column sizing, drag-drop border highlights, `F5` refresh, `F2` rename, `Del` delete, `Backspace` parent, `Enter` open/upload, and **Open in Explorer**.
+- Authenticate via **key file**, **in-memory password**, or **Vault entry** (including zero-disk `PrivateKeyContent` blobs). When the Vault is locked, the dropdown reads `(Unlock Vault to pick)`.
 - **Bidirectional drag-and-drop** upload/download and recursive folder transfers.
-- **Live Transfer Queue:** Bounded concurrency, live progress, transfer speed, ETA, cancel, retry, and overwrite **Conflict Dialog**.
+- **Graphical Live Transfer Queue:** Bounded concurrency, owner-drawn live progress bars (blue active, green completed, red failed), speed, ETA, cancel, retry, header activity counter, and overwrite **Conflict Dialog**.
+- **Error-safe operations:** Permission denied, missing path, and SSH errors show clear actionable status messages instead of crashing.
 - **Remote file permissions (`chmod`):** Right-click any remote file or directory to inspect and update POSIX octal/rwx permissions.
 - **SHA-256 verification:** Automatic integrity check on uploads (up to 64 MB) and checksum reporting on downloads.
 - Double-click a remote file (or right-click → **Edit Locally & Auto-Upload**) to edit locally with automatic re-upload on save.
