@@ -2356,31 +2356,33 @@ summary:focus-visible {
 }
 
 
-/* New Hero Product Art & Showcase Gallery / Trailer */
-.hero-art-stage {
-  display: flex;
+/* Microsoft Store badge alignment & Showcase Gallery / Trailer */
+.store-badge-link {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-height: 440px;
+  line-height: 0;
+  border-radius: 8px;
+  transition: transform 160ms ease, filter 160ms ease;
 }
 
-.hero-art-card {
-  position: relative;
-  width: 100%;
-  max-width: 660px;
-  border-radius: 20px;
-  overflow: hidden;
-  background: #020b1f;
-  border: 1px solid rgba(115, 196, 255, 0.28);
-  box-shadow: 0 28px 70px rgba(2, 8, 22, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
-  aspect-ratio: 16 / 9;
-}
-
-.hero-art-card img {
+.store-badge-link img {
   display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  width: 200px;
+  height: auto;
+}
+
+.store-badge-link:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.04);
+}
+
+.store-badge-link:focus-visible {
+  outline: 3px solid rgba(115, 196, 255, 0.7);
+  outline-offset: 3px;
+}
+
+.hero-actions {
+  align-items: center;
 }
 
 .showcase-section {
@@ -2488,12 +2490,6 @@ summary:focus-visible {
   aspect-ratio: 16 / 8.5;
   object-fit: cover;
   border-radius: 7px;
-}
-
-@media (max-width: 960px) {
-  .hero-art-stage {
-    min-height: 0;
-  }
 }
 
 @media (max-width: 720px) {

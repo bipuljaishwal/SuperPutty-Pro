@@ -64,9 +64,8 @@
           </p>
 
           <div class="hero-actions">
-            <a class="button button-primary button-large" href="https://apps.microsoft.com/detail/9NFXVMH6J4D9" target="_blank" rel="noreferrer">
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg>
-              Get it from Microsoft Store
+            <a class="store-badge-link" href="https://get.microsoft.com/installer/download/9NFXVMH6J4D9?referrer=appbadge" target="_self" aria-label="Download SuperPutty Pro from the Microsoft Store">
+              <img src="https://get.microsoft.com/images/en-us%20light.svg" width="200" alt="Download from the Microsoft Store">
             </a>
             <a class="button button-ghost button-large" href="https://github.com/bipuljaishwal/SuperPutty-Pro/releases/latest" target="_blank" rel="noreferrer">
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 18v3h14v-3"/></svg>
@@ -82,17 +81,85 @@
           </div>
         </div>
 
-        <div class="workspace-stage hero-art-stage" data-reveal data-reveal-delay="1" aria-label="SuperPutty Pro product showcase">
+        <div class="workspace-stage" data-reveal data-reveal-delay="1" aria-label="SuperPutty Pro workspace preview">
           <div class="stage-aura" aria-hidden="true"></div>
-          <div class="hero-art-card">
-            <img
-              src="assets/hero-showcase.webp"
-              alt="SuperPutty Pro — glass terminal emblem alongside server rack, SFTP folder, and encrypted vault lock"
-              width="1600"
-              height="900"
-              fetchpriority="high"
-              decoding="async"
-            >
+          <div class="workspace-window">
+            <div class="window-titlebar">
+              <div class="window-brand">
+                <img src="assets/app-icon.png" alt="" width="20" height="20" style="border-radius:5px;">
+                <span>SuperPutty Pro</span>
+              </div>
+              <div class="window-controls" aria-hidden="true"><span></span><span></span><span></span></div>
+            </div>
+
+            <div class="workspace-toolbar">
+              <span class="toolbar-segment active">Sessions</span>
+              <span class="toolbar-segment">Tunnels</span>
+              <span class="toolbar-segment">SFTP</span>
+              <span class="toolbar-command">Ctrl+K&nbsp;&nbsp; Search everything</span>
+            </div>
+
+            <div class="workspace-tabs">
+              <span><i class="status-dot green"></i>prod-api-01</span>
+              <span class="selected"><i class="status-dot blue"></i>ops-shell</span>
+              <span><i class="status-dot amber"></i>staging-web</span>
+              <b>+</b>
+            </div>
+
+            <div class="workspace-body">
+              <aside class="workspace-sidebar">
+                <div class="sidebar-label">WORKSPACE</div>
+                <div class="sidebar-item active"><span>⌁</span> Sessions <small>12</small></div>
+                <div class="sidebar-item"><span>⌘</span> Snippets <small>8</small></div>
+                <div class="sidebar-item"><span>◇</span> Tunnels <small>3</small></div>
+                <div class="sidebar-item"><span>⇄</span> SFTP Queue <small>2</small></div>
+                <div class="sidebar-divider"></div>
+                <div class="sidebar-label">SECURITY</div>
+                <div class="vault-status"><span>●</span> Vault unlocked</div>
+              </aside>
+
+              <div class="terminal-pane">
+                <div class="terminal-head">
+                  <span>admin@ops-shell</span>
+                  <div><i></i> 22 ms</div>
+                </div>
+                <pre><code><span class="prompt">admin@ops-shell</span> <span class="path">~/platform</span> $ kubectl get pods
+NAME                         READY   STATUS    AGE
+api-gateway-7d9f             1/1     Running   18d
+payments-worker-58d          1/1     Running   12d
+auth-service-b7e8            1/1     Running   9d
+
+<span class="prompt">admin@ops-shell</span> <span class="path">~/platform</span> $ uptime
+ 11:48:22 up 41 days,  4:19, load: 0.42, 0.37, 0.31
+
+<span class="prompt">admin@ops-shell</span> <span class="path">~/platform</span> $ <span class="cursor"></span></code></pre>
+
+                <div class="broadcast-bar">
+                  <span class="broadcast-pill">Broadcast: OFF</span>
+                  <span class="broadcast-command">Type a command or press Ctrl+Space for snippets</span>
+                  <button type="button" tabindex="-1">Send</button>
+                </div>
+              </div>
+
+              <aside class="telemetry-rail">
+                <div class="metric-card">
+                  <div><span>CPU</span><b>24%</b></div>
+                  <svg viewBox="0 0 120 36" aria-hidden="true"><path d="M0 28 L12 25 L24 29 L36 17 L48 22 L60 12 L72 16 L84 8 L96 13 L108 6 L120 10"/></svg>
+                </div>
+                <div class="metric-card">
+                  <div><span>Memory</span><b>61%</b></div>
+                  <div class="metric-progress"><i style="width:61%"></i></div>
+                </div>
+                <div class="metric-card">
+                  <div><span>Disk</span><b>38%</b></div>
+                  <div class="metric-progress purple"><i style="width:38%"></i></div>
+                </div>
+                <div class="health-card">
+                  <span class="health-icon">✓</span>
+                  <div><b>All systems healthy</b><small>Last check just now</small></div>
+                </div>
+              </aside>
+            </div>
           </div>
 
           <div class="floating-card floating-security" aria-hidden="true">
