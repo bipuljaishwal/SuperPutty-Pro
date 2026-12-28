@@ -107,11 +107,26 @@ namespace SuperPutty
             this.tabControl1.Padding = new Point(12, 6);
             this.tabControl1.DrawMode = TabDrawMode.OwnerDrawFixed;
             this.tabControl1.DrawItem += TabControl1_DrawItem;
-            this.tabControl1.Resize += (s, e) =>
+            bool updatingTabWidths = false;
+            void UpdateTabWidths()
             {
-                int w = Math.Max(90, (this.tabControl1.ClientSize.Width - 10) / Math.Max(1, this.tabControl1.TabCount));
-                this.tabControl1.ItemSize = new Size(w, 34);
-            };
+                if (updatingTabWidths || this.IsDisposed || this.tabControl1.IsDisposed || this.tabControl1.TabCount == 0) return;
+                updatingTabWidths = true;
+                try
+                {
+                    int w = Math.Max(90, (this.tabControl1.Width - 12) / this.tabControl1.TabCount);
+                    if (this.tabControl1.ItemSize.Width != w || this.tabControl1.ItemSize.Height != 34)
+                    {
+                        this.tabControl1.ItemSize = new Size(w, 34);
+                    }
+                }
+                finally
+                {
+                    updatingTabWidths = false;
+                }
+            }
+            this.Shown += (s, e) => UpdateTabWidths();
+            this.Resize += (s, e) => UpdateTabWidths();
 
             this.tabPage1.Text = "About";
             this.tabPage2.Text = "License";
