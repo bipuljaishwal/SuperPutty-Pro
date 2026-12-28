@@ -23,90 +23,119 @@ namespace SuperPutty
         {
             InitializeComponent();
             ModernTheme.ApplyTheme(this);
-            this.HandleCreated += (s, e) => ModernTheme.ApplyDwmWindowStyle(this, ModernTheme.Palette.IsDark);
+            ModernTheme.ApplyDwmWindowStyle(this, ModernTheme.Palette.IsDark);
             ModernPalette p = ModernTheme.Palette;
 
-            this.Text = "About " + AssemblyTitle;
+            this.Text = "About " + AssemblyProduct;
             this.FormBorderStyle = FormBorderStyle.Sizable;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
-            this.ClientSize = new Size(680, 520);
-            this.MinimumSize = new Size(580, 440);
+            this.ShowInTaskbar = false;
+            this.AutoScaleMode = AutoScaleMode.Dpi;
+            this.ClientSize = new Size(800, 610);
+            this.MinimumSize = new Size(700, 520);
             this.Padding = new Padding(0);
+            this.Font = new Font("Segoe UI", 9F);
 
-            // Re-layout cleanly using TableLayoutPanel + pinned footer so ZERO text ever clips
-            // and resizing stays smooth at 100%, 125%, 150%, and 200% DPI.
             var headerPanel = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 122,
+                Height = 164,
                 BackColor = p.IsDark ? Color.FromArgb(24, 34, 52) : Color.FromArgb(238, 244, 252),
-                Padding = new Padding(22, 18, 22, 14)
+                Padding = Padding.Empty
+            };
+            headerPanel.Paint += (s, e) =>
+            {
+                using var gradient = new System.Drawing.Drawing2D.LinearGradientBrush(
+                    headerPanel.ClientRectangle,
+                    Color.FromArgb(18, 27, 40),
+                    p.IsDark ? Color.FromArgb(27, 62, 96) : Color.FromArgb(32, 78, 126),
+                    System.Drawing.Drawing2D.LinearGradientMode.Horizontal);
+                e.Graphics.FillRectangle(gradient, headerPanel.ClientRectangle);
+                using var line = new Pen(Color.FromArgb(96, 255, 255, 255));
+                e.Graphics.DrawLine(line, 0, headerPanel.Height - 1, headerPanel.Width, headerPanel.Height - 1);
             };
 
-            // Modern crisp vector logo
             this.logoPictureBox.SizeMode = PictureBoxSizeMode.Zoom;
-            this.logoPictureBox.Size = new Size(76, 76);
-            this.logoPictureBox.Location = new Point(22, 22);
+            this.logoPictureBox.Size = new Size(98, 98);
+            this.logoPictureBox.Location = new Point(28, 28);
             this.logoPictureBox.BackColor = Color.Transparent;
-            this.logoPictureBox.Image = ModernIcons.CreateAppLogo(152);
+            this.logoPictureBox.Image = ModernIcons.CreateAppLogo(196);
 
-            int headerX = 118;
+            int headerX = 148;
             this.labelProductName.Text = AssemblyProduct;
             this.labelProductName.AutoSize = true;
-            this.labelProductName.Font = new Font("Segoe UI", 17F, FontStyle.Bold);
-            this.labelProductName.Location = new Point(headerX, 14);
-            this.labelProductName.ForeColor = p.TextPrimary;
+            this.labelProductName.Font = new Font("Segoe UI", 22F, FontStyle.Bold);
+            this.labelProductName.Location = new Point(headerX, 22);
+            this.labelProductName.ForeColor = Color.White;
             this.labelProductName.BackColor = Color.Transparent;
 
-            var lblVerPill = new Label
+            var tagline = new Label
             {
-                Text = $"v{AssemblyVersion}  ·  Modern Windows Terminal Edition",
+                Text = "A premium Windows workspace for SSH, ConPTY, SFTP, RDP and modern infrastructure.",
                 AutoSize = true,
-                Font = new Font("Segoe UI", 8.75F, FontStyle.Bold),
-                ForeColor = p.Accent,
+                Font = new Font("Segoe UI", 9.5F),
+                ForeColor = Color.FromArgb(211, 225, 242),
                 BackColor = Color.Transparent,
-                Location = new Point(headerX + 2, 48)
+                Location = new Point(headerX + 2, 66)
             };
             this.labelVersion.Visible = false;
 
             this.labelCopyright.Text = AssemblyCopyright;
             this.labelCopyright.AutoSize = true;
             this.labelCopyright.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
-            this.labelCopyright.Location = new Point(headerX + 2, 70);
-            this.labelCopyright.ForeColor = p.TextSecondary;
+            this.labelCopyright.Location = new Point(headerX + 2, 137);
+            this.labelCopyright.ForeColor = Color.FromArgb(161, 182, 207);
             this.labelCopyright.BackColor = Color.Transparent;
 
-            this.linkLabelCompany.Text = "SuperPutty Pro on GitHub  (MIT License)";
+            this.linkLabelCompany.Text = "Open source on GitHub";
             this.linkLabelCompany.Tag = ProRepoUrl;
             this.linkLabelCompany.AutoSize = true;
-            this.linkLabelCompany.Font = new Font("Segoe UI", 8.75F, FontStyle.Regular);
-            this.linkLabelCompany.Location = new Point(headerX + 2, 90);
-            this.linkLabelCompany.LinkColor = p.Accent;
-            this.linkLabelCompany.ActiveLinkColor = p.AccentHover;
+            this.linkLabelCompany.Font = new Font("Segoe UI", 8.75F, FontStyle.Underline);
+            this.linkLabelCompany.Location = new Point(550, 137);
+            this.linkLabelCompany.LinkColor = Color.FromArgb(133, 198, 255);
+            this.linkLabelCompany.ActiveLinkColor = Color.White;
+            this.linkLabelCompany.VisitedLinkColor = Color.FromArgb(133, 198, 255);
             this.linkLabelCompany.BackColor = Color.Transparent;
             this.linkLabelCompany2.Visible = false;
 
+            var versionBadge = CreateHeroBadge(
+                $"v{AssemblyVersion}",
+                Color.FromArgb(38, 112, 183),
+                new Point(headerX + 2, 94));
+            var architectureBadge = CreateHeroBadge(
+                Environment.Is64BitProcess ? "64-bit native" : "32-bit native",
+                Color.FromArgb(34, 148, 104),
+                new Point(headerX + 108, 94));
+            var assuranceBadge = CreateHeroBadge(
+                "SHA-256 updates",
+                Color.FromArgb(101, 91, 179),
+                new Point(headerX + 230, 94));
+
             headerPanel.Controls.Add(this.logoPictureBox);
             headerPanel.Controls.Add(this.labelProductName);
-            headerPanel.Controls.Add(lblVerPill);
+            headerPanel.Controls.Add(tagline);
             headerPanel.Controls.Add(this.labelCopyright);
             headerPanel.Controls.Add(this.linkLabelCompany);
+            headerPanel.Controls.Add(versionBadge);
+            headerPanel.Controls.Add(architectureBadge);
+            headerPanel.Controls.Add(assuranceBadge);
 
             var bodyPanel = new Panel
             {
                 Dock = DockStyle.Fill,
-                Padding = new Padding(20, 14, 20, 12),
+                Padding = new Padding(18, 14, 18, 12),
                 BackColor = p.WindowBg
             };
 
-            // Spacious, non-clipping owner-drawn modern TabControl
             this.tabControl1.Dock = DockStyle.Fill;
             this.tabControl1.SizeMode = TabSizeMode.Fixed;
-            this.tabControl1.ItemSize = new Size(156, 34);
-            this.tabControl1.Padding = new Point(12, 6);
+            this.tabControl1.ItemSize = new Size(150, 38);
+            this.tabControl1.Padding = new Point(14, 8);
             this.tabControl1.DrawMode = TabDrawMode.OwnerDrawFixed;
             this.tabControl1.DrawItem += TabControl1_DrawItem;
+            this.tabControl1.BackColor = p.WindowBg;
+            this.tabControl1.ForeColor = p.TextPrimary;
             bool updatingTabWidths = false;
             void UpdateTabWidths()
             {
@@ -115,9 +144,9 @@ namespace SuperPutty
                 try
                 {
                     int w = Math.Max(90, (this.tabControl1.Width - 12) / this.tabControl1.TabCount);
-                    if (this.tabControl1.ItemSize.Width != w || this.tabControl1.ItemSize.Height != 34)
+                    if (this.tabControl1.ItemSize.Width != w || this.tabControl1.ItemSize.Height != 38)
                     {
-                        this.tabControl1.ItemSize = new Size(w, 34);
+                        this.tabControl1.ItemSize = new Size(w, 38);
                     }
                 }
                 finally
@@ -133,28 +162,7 @@ namespace SuperPutty
             this.tabPage3.Text = "Acknowledgements";
             this.tabPage4.Text = "Diagnostics";
 
-            this.textBox1.Dock = DockStyle.Fill;
-            this.textBox1.BackColor = p.SurfaceBg;
-            this.textBox1.ForeColor = p.TextPrimary;
-            this.textBox1.BorderStyle = BorderStyle.None;
-            this.textBox1.ScrollBars = ScrollBars.Vertical;
-            this.textBox1.ReadOnly = true;
-            this.textBox1.Font = new Font("Segoe UI", 9.25F);
-            this.textBox1.Text =
-                "SuperPutty Pro is a modern tabbed SSH, ConPTY, Telnet, SCP, SFTP, and RDP session manager for Windows.\r\n\r\n" +
-                "Highlights:\r\n" +
-                "  • Built on .NET 10 (x64 & ARM64) with PerMonitorV2 High-DPI support\r\n" +
-                "  • Crash Recovery journal & Windows Restart Manager (--recover)\r\n" +
-                "  • Broadcast Command Bar (Ctrl+Shift+B) with per-tab dots & DEV/STAGING/PROD guards\r\n" +
-                "  • Saved Snippets, {{variable}} templates & 2-character autocomplete\r\n" +
-                "  • Command Palette (Ctrl+K) for sessions, #tags, open tabs, snippets & tools\r\n" +
-                "  • Native Windows ConPTY tabs (OpenSSH, PowerShell 7, WSL2, Git Bash)\r\n" +
-                "  • Encrypted Credential Vault (AES-256-GCM + Argon2id + Windows Hello + .ppk/.pem keys)\r\n" +
-                "  • Multi-tab FileZilla-style SFTP Browser with transfer queue, chmod & SHA-256\r\n" +
-                "  • Dynamic Inventory (Docker, Kubernetes, Tailscale, AWS SSM, Azure VMs)\r\n" +
-                "  • SSH Tunnel Manager (-L / -R / -D), Remote Telemetry & opt-in AI Helper\r\n" +
-                "  • System, Soft Light, Modern Dark & Slate Blue themes (View → Theme)\r\n" +
-                "  • SHA-256 verified HTTPS updates & modern installer (SuperPuttySetup)";
+            BuildAboutContent(tabPage1, p);
 
             this.textBox2.Dock = DockStyle.Fill;
             this.textBox2.BackColor = p.SurfaceBg;
@@ -162,7 +170,7 @@ namespace SuperPutty
             this.textBox2.BorderStyle = BorderStyle.None;
             this.textBox2.ScrollBars = ScrollBars.Vertical;
             this.textBox2.ReadOnly = true;
-            this.textBox2.Font = new Font("Consolas", 8.5F);
+            this.textBox2.Font = new Font("Consolas", 8.75F);
             this.textBox2.Text = LoadLicenseText();
 
             this.richTextBox1.Dock = DockStyle.Fill;
@@ -186,31 +194,44 @@ namespace SuperPutty
             this.textBoxSupportText.BorderStyle = BorderStyle.None;
             this.textBoxSupportText.ScrollBars = ScrollBars.Vertical;
             this.textBoxSupportText.ReadOnly = true;
-            this.textBoxSupportText.Font = new Font("Consolas", 8.5F);
+            this.textBoxSupportText.Font = new Font("Consolas", 8.6F);
             this.textBoxSupportText.Text = BuildDiagnosticsText();
 
             foreach (TabPage page in this.tabControl1.TabPages)
             {
                 page.BackColor = p.SurfaceBg;
-                page.Padding = new Padding(14);
+                page.ForeColor = p.TextPrimary;
+                page.Padding = new Padding(12);
             }
             bodyPanel.Controls.Add(this.tabControl1);
 
-            // Pinned footer bar (Copy Diagnostics + Close)
             var footer = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 52,
-                Padding = new Padding(20, 10, 20, 10),
+                Height = 62,
+                Padding = new Padding(18, 13, 18, 13),
                 BackColor = p.ChromeBg
             };
-            var divider = new Panel { Dock = DockStyle.Top, Height = 1, BackColor = p.BorderSoft };
+            var divider = new Panel { Dock = DockStyle.Bottom, Height = 1, BackColor = p.BorderSoft };
 
+            var btnGitHub = new Button
+            {
+                Text = "GitHub",
+                Size = new Size(94, 34),
+                Dock = DockStyle.Left,
+                Margin = new Padding(0, 0, 8, 0),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = p.SurfaceBg,
+                ForeColor = p.TextPrimary,
+                Cursor = Cursors.Hand
+            };
+            btnGitHub.FlatAppearance.BorderColor = p.Border;
+            btnGitHub.FlatAppearance.MouseOverBackColor = p.HoverBg;
+            btnGitHub.Click += (s, e) => OpenUrlSafely(ProRepoUrl);
             var btnCopyDiag = new Button
             {
                 Text = "Copy Diagnostics",
-                AutoSize = true,
-                MinimumSize = new Size(124, 32),
+                Size = new Size(138, 34),
                 Dock = DockStyle.Left,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = p.SurfaceBg,
@@ -225,15 +246,30 @@ namespace SuperPutty
                 {
                     Clipboard.SetText(this.textBoxSupportText.Text);
                     btnCopyDiag.Text = "Copied ✓";
+                    var reset = new Timer { Interval = 1600 };
+                    reset.Tick += (timerSender, timerArgs) =>
+                    {
+                        reset.Stop();
+                        reset.Dispose();
+                        if (!btnCopyDiag.IsDisposed) btnCopyDiag.Text = "Copy Diagnostics";
+                    };
+                    reset.Start();
                 }
-                catch { }
+                catch (System.Runtime.InteropServices.ExternalException ex)
+                {
+                    MessageBox.Show(
+                        this,
+                        "Diagnostics could not be copied to the clipboard.\n\n" + ex.Message,
+                        "Copy Diagnostics",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                }
             };
 
             this.okButton.Text = "Close";
             this.okButton.Tag = "primary";
-            this.okButton.Size = new Size(92, 32);
+            this.okButton.Size = new Size(96, 34);
             this.okButton.Dock = DockStyle.Right;
-            this.okButton.Anchor = AnchorStyles.None;
             this.okButton.BackColor = p.Accent;
             this.okButton.ForeColor = p.AccentText;
             this.okButton.FlatStyle = FlatStyle.Flat;
@@ -243,6 +279,7 @@ namespace SuperPutty
 
             footer.Controls.Add(this.okButton);
             footer.Controls.Add(btnCopyDiag);
+            footer.Controls.Add(btnGitHub);
 
             this.Controls.Clear();
             this.Controls.Add(bodyPanel);
@@ -251,6 +288,137 @@ namespace SuperPutty
             this.Controls.Add(headerPanel);
             this.AcceptButton = this.okButton;
             this.CancelButton = this.okButton;
+            ModernTheme.EnsureDialogFitsScreen(this);
+            ModernTheme.FadeInWindow(this, 120);
+        }
+
+        private static Label CreateHeroBadge(string text, Color accent, Point location)
+        {
+            return new Label
+            {
+                Text = text,
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8F, FontStyle.Bold),
+                ForeColor = Color.White,
+                BackColor = accent,
+                Padding = new Padding(9, 5, 9, 5),
+                Location = location,
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+        }
+
+        private static void BuildAboutContent(TabPage page, ModernPalette p)
+        {
+            page.Controls.Clear();
+
+            var scroller = new Panel
+            {
+                Dock = DockStyle.Fill,
+                AutoScroll = true,
+                Padding = new Padding(2),
+                BackColor = p.SurfaceBg
+            };
+            var stack = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                Margin = Padding.Empty
+            };
+            stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
+            var intro = CreateAboutCard(
+                p,
+                p.Accent,
+                "One workspace. Every remote connection.",
+                "SuperPutty Pro brings PuTTY, native ConPTY shells, SFTP, RDP, snippets and infrastructure tools into one high-DPI Windows workspace. Saved sessions and layouts remain compatible with the classic SuperPuTTY workflow.");
+            AddAboutCard(stack, intro);
+
+            var featureGrid = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                Margin = Padding.Empty
+            };
+            featureGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            featureGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            featureGrid.Controls.Add(CreateAboutCard(
+                p,
+                Color.FromArgb(37, 131, 255),
+                "Modern terminal shell",
+                "Clean tab bar, PerMonitorV2 scaling, System/Light/Dark/Slate themes, Command Palette, crash recovery and native OpenSSH, PowerShell, WSL and PuTTY sessions."), 0, 0);
+            featureGrid.Controls.Add(CreateAboutCard(
+                p,
+                Color.FromArgb(35, 174, 111),
+                "Secure by default",
+                "AES-256-GCM credential vault, Argon2id protection, Windows Hello unlock, secret redaction and HTTPS updates verified against SHA-256 release checksums."), 1, 0);
+            featureGrid.Controls.Add(CreateAboutCard(
+                p,
+                Color.FromArgb(242, 154, 48),
+                "Productive operations",
+                "Broadcast with DEV/STAGING/PROD guards, saved snippets, variables, autocomplete, SSH tunnels, server telemetry, dynamic inventory and activity history."), 0, 1);
+            featureGrid.Controls.Add(CreateAboutCard(
+                p,
+                Color.FromArgb(134, 93, 214),
+                "Reliable file transfer",
+                "Multi-tab dual-pane SFTP with queue progress, drag and drop, remote editing, chmod, symlink handling and SHA-256 integrity checks."), 1, 1);
+
+            stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            stack.Controls.Add(featureGrid);
+            scroller.Controls.Add(stack);
+            page.Controls.Add(scroller);
+        }
+
+        private static Panel CreateAboutCard(ModernPalette p, Color accent, string title, string text)
+        {
+            var card = new Panel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(0, 94),
+                Margin = new Padding(0, 0, 8, 10),
+                Padding = new Padding(14, 11, 13, 11),
+                BackColor = p.SurfaceAltBg
+            };
+            var accentBar = new Panel
+            {
+                Dock = DockStyle.Left,
+                Width = 4,
+                BackColor = accent,
+                Margin = Padding.Empty
+            };
+            var titleLabel = new Label
+            {
+                Text = title,
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9.75F, FontStyle.Bold),
+                ForeColor = p.TextPrimary,
+                Padding = new Padding(0, 0, 0, 5)
+            };
+            var textLabel = new Label
+            {
+                Text = text,
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                MaximumSize = new Size(330, 0),
+                Font = new Font("Segoe UI", 8.75F),
+                ForeColor = p.TextSecondary
+            };
+            card.Controls.Add(textLabel);
+            card.Controls.Add(titleLabel);
+            card.Controls.Add(accentBar);
+            return card;
+        }
+
+        private static void AddAboutCard(TableLayoutPanel stack, Panel card)
+        {
+            stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            stack.Controls.Add(card);
         }
 
         private void TabControl1_DrawItem(object sender, DrawItemEventArgs e)

@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="SuperPutty Pro is a premium Windows workspace for SSH, ConPTY, SFTP, RDP, secure credentials, telemetry, snippets, and multi-server operations.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="SuperPutty Pro — Every remote connection, one premium workspace">
+  <meta property="og:description" content="Modern, secure terminal and server management for Windows 10 and 11.">
+  <meta property="og:url" content="https://bipuljaishwal.github.io/SuperPutty-Pro/">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>SuperPutty Pro — Premium Windows terminal workspace</title>
+  <link rel="canonical" href="https://bipuljaishwal.github.io/SuperPutty-Pro/">
+  <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header" data-header>
+    <div class="shell nav-shell">
+      <a class="brand" href="#top" aria-label="SuperPutty Pro home">
+        <img src="assets/app-icon.svg" alt="" width="40" height="40">
+        <span class="brand-name">SuperPutty <strong>Pro</strong></span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-nav-toggle>
+        <span class="sr-only">Open navigation</span>
+        <span></span><span></span><span></span>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Primary navigation" data-nav>
+        <a href="#features">Features</a>
+        <a href="#security">Security</a>
+        <a href="#enterprise">Enterprise</a>
+        <a href="#privacy">Privacy</a>
+        <a class="nav-cta" href="#download">Download</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-glow hero-glow-one" aria-hidden="true"></div>
+      <div class="hero-glow hero-glow-two" aria-hidden="true"></div>
+      <div class="hero-grid-overlay" aria-hidden="true"></div>
+
+      <div class="shell hero-inner">
+        <div class="hero-copy" data-reveal>
+          <div class="eyebrow">
+            <span class="eyebrow-dot"></span>
+            Built for Windows. Ready for serious work.
+          </div>
+          <h1>Every remote connection.<br><span>One premium workspace.</span></h1>
+          <p class="hero-lead">
+            Bring SSH, PuTTY, ConPTY, SFTP, RDP, secure credentials, live telemetry, and safe multi-server operations into one fast, beautifully organized Windows application.
+          </p>
+
+          <div class="hero-actions">
+            <a class="button button-primary button-large" href="https://apps.microsoft.com/detail/9NFXVMH6J4D9" target="_blank" rel="noreferrer">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg>
+              Get it from Microsoft Store
+            </a>
+            <a class="button button-ghost button-large" href="https://github.com/bipuljaishwal/SuperPutty-Pro/releases/latest" target="_blank" rel="noreferrer">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 18v3h14v-3"/></svg>
+              Download from GitHub
+            </a>
+          </div>
+
+          <div class="hero-meta" aria-label="Product requirements">
+            <span>Windows 10 2004+ / 11</span>
+            <span>x64 + ARM64</span>
+            <span>Free &amp; open source</span>
+            <span>Version __APP_VERSION__</span>
+          </div>
+        </div>
+
+        <div class="workspace-stage" data-reveal data-reveal-delay="1" aria-label="SuperPutty Pro workspace preview">
+          <div class="stage-aura" aria-hidden="true"></div>
+          <div class="workspace-window">
+            <div class="window-titlebar">
+              <div class="window-brand">
+                <img src="assets/app-icon.svg" alt="" width="20" height="20">
+                <span>SuperPutty Pro</span>
+              </div>
+              <div class="window-controls" aria-hidden="true"><span></span><span></span><span></span></div>
+            </div>
+
+            <div class="workspace-toolbar">
+              <span class="toolbar-segment active">Sessions</span>
+              <span class="toolbar-segment">Tunnels</span>
+              <span class="toolbar-segment">SFTP</span>
+              <span class="toolbar-command">Ctrl+K&nbsp;&nbsp; Search everything</span>
+            </div>
+
+            <div class="workspace-tabs">
+              <span><i class="status-dot green"></i>prod-api-01</span>
+              <span class="selected"><i class="status-dot blue"></i>ops-shell</span>
+              <span><i class="status-dot amber"></i>staging-web</span>
+              <b>+</b>
+            </div>
+
+            <div class="workspace-body">
+              <aside class="workspace-sidebar">
+                <div class="sidebar-label">WORKSPACE</div>
+                <div class="sidebar-item active"><span>⌁</span> Sessions <small>12</small></div>
+                <div class="sidebar-item"><span>⌘</span> Snippets <small>8</small></div>
+                <div class="sidebar-item"><span>◇</span> Tunnels <small>3</small></div>
+                <div class="sidebar-item"><span>⇄</span> SFTP Queue <small>2</small></div>
+                <div class="sidebar-divider"></div>
+                <div class="sidebar-label">SECURITY</div>
+                <div class="vault-status"><span>●</span> Vault unlocked</div>
+              </aside>
+
+              <div class="terminal-pane">
+                <div class="terminal-head">
+                  <span>admin@ops-shell</span>
+                  <div><i></i> 22 ms</div>
+                </div>
+                <pre><code><span class="prompt">admin@ops-shell</span> <span class="path">~/platform</span> $ kubectl get pods
+NAME                         READY   STATUS    AGE
+api-gateway-7d9f             1/1     Running   18d
+payments-worker-58d          1/1     Running   12d
+auth-service-b7e8            1/1     Running   9d
+
+<span class="prompt">admin@ops-shell</span> <span class="path">~/platform</span> $ uptime
+ 11:48:22 up 41 days,  4:19, load: 0.42, 0.37, 0.31
+
+<span class="prompt">admin@ops-shell</span> <span class="path">~/platform</span> $ <span class="cursor"></span></code></pre>
+
+                <div class="broadcast-bar">
+                  <span class="broadcast-pill">Broadcast: OFF</span>
+                  <span class="broadcast-command">Type a command or press Ctrl+Space for snippets</span>
+                  <button type="button" tabindex="-1">Send</button>
+                </div>
+              </div>
+
+              <aside class="telemetry-rail">
+                <div class="metric-card">
+                  <div><span>CPU</span><b>24%</b></div>
+                  <svg viewBox="0 0 120 36" aria-hidden="true"><path d="M0 28 L12 25 L24 29 L36 17 L48 22 L60 12 L72 16 L84 8 L96 13 L108 6 L120 10"/></svg>
+                </div>
+                <div class="metric-card">
+                  <div><span>Memory</span><b>61%</b></div>
+                  <div class="metric-progress"><i style="width:61%"></i></div>
+                </div>
+                <div class="metric-card">
+                  <div><span>Disk</span><b>38%</b></div>
+                  <div class="metric-progress purple"><i style="width:38%"></i></div>
+                </div>
+                <div class="health-card">
+                  <span class="health-icon">✓</span>
+                  <div><b>All systems healthy</b><small>Last check just now</small></div>
+                </div>
+              </aside>
+            </div>
+          </div>
+
+          <div class="floating-card floating-security" aria-hidden="true">
+            <span class="float-icon shield-icon">✓</span>
+            <div><b>SHA-256 verified</b><small>Release integrity confirmed</small></div>
+          </div>
+          <div class="floating-card floating-vault" aria-hidden="true">
+            <span class="float-icon">●</span>
+            <div><b>Encrypted vault</b><small>AES-256-GCM + Argon2id</small></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="trust-strip" aria-label="Core technologies">
+      <div class="shell trust-grid">
+        <div><b>.NET 10</b><span>Modern native Windows app</span></div>
+        <div><b>Zero telemetry</b><span>No developer analytics</span></div>
+        <div><b>Verified updates</b><span>SHA-256 release checksums</span></div>
+        <div><b>x64 + ARM64</b><span>Windows 10 and 11</span></div>
+        <div><b>MIT licensed</b><span>Open source and inspectable</span></div>
+      </div>
+    </section>
+
+    <section class="section features-section" id="features">
+      <div class="shell">
+        <div class="section-heading centered" data-reveal>
+          <span class="section-kicker">One workspace. Fewer interruptions.</span>
+          <h2>Everything your terminal workflow needs,<br>without the clutter.</h2>
+          <p>Purpose-built for administrators, developers, DevOps teams, and anyone who lives in the command line.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card feature-card-wide" data-reveal>
+            <div class="feature-icon blue">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 7 5 5-5 5M12 17h7M3 3h18v18H3z"/></svg>
+            </div>
+            <div>
+              <span class="card-label">TERMINALS</span>
+              <h3>SSH, PuTTY and native ConPTY—side by side.</h3>
+              <p>Open classic PuTTY sessions or native OpenSSH, PowerShell 7, WSL2, Git Bash, Telnet and RDP workspaces in one organized tab system.</p>
+            </div>
+            <div class="mini-tabs" aria-hidden="true">
+              <span class="mini-tab active">ops-shell</span>
+              <span class="mini-tab">k8s-prod</span>
+              <span class="mini-tab">db-tunnel</span>
+              <b>+</b>
+            </div>
+          </article>
+
+          <article class="feature-card" data-reveal data-reveal-delay="1">
+            <div class="feature-icon cyan">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h6l2 2h8v10H4zM4 7V5h6l2 2"/></svg>
+            </div>
+            <span class="card-label">FILE TRANSFER</span>
+            <h3>A capable SFTP workspace.</h3>
+            <p>Multi-tab dual-pane browsing, drag and drop, queue progress, chmod, remote editing, symlink support and SHA-256 integrity checks.</p>
+            <div class="card-progress" aria-hidden="true"><span style="width:78%"></span></div>
+          </article>
+
+          <article class="feature-card" data-reveal data-reveal-delay="2">
+            <div class="feature-icon purple">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 16 0v4h-4v-8h-3v8H9V8H6v8H4z"/></svg>
+            </div>
+            <span class="card-label">MULTI-SERVER</span>
+            <h3>Broadcast with safety built in.</h3>
+            <p>Target selected tabs, filter DEV/STAGING/PROD, confirm risky commands, and insert saved snippets without losing terminal focus.</p>
+            <div class="environment-chips" aria-hidden="true"><span>DEV</span><span>STAGING</span><span>PROD</span></div>
+          </article>
+
+          <article class="feature-card" data-reveal>
+            <div class="feature-icon green">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 3.5 8.7 8 10 4.5-1.3 8-5 8-10V6zM8.5 12l2.2 2.2 4.8-5"/></svg>
+            </div>
+            <span class="card-label">CREDENTIALS</span>
+            <h3>Encrypted by default. Local by design.</h3>
+            <p>AES-256-GCM + Argon2id vault protection, optional Windows Hello unlock, automatic secret redaction and strict opt-in key handling.</p>
+          </article>
+
+          <article class="feature-card" data-reveal data-reveal-delay="1">
+            <div class="feature-icon amber">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 18 9 9l4 5 3-6 4 10M4 4v16h16"/></svg>
+            </div>
+            <span class="card-label">OBSERVABILITY</span>
+            <h3>Know the health before you act.</h3>
+            <p>Live CPU, memory, disk, load and network telemetry plus dynamic inventory for Docker, Kubernetes, Tailscale, AWS SSM and Azure VMs.</p>
+          </article>
+
+          <article class="feature-card" data-reveal data-reveal-delay="2">
+            <div class="feature-icon rose">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 9h8M8 13h5M16 13l2 2-2 2"/></svg>
+            </div>
+            <span class="card-label">PRODUCTIVITY</span>
+            <h3>Move at command-line speed.</h3>
+            <p>Command Palette, saved snippets, variables, autocomplete, SSH tunnels, crash recovery and workspace restore keep important work close at hand.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section security-section" id="security">
+      <div class="shell security-grid">
+        <div class="security-copy" data-reveal>
+          <span class="section-kicker light">Security without theater</span>
+          <h2>Your connections and credentials stay under your control.</h2>
+          <p>SuperPutty Pro is built to reduce secret exposure and keep operational data local. The interface can be modern without making security an afterthought.</p>
+          <a class="text-link" href="#privacy">Read the privacy policy <span>→</span></a>
+        </div>
+
+        <div class="security-list" data-reveal data-reveal-delay="1">
+          <article class="security-row">
+            <span class="security-check">✓</span>
+            <div><h3>No developer telemetry</h3><p>No analytics, ad IDs, crash uploads, hosted account, or developer-operated command history.</p></div>
+          </article>
+          <article class="security-row">
+            <span class="security-check">✓</span>
+            <div><h3>Encrypted credential vault</h3><p>AES-256-GCM protects vault entries; Argon2id derives the key; Windows Hello can make daily unlock safer and faster.</p></div>
+          </article>
+          <article class="security-row">
+            <span class="security-check">✓</span>
+            <div><h3>Redaction across operational workflows</h3><p>CLI password flags, audit events and optional AI prompts are filtered before they leave their trusted context.</p></div>
+          </article>
+          <article class="security-row">
+            <span class="security-check">✓</span>
+            <div><h3>Integrity-checked installer downloads</h3><p>Standalone builds verify release installers against SHA256SUMS.txt before presenting an install action.</p></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section enterprise-section" id="enterprise">
+      <div class="shell">
+        <div class="enterprise-panel" data-reveal>
+          <div class="enterprise-copy">
+            <span class="section-kicker">Enterprise-ready foundations</span>
+            <h2>A polished desktop for teams that operate real infrastructure.</h2>
+            <p>Standardize everyday terminal workflows without forcing your team into a hosted dashboard, proprietary configuration format, or closed-source control plane.</p>
+            <ul class="check-list">
+              <li>Local session and layout data with legacy Sessions.XML compatibility</li>
+              <li>Safe production targeting and command confirmation controls</li>
+              <li>Secret-free team inventory and OpenSSH configuration workflows</li>
+              <li>Inspectable MIT-licensed source, tests, packaging and release checksums</li>
+            </ul>
+          </div>
+          <div class="enterprise-scorecard">
+            <div class="scorecard-head">
+              <span>OPERATIONS READINESS</span>
+              <b>Ready</b>
+            </div>
+            <div class="score-line"><span>Local-first data</span><i><b style="width:100%"></b></i><strong>100%</strong></div>
+            <div class="score-line"><span>Release verification</span><i><b style="width:100%"></b></i><strong>100%</strong></div>
+            <div class="score-line"><span>Windows architecture</span><i><b style="width:100%"></b></i><strong>x64 / ARM64</strong></div>
+            <div class="score-line"><span>Automation &amp; audit</span><i><b style="width:88%"></b></i><strong>Built in</strong></div>
+            <div class="scorecard-footer">
+              <span class="live-dot"></span>
+              Release __APP_VERSION__ · GitHub Actions verified
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section download-section" id="download">
+      <div class="shell">
+        <div class="section-heading centered" data-reveal>
+          <span class="section-kicker">Get SuperPutty Pro</span>
+          <h2>Choose your preferred Windows delivery channel.</h2>
+          <p>Install from the Microsoft Store for Store-managed updates, or download the full release directly from GitHub.</p>
+        </div>
+
+        <div class="download-grid">
+          <article class="download-card preferred" data-reveal>
+            <div class="download-badge">RECOMMENDED</div>
+            <div class="store-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+            <h3>Microsoft Store</h3>
+            <p>The simplest acquisition path for Windows with updates managed by the Store.</p>
+            <ul>
+              <li>Trusted Store distribution</li>
+              <li>Automatic Store updates</li>
+              <li>x64 and ARM64 packages</li>
+            </ul>
+            <a class="button button-primary button-full" href="https://apps.microsoft.com/detail/9NFXVMH6J4D9" target="_blank" rel="noreferrer">Open Microsoft Store</a>
+          </article>
+
+          <article class="download-card" data-reveal data-reveal-delay="1">
+            <div class="download-badge neutral">OPEN SOURCE</div>
+            <div class="download-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 18v3h14v-3"/></svg>
+            </div>
+            <h3>Direct installer</h3>
+            <p>Download the verified standalone installer and release artifacts from GitHub.</p>
+            <ul>
+              <li>Version __APP_VERSION__ installer</li>
+              <li>SHA256SUMS.txt included</li>
+              <li>Portable x64 and ARM64 options</li>
+            </ul>
+            <a class="button button-dark button-full" href="https://github.com/bipuljaishwal/SuperPutty-Pro/releases/latest" target="_blank" rel="noreferrer">Download latest release</a>
+          </article>
+
+          <article class="download-card" data-reveal data-reveal-delay="2">
+            <div class="download-badge neutral">SOURCE</div>
+            <div class="download-icon terminal-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="m5 7 5 5-5 5M12 17h7"/></svg>
+            </div>
+            <h3>Build and inspect</h3>
+            <p>Review the implementation, run the tests, or build the application and installer locally.</p>
+            <ul>
+              <li>MIT-licensed source</li>
+              <li>.NET 10 build</li>
+              <li>Public CI/CD workflow</li>
+            </ul>
+            <a class="button button-secondary button-full" href="https://github.com/bipuljaishwal/SuperPutty-Pro" target="_blank" rel="noreferrer">View GitHub repository</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section faq-section" id="faq">
+      <div class="shell faq-grid">
+        <div class="faq-intro" data-reveal>
+          <span class="section-kicker">Common questions</span>
+          <h2>Clear answers before you install.</h2>
+          <p>SuperPutty Pro stays practical: familiar tools, modern controls, and transparent security boundaries.</p>
+          <a class="button button-secondary" href="https://github.com/bipuljaishwal/SuperPutty-Pro/blob/master/docs/USER_GUIDE.md" target="_blank" rel="noreferrer">Read the full user guide</a>
+        </div>
+        <div class="faq-list" data-reveal data-reveal-delay="1">
+          <details>
+            <summary>Is PuTTY included in the download?</summary>
+            <p>No. PuTTY is not bundled. Install PuTTY separately if you want PuTTY-hosted tabs; native Windows ConPTY and OpenSSH workflows are built into SuperPutty Pro.</p>
+          </details>
+          <details>
+            <summary>Does the app send my sessions or credentials to the developer?</summary>
+            <p>No. Sessions, credentials, hostnames, commands and files are not sent to a developer-operated service. Optional connections go directly to endpoints that you configure.</p>
+          </details>
+          <details>
+            <summary>How is the credential vault protected?</summary>
+            <p>Vault entries use AES-256-GCM encryption with Argon2id-derived key material. Windows Hello or DPAPI can be enabled for a user-profile-bound quick unlock.</p>
+          </details>
+          <details>
+            <summary>What is different about the Microsoft Store package?</summary>
+            <p>The Store manages update delivery, so the standalone GitHub updater is disabled inside Store/MSIX installations. The same `runFullTrust` desktop functionality remains available.</p>
+          </details>
+          <details>
+            <summary>Can I verify a direct installer before running it?</summary>
+            <p>Yes. Every GitHub release includes SHA256SUMS.txt, and the built-in standalone updater removes a download unless its SHA-256 hash matches the published checksum.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="section privacy-section" id="privacy">
+      <div class="shell">
+        <div class="privacy-header" data-reveal>
+          <div>
+            <span class="section-kicker">Privacy policy</span>
+            <h2>Private by design. Plain-language by choice.</h2>
+            <p>The complete policy is published here and generated directly from the repository's canonical <code>PRIVACY.md</code> file.</p>
+          </div>
+          <a class="button button-secondary" href="https://github.com/bipuljaishwal/SuperPutty-Pro/edit/master/PRIVACY.md" target="_blank" rel="noreferrer">Edit policy source</a>
+        </div>
+
+        <details class="policy-panel" open data-reveal data-reveal-delay="1">
+          <summary>
+            <span>SuperPutty Pro privacy policy</span>
+            <small>Updated with the product source</small>
+          </summary>
+          <div class="policy-content">
+            __PRIVACY_POLICY_HTML__
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-main">
+      <div class="footer-brand">
+        <a class="brand" href="#top">
+          <img src="assets/app-icon.svg" alt="" width="42" height="42">
+          <span class="brand-name">SuperPutty <strong>Pro</strong></span>
+        </a>
+        <p>A premium, security-conscious Windows workspace for terminal and server operations.</p>
+      </div>
+      <div class="footer-column">
+        <b>Product</b>
+        <a href="#features">Features</a>
+        <a href="#security">Security</a>
+        <a href="#download">Download</a>
+      </div>
+      <div class="footer-column">
+        <b>Resources</b>
+        <a href="https://github.com/bipuljaishwal/SuperPutty-Pro/blob/master/docs/USER_GUIDE.md" target="_blank" rel="noreferrer">User guide</a>
+        <a href="https://github.com/bipuljaishwal/SuperPutty-Pro/releases" target="_blank" rel="noreferrer">Releases</a>
+        <a href="https://github.com/bipuljaishwal/SuperPutty-Pro/issues" target="_blank" rel="noreferrer">Support</a>
+      </div>
+      <div class="footer-column">
+        <b>Trust</b>
+        <a href="#privacy">Privacy policy</a>
+        <a href="https://github.com/bipuljaishwal/SuperPutty-Pro/blob/master/SECURITY.md" target="_blank" rel="noreferrer">Security policy</a>
+        <a href="https://github.com/bipuljaishwal/SuperPutty-Pro/blob/master/License.txt" target="_blank" rel="noreferrer">MIT license</a>
+      </div>
+    </div>
+    <div class="shell footer-bottom">
+      <span>© <span data-year>2026</span> Bipul Jaishwal. Based on SuperPuTTY by Jim Radford.</span>
+      <span>Version __APP_VERSION__ · No cookies · No analytics</span>
+    </div>
+  </footer>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

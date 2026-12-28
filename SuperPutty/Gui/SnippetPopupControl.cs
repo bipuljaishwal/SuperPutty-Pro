@@ -27,6 +27,8 @@ namespace SuperPutty.Gui
         private const int WM_MOUSEACTIVATE = 0x0021;
         private const int MA_NOACTIVATE = 3;
         private const int WM_KEYDOWN = 0x0100;
+        private const int WM_ACTIVATEAPP = 0x001C;
+        private const int WM_SETFOCUS = 0x0007;
         private const int WM_LBUTTONDOWN = 0x0201;
         private const int WM_RBUTTONDOWN = 0x0204;
         private const int WM_MBUTTONDOWN = 0x0207;
@@ -36,8 +38,10 @@ namespace SuperPutty.Gui
 
         private readonly Panel _hostPanel;
         private readonly ListBox _list;
+        private readonly Label _heading;
         private readonly Label _hint;
         private readonly ToolStripControlHost _host;
+        private readonly Timer _focusWatchTimer;
         private readonly Font _nameFont;
         private readonly Font _cmdFont;
         private readonly Font _badgeFont;
@@ -45,6 +49,7 @@ namespace SuperPutty.Gui
         private Control? _anchor;
         private Form? _ownerForm;
         private bool _hooksAttached;
+        private DateTime? _anchorLostFocusAt;
 
         public event EventHandler<SnippetDefinition>? SnippetAccepted;
         public event EventHandler<SnippetDefinition>? SnippetRunRequested;
@@ -77,13 +82,13 @@ namespace SuperPutty.Gui
             this.Margin = Padding.Empty;
             this.AutoSize = false;
 
-            _nameFont = new Font("Segoe UI", 9F, FontStyle.Bold);
-            _cmdFont = new Font("Consolas", 8.5F, FontStyle.Regular);
-            _badgeFont = new Font("Segoe UI", 7.25F, FontStyle.Bold);
+            _nameFont = new Font("Segoe UI Semibold", 9.25F, FontStyle.Bold);
+            _cmdFont = new Font("Consolas", 8.6F, FontStyle.Regular);
+            _badgeFont = new Font("Segoe UI", 7.5F, FontStyle.Bold);
 
             _hostPanel = new Panel
             {
-                Size = new Size(500, 180),
+                Size = new Size(520, 210),
                 Padding = Padding.Empty,
                 Margin = Padding.Empty
             };
@@ -93,10 +98,18 @@ namespace SuperPutty.Gui
                 Dock = DockStyle.Fill,
                 BorderStyle = BorderStyle.None,
                 DrawMode = DrawMode.OwnerDrawFixed,
-                ItemHeight = 40,
+                ItemHeight = 46,
                 IntegralHeight = false
             };
             _list.DrawItem += OnDrawItem;
+            _list.MouseMove += (s, e) =>
+            {
+                int index = _list.IndexFromPoint(e.Location);
+                if (index >= 0 && index < _list.Items.Count && index != _list.SelectedIndex)
+                {
+                    _list.SelectedIndex = index;
+                }
+            };
             _list.MouseClick += (s, e) =>
             {
                 int idx = _list.IndexFromPoint(e.Location);
@@ -107,17 +120,29 @@ namespace SuperPutty.Gui
                 }
             };
 
+            _heading = new Label
+            {
+                Dock = DockStyle.Top,
+                Height = 30,
+                Text = "SAVED COMMANDS",
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(12, 0, 12, 0),
+                Font = new Font("Segoe UI", 7.75F, FontStyle.Bold)
+            };
+
             _hint = new Label
             {
                 Dock = DockStyle.Bottom,
-                Height = 22,
-                Text = "↑↓ Navigate  ·  Tab / Click Insert  ·  Shift+Enter Run  ·  Esc Close",
-                TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI", 7.5F, FontStyle.Regular)
+                Height = 26,
+                Text = "↑↓ Navigate     Tab / Click  Insert     Shift+Enter  Run     Esc  Close",
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(12, 0, 12, 0),
+                Font = new Font("Segoe UI", 8F, FontStyle.Regular)
             };
 
             _hostPanel.Controls.Add(_list);
             _hostPanel.Controls.Add(_hint);
+            _hostPanel.Controls.Add(_heading);
 
             _host = new ToolStripControlHost(_hostPanel)
             {
@@ -127,6 +152,9 @@ namespace SuperPutty.Gui
                 Size = _hostPanel.Size
             };
             this.Items.Add(_host);
+
+            _focusWatchTimer = new Timer { Interval = 90 };
+            _focusWatchTimer.Tick += (s, e) => CloseIfAnchorWasAbandoned();
         }
 
         public bool HasSuggestions => this.Visible && _items.Count > 0;
@@ -144,7 +172,19 @@ namespace SuperPutty.Gui
                 this.Hide();
                 return;
             }
-            _anchor = anchor;
+            if (!ReferenceEquals(_anchor, anchor))
+            {
+                if (_anchor != null)
+                {
+                    _anchor.LostFocus -= OnAnchorLostFocus;
+                    _anchor.Move -= OnAnchorMoved;
+                    _anchor.VisibleChanged -= OnAnchorVisibilityChanged;
+                }
+                _anchor = anchor;
+                _anchor.LostFocus += OnAnchorLostFocus;
+                _anchor.Move += OnAnchorMoved;
+                _anchor.VisibleChanged += OnAnchorVisibilityChanged;
+            }
             Form? owner = anchor.FindForm();
             if (!ReferenceEquals(owner, _ownerForm))
             {
@@ -157,8 +197,12 @@ namespace SuperPutty.Gui
             _hostPanel.BackColor = p.SurfaceBg;
             _list.BackColor = p.SurfaceBg;
             _list.ForeColor = p.TextPrimary;
+            _heading.BackColor = p.SurfaceAltBg;
+            _heading.ForeColor = p.Accent;
             _hint.BackColor = p.SurfaceAltBg;
             _hint.ForeColor = p.TextMuted;
+            _heading.Text = $"SAVED COMMANDS   ·   {_items.Count} MATCH{(_items.Count == 1 ? string.Empty : "ES")}";
+            this.Renderer = new ModernToolStripRenderer(p, isChrome: false, isStatusBar: false);
 
             _list.BeginUpdate();
             _list.Items.Clear();
@@ -174,8 +218,8 @@ namespace SuperPutty.Gui
             }
 
             int visibleRows = Math.Min(6, _items.Count);
-            int innerW = Math.Max(420, Math.Min(640, anchor.Width));
-            int innerH = (visibleRows * _list.ItemHeight) + _hint.Height;
+            int innerW = Math.Max(460, Math.Min(680, anchor.Width));
+            int innerH = (visibleRows * _list.ItemHeight) + _heading.Height + _hint.Height;
 
             _hostPanel.Size = new Size(innerW, innerH);
             _host.Size = new Size(innerW, innerH);
@@ -201,6 +245,11 @@ namespace SuperPutty.Gui
                 this.Location = screenPt;
             }
 
+            _anchorLostFocusAt = null;
+            if (!_focusWatchTimer.Enabled)
+            {
+                _focusWatchTimer.Start();
+            }
             _list.Invalidate();
             _hint.Invalidate();
             AttachDismissHooks();
@@ -209,8 +258,17 @@ namespace SuperPutty.Gui
         protected override void OnVisibleChanged(EventArgs e)
         {
             base.OnVisibleChanged(e);
-            if (this.Visible) AttachDismissHooks();
-            else DetachDismissHooks();
+            if (this.Visible)
+            {
+                AttachDismissHooks();
+                if (!_focusWatchTimer.Enabled) _focusWatchTimer.Start();
+            }
+            else
+            {
+                _focusWatchTimer.Stop();
+                _anchorLostFocusAt = null;
+                DetachDismissHooks();
+            }
         }
 
         private void AttachDismissHooks()
@@ -249,13 +307,89 @@ namespace SuperPutty.Gui
             if (this.Visible) this.Hide();
         }
 
+        private void OnAnchorLostFocus(object? sender, EventArgs e)
+        {
+            if (!this.Visible) return;
+            _anchorLostFocusAt = DateTime.UtcNow;
+            if (!_focusWatchTimer.Enabled) _focusWatchTimer.Start();
+        }
+
+        private void OnAnchorMoved(object? sender, EventArgs e)
+        {
+            if (this.Visible) this.Hide();
+        }
+
+        private void OnAnchorVisibilityChanged(object? sender, EventArgs e)
+        {
+            if (_anchor == null || !_anchor.Visible)
+            {
+                this.Hide();
+            }
+        }
+
+        private void CloseIfAnchorWasAbandoned()
+        {
+            if (!this.Visible)
+            {
+                _focusWatchTimer.Stop();
+                return;
+            }
+            if (_anchor == null || _anchor.IsDisposed || !_anchor.IsHandleCreated || !_anchor.Visible)
+            {
+                this.Hide();
+                return;
+            }
+            if (_ownerForm != null && (_ownerForm.IsDisposed || !_ownerForm.Visible))
+            {
+                this.Hide();
+                return;
+            }
+
+            bool anchorFocused = _anchor.Focused || _anchor.ContainsFocus;
+            bool interactingWithPopup = this.Bounds.Contains(Cursor.Position);
+            bool interactingWithAnchor = _anchor.RectangleToScreen(_anchor.ClientRectangle).Contains(Cursor.Position);
+            if (anchorFocused)
+            {
+                _anchorLostFocusAt = null;
+                return;
+            }
+            if (interactingWithPopup || interactingWithAnchor)
+            {
+                return;
+            }
+
+            _anchorLostFocusAt ??= DateTime.UtcNow;
+            if ((DateTime.UtcNow - _anchorLostFocusAt.Value).TotalMilliseconds >= 160)
+            {
+                this.Hide();
+            }
+        }
+
         public bool PreFilterMessage(ref Message m)
         {
             if (!this.Visible) return false;
 
+            if (m.Msg == WM_ACTIVATEAPP && m.WParam == IntPtr.Zero)
+            {
+                this.Hide();
+                return false;
+            }
+
             if (m.Msg == WM_KEYDOWN && (Keys)(int)m.WParam == Keys.Escape)
             {
                 this.Hide();
+                return false;
+            }
+
+            if (m.Msg == WM_SETFOCUS)
+            {
+                Control? target = Control.FromHandle(m.HWnd);
+                if (target != null &&
+                    !IsAnchorOrDescendant(target) &&
+                    !IsPopupOrDescendant(target))
+                {
+                    this.Hide();
+                }
                 return false;
             }
 
@@ -269,6 +403,37 @@ namespace SuperPutty.Gui
                 if (!insidePopup && !insideAnchor)
                 {
                     this.Hide();
+                }
+            }
+            return false;
+        }
+
+        private bool IsAnchorOrDescendant(Control control)
+        {
+            for (Control? current = control; current != null; current = current.Parent)
+            {
+                if (ReferenceEquals(current, _anchor))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private bool IsPopupOrDescendant(Control control)
+        {
+            if (ReferenceEquals(control, _hostPanel) ||
+                ReferenceEquals(control, _list) ||
+                ReferenceEquals(control, _heading) ||
+                ReferenceEquals(control, _hint))
+            {
+                return true;
+            }
+            for (Control? current = control.Parent; current != null; current = current.Parent)
+            {
+                if (ReferenceEquals(current, _hostPanel))
+                {
+                    return true;
                 }
             }
             return false;
@@ -306,13 +471,22 @@ namespace SuperPutty.Gui
             SnippetDefinition s = suggestion.Snippet;
             bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
 
-            using (var bg = new SolidBrush(selected ? p.SelectedBg : p.SurfaceBg))
+            Color rowBack = selected
+                ? p.IsDark ? Color.FromArgb(35, 74, 119) : Color.FromArgb(228, 240, 255)
+                : p.SurfaceBg;
+            using (var bg = new SolidBrush(rowBack))
             {
                 e.Graphics.FillRectangle(bg, e.Bounds);
             }
 
-            int x = e.Bounds.Left + 10;
-            int y = e.Bounds.Top + 4;
+            if (selected)
+            {
+                using var accent = new SolidBrush(p.Accent);
+                e.Graphics.FillRectangle(accent, e.Bounds.Left, e.Bounds.Top + 5, 3, e.Bounds.Height - 10);
+            }
+
+            int x = e.Bounds.Left + 13;
+            int y = e.Bounds.Top + 5;
 
             if (!string.IsNullOrWhiteSpace(s.Alias))
             {
@@ -330,16 +504,16 @@ namespace SuperPutty.Gui
             }
 
             string title = s.IsDangerous ? $"⚠ {s.Name}" : s.Name;
-            Rectangle titleRect = new Rectangle(x, y, Math.Max(40, e.Bounds.Right - x - 70), 17);
+            Rectangle titleRect = new Rectangle(x, y, Math.Max(40, e.Bounds.Right - x - 82), 18);
             TextRenderer.DrawText(e.Graphics, title, _nameFont, titleRect, p.TextPrimary,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
-            Rectangle catRect = new Rectangle(e.Bounds.Right - 68, y, 60, 17);
+            Rectangle catRect = new Rectangle(e.Bounds.Right - 78, y, 66, 17);
             TextRenderer.DrawText(e.Graphics, s.Category ?? "General", _badgeFont, catRect, p.TextMuted,
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
             string cmdPreview = (s.CommandText ?? string.Empty).Replace("\r", " ").Replace("\n", " ↵ ");
-            Rectangle cmdRect = new Rectangle(e.Bounds.Left + 10, y + 18, e.Bounds.Width - 20, 16);
+            Rectangle cmdRect = new Rectangle(e.Bounds.Left + 13, y + 21, e.Bounds.Width - 26, 17);
             TextRenderer.DrawText(e.Graphics, cmdPreview, _cmdFont, cmdRect, p.TextSecondary,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
@@ -349,6 +523,14 @@ namespace SuperPutty.Gui
             if (disposing)
             {
                 DetachDismissHooks();
+                _focusWatchTimer.Stop();
+                _focusWatchTimer.Dispose();
+                if (_anchor != null)
+                {
+                    _anchor.LostFocus -= OnAnchorLostFocus;
+                    _anchor.Move -= OnAnchorMoved;
+                    _anchor.VisibleChanged -= OnAnchorVisibilityChanged;
+                }
                 _nameFont?.Dispose();
                 _cmdFont?.Dispose();
                 _badgeFont?.Dispose();

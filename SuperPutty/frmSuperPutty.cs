@@ -3743,7 +3743,7 @@ namespace SuperPutty
                 e.SuppressKeyPress = true;
                 return;
             }
-            if (toolbarSnippetPopup != null && toolbarSnippetPopup.HasSuggestions && tsSendCommandCombo.Focused)
+            if (toolbarSnippetPopup != null && toolbarSnippetPopup.HasSuggestions)
             {
                 if (e.KeyCode == Keys.Down) { toolbarSnippetPopup.MoveSelection(1); e.Handled = true; e.SuppressKeyPress = true; return; }
                 if (e.KeyCode == Keys.Up) { toolbarSnippetPopup.MoveSelection(-1); e.Handled = true; e.SuppressKeyPress = true; return; }
@@ -3793,6 +3793,7 @@ namespace SuperPutty
             else if (e.KeyCode == Keys.Enter)
             {
                 // send commands
+                toolbarSnippetPopup?.Hide();
                 TrySendCommandsFromToolbar(new CommandData(this.tsSendCommandCombo.Text, new KeyEventArgs(Keys.Enter)), !this.tbBtnMaskText.Checked);
                 e.Handled = true;
                 e.SuppressKeyPress = true;
@@ -3845,6 +3846,7 @@ namespace SuperPutty
         /// <returns>The number terminals commands have been sent to</returns>
         private int TrySendCommandsFromToolbar(CommandData command, bool saveHistory)
         {
+            toolbarSnippetPopup?.Hide();
             int sent = 0;
 
             if(this.DockPanel.Contents.Count > 0)
@@ -4484,6 +4486,8 @@ namespace SuperPutty
         }
 
         private string verifiedUpdatePath;
+        private string verifiedUpdateTag;
+        private SuperPutty.Core.Updates.UpdateVerificationResult verifiedUpdateResult;
         private bool isDownloadingUpdate;
 
         private void SetHeaderUpdateText(string text, bool enabled = true)
@@ -4504,39 +4508,49 @@ namespace SuperPutty
         {
             if (isDownloadingUpdate) return;
 
-            if (!string.IsNullOrEmpty(verifiedUpdatePath) && File.Exists(verifiedUpdatePath))
+            bool cachedUpdateTargetsRelease =
+                !string.IsNullOrWhiteSpace(verifiedUpdateTag) &&
+                string.Equals(verifiedUpdateTag, latest.TagName, StringComparison.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(verifiedUpdatePath) &&
+                File.Exists(verifiedUpdatePath) &&
+                cachedUpdateTargetsRelease)
             {
-                DialogResult launchNow = MessageBox.Show(
-                    this,
-                    $"SuperPutty Pro {latest.TagName} is already downloaded and verified.\n\nLaunch installer and close SuperPutty Pro now?",
-                    "Ready to Install Update",
-                    MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Information);
-                if (launchNow == DialogResult.Yes && SafeProcessLauncher.OpenUrlOrFile(this, verifiedUpdatePath, "Launch Installer"))
+                bool cachedFileStillMatches = await CachedUpdateStillMatchesAsync();
+                if (cachedFileStillMatches)
                 {
-                    forceClose = true;
-                    Application.Exit();
+                    if (UpdateDialog.ConfirmInstall(
+                        this,
+                        latest,
+                        SuperPuTTY.Version,
+                        verifiedUpdateResult,
+                        verifiedUpdatePath,
+                        alreadyDownloaded: true) &&
+                        SafeProcessLauncher.OpenUrlOrFile(this, verifiedUpdatePath, "Launch Installer"))
+                    {
+                        forceClose = true;
+                        Application.Exit();
+                    }
+                    return;
                 }
-                return;
+            }
+            else if (!string.IsNullOrWhiteSpace(verifiedUpdatePath) && !cachedUpdateTargetsRelease)
+            {
+                TryDeleteUnverifiedUpdate();
             }
 
             string verNoV = latest.TagName.TrimStart('v', 'V');
             string setupAssetName = $"SuperPutty-Pro-Setup-v{verNoV}.exe";
 
-            DialogResult choice = MessageBox.Show(
-                this,
-                $"SuperPutty Pro {latest.TagName} is available.\n\nDownload and verify SHA-256 checksum now?",
-                "SuperPutty Pro Update Available",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question);
-
-            if (choice != DialogResult.Yes)
+            if (!UpdateDialog.ConfirmDownload(this, latest, SuperPuTTY.Version))
             {
                 return;
             }
 
             isDownloadingUpdate = true;
             SetHeaderUpdateText($"↓ Downloading {latest.TagName}...", enabled: false);
+            using var cancellation = new CancellationTokenSource();
+            using var progressDialog = UpdateDialog.ShowDownload(this, latest, SuperPuTTY.Version);
+            progressDialog.CancelRequested += (s, e) => cancellation.Cancel();
 
             try
             {
@@ -4559,6 +4573,7 @@ namespace SuperPutty
                     {
                         SetHeaderUpdateText($"↓ Downloading {latest.TagName}: {readMb:0.0} MB", enabled: false);
                     }
+                    progressDialog.SetDownloadProgress(p.BytesRead, p.TotalBytes);
                 });
 
                 SuperPutty.Core.Updates.UpdateVerificationResult result =
@@ -4566,32 +4581,40 @@ namespace SuperPutty
                         latest,
                         setupAssetName,
                         updatesDir,
+                        cancellation.Token,
                         progress: progress,
-                        onVerifying: () => SetHeaderUpdateText($"Verifying SHA-256 ({latest.TagName})...", enabled: false));
+                        onVerifying: () =>
+                        {
+                            SetHeaderUpdateText($"Verifying SHA-256 ({latest.TagName})...", enabled: false);
+                            progressDialog.SetVerifying();
+                        });
+                progressDialog.Dismiss();
 
                 if (!result.Succeeded)
                 {
                     SetHeaderUpdateText($"↑ Update {latest.TagName} failed — retry", enabled: true);
-                    MessageBox.Show(
+                    UpdateDialog.ShowError(
                         this,
-                        "Update verification failed and the download was removed.\n\n" + result.ErrorMessage,
-                        "Update Security Check Failed",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Error);
+                        "Update security check failed",
+                        "The release did not pass SHA-256 verification, so the downloaded file was removed.\n\n" + result.ErrorMessage,
+                        result,
+                        latest.HtmlUrl);
                     return;
                 }
 
                 verifiedUpdatePath = result.VerifiedFilePath;
+                verifiedUpdateTag = latest.TagName;
+                verifiedUpdateResult = result;
                 SetHeaderUpdateText($"✓ Install {latest.TagName} (verified)", enabled: true);
 
-                DialogResult runChoice = MessageBox.Show(
-                    this,
-                    $"Verified SHA-256:\n{result.ActualSha256}\n\nSaved to:\n{result.VerifiedFilePath}\n\nLaunch installer and close SuperPutty Pro now?",
-                    "Update Verified",
-                    MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Information);
-
-                if (runChoice == DialogResult.Yes && !string.IsNullOrEmpty(result.VerifiedFilePath))
+                if (!string.IsNullOrEmpty(result.VerifiedFilePath) &&
+                    UpdateDialog.ConfirmInstall(
+                        this,
+                        latest,
+                        SuperPuTTY.Version,
+                        result,
+                        result.VerifiedFilePath,
+                        alreadyDownloaded: false))
                 {
                     if (SafeProcessLauncher.OpenUrlOrFile(this, result.VerifiedFilePath, "Launch Installer"))
                     {
@@ -4600,16 +4623,90 @@ namespace SuperPutty
                     }
                 }
             }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                progressDialog.Dismiss();
+                SetHeaderUpdateText($"↑ Update {latest.TagName} cancelled", enabled: true);
+                SuperPuTTY.ReportStatus("Update download cancelled; partial files were removed.");
+            }
             catch (Exception ex)
             {
+                progressDialog.Dismiss();
                 SetHeaderUpdateText($"↑ Update {latest.TagName} failed — retry", enabled: true);
-                MessageBox.Show(this, "Update download failed:\n" + SensitiveDataRedactor.Redact(ex.Message),
-                    "Update Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                UpdateDialog.ShowError(
+                    this,
+                    "Update download failed",
+                    SensitiveDataRedactor.Redact(ex.Message),
+                    releaseUrl: latest.HtmlUrl);
             }
             finally
             {
                 isDownloadingUpdate = false;
             }
+        }
+
+        private async System.Threading.Tasks.Task<bool> CachedUpdateStillMatchesAsync()
+        {
+            if (string.IsNullOrWhiteSpace(verifiedUpdatePath) || !File.Exists(verifiedUpdatePath))
+            {
+                return false;
+            }
+
+            if (verifiedUpdateResult == null ||
+                string.IsNullOrWhiteSpace(verifiedUpdateResult.ExpectedSha256))
+            {
+                Log.Warn("Previously downloaded update lacks verification metadata; refusing to launch it.");
+                TryDeleteUnverifiedUpdate();
+                return false;
+            }
+
+            try
+            {
+                string currentHash = await SuperPutty.Core.Sftp.IntegrityVerifier.ComputeSha256HexAsync(verifiedUpdatePath);
+                bool matches = SuperPutty.Core.Sftp.IntegrityVerifier.ConstantTimeEqualsHex(
+                    verifiedUpdateResult.ExpectedSha256,
+                    currentHash);
+                if (matches)
+                {
+                    verifiedUpdateResult = new SuperPutty.Core.Updates.UpdateVerificationResult(
+                        true,
+                        verifiedUpdatePath,
+                        verifiedUpdateResult.ExpectedSha256,
+                        currentHash,
+                        null);
+                    return true;
+                }
+
+                Log.Warn("Previously verified update changed on disk; refusing to launch it.");
+                File.Delete(verifiedUpdatePath);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Could not re-verify cached update: " + SensitiveDataRedactor.Redact(ex.Message));
+            }
+
+            verifiedUpdatePath = null;
+            verifiedUpdateTag = null;
+            verifiedUpdateResult = null;
+            return false;
+        }
+
+        private void TryDeleteUnverifiedUpdate()
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(verifiedUpdatePath) && File.Exists(verifiedUpdatePath))
+                {
+                    File.Delete(verifiedUpdatePath);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Could not remove unverified cached update: " + SensitiveDataRedactor.Redact(ex.Message));
+            }
+            verifiedUpdatePath = null;
+            verifiedUpdateTag = null;
+            verifiedUpdateResult = null;
         }
 
         private async void checkForUpdatesToolStripMenuItem_Click(object sender, EventArgs e)
@@ -4620,17 +4717,21 @@ namespace SuperPutty
             }
 
             Log.Info("Checking for SuperPutty Pro update over HTTPS...");
-            bool isManualCheck = sender != null && string.Equals(sender.ToString(), checkForUpdatesToolStripMenuItem.Text, StringComparison.Ordinal);
+            using var cancellation = new CancellationTokenSource();
+            using var checkingDialog = UpdateDialog.ShowChecking(this, SuperPuTTY.Version);
+            checkingDialog.CancelRequested += (s, args) => cancellation.Cancel();
             try
             {
                 using var updater = new SuperPutty.Windows.Updates.GitHubHttpsUpdater();
-                SuperPutty.Core.Updates.ReleaseMetadata latest = await updater.FetchLatestReleaseAsync();
+                SuperPutty.Core.Updates.ReleaseMetadata latest =
+                    await updater.FetchLatestReleaseAsync(cancellation.Token);
+                checkingDialog.Dismiss();
                 if (latest == null)
                 {
-                    if (isManualCheck)
-                    {
-                        MessageBox.Show(this, "Could not retrieve release information.", "Update Check", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    }
+                    UpdateDialog.ShowError(
+                        this,
+                        "Could not retrieve release information",
+                        "GitHub did not return release metadata. Please try again later.");
                     return;
                 }
 
@@ -4645,18 +4746,25 @@ namespace SuperPutty
                     }
                     await PromptAndInstallReleaseAsync(latest);
                 }
-                else if (isManualCheck)
+                else
                 {
-                    MessageBox.Show(this, $"You are running the latest version of SuperPutty Pro ({SuperPuTTY.Version}).", "Update Check", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    UpdateDialog.ShowLatest(this, SuperPuTTY.Version, latest.TagName);
                 }
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                checkingDialog.Dismiss();
+                SuperPuTTY.ReportStatus("Update check cancelled.");
             }
             catch (Exception ex)
             {
+                checkingDialog.Dismiss();
                 Log.Warn("Update check failed: " + SensitiveDataRedactor.Redact(ex.Message));
-                if (isManualCheck)
-                {
-                    MessageBox.Show(this, "Error checking for updates. Please try again later.", "Update Check Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
+                UpdateDialog.ShowError(
+                    this,
+                    "Update check failed",
+                    "The latest release could not be retrieved over HTTPS.\n\n" +
+                    SensitiveDataRedactor.Redact(ex.Message));
             }
         }
         #endregion

@@ -105,12 +105,58 @@ namespace SuperPuttyUnitTests
             servedChecksums = $"{badHash}  SuperPutty-Pro-Setup-v1.7.0.0.exe\n";
             var fail = await updater.DownloadAndVerifyAssetAsync(meta, "SuperPutty-Pro-Setup-v1.7.0.0.exe", mismatchDir);
             Assert.IsFalse(fail.Succeeded);
+            Assert.AreEqual(badHash, fail.ExpectedSha256);
+            Assert.AreNotEqual(badHash, fail.ActualSha256);
             Assert.AreEqual(0, Directory.GetFiles(mismatchDir).Length);
 
             // 3. Missing SHA256SUMS.txt asset -> refused
             var noSumsRelease = meta with { Assets = new[] { meta.Assets[0] } };
             var missing = await updater.DownloadAndVerifyAssetAsync(noSumsRelease, "SuperPutty-Pro-Setup-v1.7.0.0.exe", Path.Combine(tempDir, "missing"));
             Assert.IsFalse(missing.Succeeded);
+        }
+
+        [Test]
+        public void GitHubHttpsUpdater_PropagatesCancellation()
+        {
+            var release = new ReleaseMetadata(
+                "v1.7.0.0",
+                "https://github.com/example/app/releases/tag/v1.7.0.0",
+                false,
+                new[]
+                {
+                    new ReleaseAssetInfo(
+                        "SuperPutty-Pro-Setup-v1.7.0.0.exe",
+                        "https://example.com/setup.exe",
+                        100),
+                    new ReleaseAssetInfo(
+                        ReleaseUpdateVerifier.ChecksumsFileName,
+                        "https://example.com/SHA256SUMS.txt",
+                        100)
+                });
+            var handler = new StubHandler(async (req, ct) =>
+            {
+                if (req.RequestUri.ToString().EndsWith("SHA256SUMS.txt"))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            new string('a', 64) + "  SuperPutty-Pro-Setup-v1.7.0.0.exe\n")
+                    };
+                }
+
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            });
+            using var updater = new GitHubHttpsUpdater(GitHubHttpsUpdater.DefaultLatestReleaseApiUrl, handler);
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(80));
+
+            Exception thrown = Assert.CatchAsync(async () =>
+                await updater.DownloadAndVerifyAssetAsync(
+                    release,
+                    "SuperPutty-Pro-Setup-v1.7.0.0.exe",
+                    tempDir,
+                    cancellation.Token));
+            Assert.That(thrown, Is.InstanceOf<OperationCanceledException>());
         }
 
         private sealed class StubHandler : HttpMessageHandler

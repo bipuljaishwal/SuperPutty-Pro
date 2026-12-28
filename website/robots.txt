@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://bipuljaishwal.github.io/SuperPutty-Pro/sitemap.txt

@@ -168,6 +168,11 @@ namespace SuperPutty.Windows.Updates
                 File.Move(tempPath, finalPath, overwrite: true);
                 return new UpdateVerificationResult(true, finalPath, verification.ExpectedSha256, verification.ActualSha256, null);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                TryDelete(tempPath);
+                throw;
+            }
             catch (Exception ex)
             {
                 TryDelete(tempPath);

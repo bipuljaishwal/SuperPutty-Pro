@@ -2,6 +2,8 @@
 
 **SuperPutty Pro** is a modern, security-hardened **.NET 10** (`x64` & `ARM64`) tabbed SSH, ConPTY, Telnet, SCP, SFTP, and RDP session manager for Windows with **PerMonitorV2 High-DPI** rendering, a modern WPF installer (`SuperPuttySetup`), and cloud-native workflows.
 
+**Official website:** [bipuljaishwal.github.io/SuperPutty-Pro](https://bipuljaishwal.github.io/SuperPutty-Pro/) · **Microsoft Store:** [Store listing](https://apps.microsoft.com/detail/9NFXVMH6J4D9) · **Privacy policy:** [Website policy](https://bipuljaishwal.github.io/SuperPutty-Pro/#privacy)
+
 > **License & Attribution:** Licensed under the **MIT License** (see [License.txt](License.txt)). Based on SuperPuTTY by **Jim Radford** (`https://github.com/jimradford/superputty`). Modernized and maintained by **Bipul Jaishwal (2026)**.
 
 ---
@@ -43,6 +45,8 @@ Latest public releases are available on the [Releases page](https://github.com/b
 - `superputty-pro.<version>.nupkg` — Chocolatey package
 - `SHA256SUMS.txt` — Release checksums
 
+For the enterprise product overview, screenshots and download choices, visit the [SuperPutty Pro website](https://bipuljaishwal.github.io/SuperPutty-Pro/).
+
 > **Note:** PuTTY (`putty.exe`) is **not** bundled. Install PuTTY separately (`winget install PuTTY.PuTTY` or from https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html) and select its path on first launch or in **Tools → Options**.
 
 ---
@@ -58,6 +62,7 @@ Latest public releases are available on the [Releases page](https://github.com/b
 | `src/SuperPutty.PluginSdk/` | Lightweight plugin SDK contracts |
 | `SuperPuttySetup/` | Modern dark-themed WPF installer (`.NET 10`) |
 | `packaging/` | MSIX, Winget, and Chocolatey packaging definitions |
+| `website/` | Public one-page product website and editable site source |
 | `docs/` | User guide (`USER_GUIDE.md`) and optional PDF documentation |
 | `SuperPuttyUnitTests/` | Automated NUnit tests (`.NET 10`) |
 

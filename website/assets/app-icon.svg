@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">SuperPutty Pro</title>
+  <desc id="desc">A premium blue terminal icon with a prompt and cursor</desc>
+  <defs>
+    <linearGradient id="bg" x1="10" y1="8" x2="116" y2="122" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#243E5B"/>
+      <stop offset=".54" stop-color="#10233A"/>
+      <stop offset="1" stop-color="#081421"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="21" y1="18" x2="111" y2="112" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#73C4FF"/>
+      <stop offset="1" stop-color="#2178CE"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#02080F" flood-opacity=".42"/>
+    </filter>
+  </defs>
+  <g filter="url(#shadow)">
+    <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#bg)"/>
+    <rect x="9.5" y="9.5" width="109" height="109" rx="26.5" fill="none" stroke="url(#edge)" stroke-width="3"/>
+    <circle cx="29" cy="30" r="5.5" fill="#F06A6D"/>
+    <circle cx="45" cy="30" r="5.5" fill="#E9B34C"/>
+    <circle cx="61" cy="30" r="5.5" fill="#55BD7C"/>
+    <path d="m32 56 22 19-22 19" fill="none" stroke="#65BFFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M67 94h27" fill="none" stroke="#5FD08F" stroke-width="9" stroke-linecap="round"/>
+    <path d="M30 45h68" stroke="#B8D9F5" stroke-opacity=".14" stroke-width="2"/>
+  </g>
+</svg>
