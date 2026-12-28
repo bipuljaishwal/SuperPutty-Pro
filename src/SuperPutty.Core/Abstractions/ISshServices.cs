@@ -23,6 +23,8 @@ namespace SuperPutty.Core.Abstractions
     public interface ISftpClientSession : IAsyncDisposable
     {
         bool IsConnected { get; }
+        Task<string> GetWorkingDirectoryAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult("/");
         Task<IReadOnlyList<RemoteFileEntry>> ListDirectoryAsync(string remotePath, CancellationToken cancellationToken = default);
         Task UploadFileAsync(string localPath, string remotePath, IProgress<double>? progress = null, CancellationToken cancellationToken = default);
         Task DownloadFileAsync(string remotePath, string localPath, IProgress<double>? progress = null, CancellationToken cancellationToken = default);

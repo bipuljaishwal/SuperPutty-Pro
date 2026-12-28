@@ -268,7 +268,17 @@ namespace SuperPutty.Gui
 
         private void ImportKeyFromPath(string filePath)
         {
-            byte[] keyBytes = File.ReadAllBytes(filePath);
+            byte[] keyBytes;
+            try
+            {
+                keyBytes = File.ReadAllBytes(filePath);
+            }
+            catch (Exception ex)
+            {
+                _statusLabel.Text = "Cannot read key file: " + ex.Message;
+                _statusLabel.ForeColor = Color.IndianRed;
+                return;
+            }
             if (keyBytes.Length == 0 || keyBytes.Length > 512 * 1024)
             {
                 CryptographicOperations.ZeroMemory(keyBytes);
@@ -445,9 +455,17 @@ namespace SuperPutty.Gui
             if (!_vault.IsUnlocked || _listView.SelectedItems.Count == 0) return;
             if (_listView.SelectedItems[0].Tag is not VaultEntrySummary summary) return;
 
-            Clipboard.SetText(summary.ReferenceId);
-            _statusLabel.Text = $"Copied Reference ID '{summary.ReferenceId}' to clipboard.";
-            _statusLabel.ForeColor = Color.MediumSeaGreen;
+            try
+            {
+                Clipboard.SetText(summary.ReferenceId);
+                _statusLabel.Text = $"Copied Reference ID '{summary.ReferenceId}' to clipboard.";
+                _statusLabel.ForeColor = Color.MediumSeaGreen;
+            }
+            catch (Exception ex)
+            {
+                _statusLabel.Text = "Clipboard unavailable: " + ex.Message;
+                _statusLabel.ForeColor = Color.IndianRed;
+            }
         }
 
         private void CopySelectedSecret()
@@ -458,9 +476,17 @@ namespace SuperPutty.Gui
             string? value = _vault.GetSecretString(summary.ReferenceId);
             if (value == null) return;
 
-            Clipboard.SetText(value);
-            _statusLabel.Text = $"Copied secret for '{summary.ReferenceId}' to clipboard.";
-            _statusLabel.ForeColor = Color.MediumSeaGreen;
+            try
+            {
+                Clipboard.SetText(value);
+                _statusLabel.Text = $"Copied secret for '{summary.ReferenceId}' to clipboard.";
+                _statusLabel.ForeColor = Color.MediumSeaGreen;
+            }
+            catch (Exception ex)
+            {
+                _statusLabel.Text = "Clipboard unavailable: " + ex.Message;
+                _statusLabel.ForeColor = Color.IndianRed;
+            }
         }
 
         private void DeleteSelectedEntry()

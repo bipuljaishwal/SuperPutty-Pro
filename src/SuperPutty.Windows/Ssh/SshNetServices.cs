@@ -96,6 +96,22 @@ namespace SuperPutty.Windows.Ssh
 
         public bool IsConnected => _client.IsConnected;
 
+        public Task<string> GetWorkingDirectoryAsync(CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() =>
+            {
+                try
+                {
+                    string wd = _client.WorkingDirectory;
+                    return string.IsNullOrWhiteSpace(wd) ? "/" : wd;
+                }
+                catch
+                {
+                    return "/";
+                }
+            }, cancellationToken);
+        }
+
         public Task ConnectAsync(CancellationToken cancellationToken = default)
         {
             return _client.ConnectAsync(cancellationToken);

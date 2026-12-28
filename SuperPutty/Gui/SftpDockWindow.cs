@@ -1,5 +1,6 @@
 #nullable enable
 /*
+ * Copyright (c) 2009 - 2023 Jim Radford https://www.jimradford.com/
  * Copyright (c) 2026 Bipul Jaishwal (SuperPutty Pro)
  * Licensed under the MIT License (see License.txt).
  */
@@ -17,11 +18,14 @@ using SuperPutty.Windows.Ssh;
 namespace SuperPutty.Gui
 {
     /// <summary>
-    /// Dockable right-side window hosting the FileZilla-style SFTP browser with Vault key/password
-    /// support (in-memory PrivateKeyContent blobs — zero temp files written to disk!).
+    /// Dockable FileZilla-style SFTP browser window with a responsive, collapsible 2-row
+    /// connection bar (zero clipping at any width), Vault key/password support
+    /// (in-memory PrivateKeyContent blobs — zero temp files written to disk), and
+    /// automatic remote home directory opening.
     /// </summary>
     public sealed class SftpDockWindow : ToolWindow
     {
+        private readonly TableLayoutPanel _connFields;
         private readonly TextBox _hostBox;
         private readonly NumericUpDown _portBox;
         private readonly TextBox _userBox;
@@ -29,13 +33,15 @@ namespace SuperPutty.Gui
         private readonly TextBox _passwordBox;
         private readonly ComboBox _vaultBox;
         private readonly Button _btnConnect;
+        private readonly Button _btnToggleConn;
+        private readonly Panel _statusDot;
         private readonly Label _statusLabel;
         private readonly SftpSidePanel _sftpPanel;
 
         private AesGcmArgon2Vault? _vault;
         private SshNetSftpSession? _session;
         private string? _initialLocalDir;
-        private string _initialRemoteDir = "/";
+        private string? _initialRemoteDir;
 
         public SftpDockWindow()
         {
@@ -45,51 +51,169 @@ namespace SuperPutty.Gui
             this.BackColor = p.SurfaceBg;
             this.ForeColor = p.TextPrimary;
 
-            var connBar = new FlowLayoutPanel
+            var header = new Panel
             {
                 Dock = DockStyle.Top,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Padding = new Padding(8, 6, 8, 6),
                 BackColor = p.SurfaceAltBg,
-                WrapContents = true
+                Padding = new Padding(8, 6, 8, 6)
             };
 
-            _hostBox = new TextBox { Width = 125, PlaceholderText = "SSH host" };
-            _portBox = new NumericUpDown { Width = 58, Minimum = 1, Maximum = 65535, Value = 22 };
-            _userBox = new TextBox { Width = 80, PlaceholderText = "user" };
-            _keyBox = new TextBox { Width = 110, PlaceholderText = "Key file (opt.)" };
-            var btnBrowse = new Button { Text = "...", Width = 28, FlatStyle = FlatStyle.Flat, BackColor = p.SurfaceBg, ForeColor = p.TextPrimary };
-            btnBrowse.Click += (s, e) => BrowseKey();
+            var stack = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 2,
+                Margin = Padding.Empty
+            };
+            stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            _passwordBox = new TextBox { Width = 96, UseSystemPasswordChar = true, PlaceholderText = "Pass / passph." };
-            _vaultBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 };
-            _btnConnect = new Button { Text = "Connect", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = p.Accent, ForeColor = p.AccentText };
+            // Row A: Responsive 2-row connection fields (never clips at sidebar width)
+            _connFields = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 2,
+                Margin = new Padding(0, 0, 0, 4)
+            };
+
+            // Sub-row 1: Host | Port | User | Connect
+            var rowHost = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                ColumnCount = 4,
+                Margin = new Padding(0, 0, 0, 4)
+            };
+            rowHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58F));
+            rowHost.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 62F));
+            rowHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42F));
+            rowHost.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+            _hostBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "SSH host / IP", Margin = new Padding(0, 2, 4, 2) };
+            _portBox = new NumericUpDown { Dock = DockStyle.Fill, Minimum = 1, Maximum = 65535, Value = 22, Margin = new Padding(0, 2, 4, 2) };
+            _userBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "Username", Margin = new Padding(0, 2, 4, 2) };
+            _btnConnect = new Button
+            {
+                Text = "Connect",
+                Tag = "primary",
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(76, 26),
+                Padding = new Padding(8, 1, 8, 1),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = p.Accent,
+                ForeColor = p.AccentText,
+                Margin = new Padding(0, 1, 0, 1)
+            };
             _btnConnect.FlatAppearance.BorderSize = 0;
             _btnConnect.Click += async (s, e) => await ToggleConnectAsync();
 
+            rowHost.Controls.Add(_hostBox, 0, 0);
+            rowHost.Controls.Add(_portBox, 1, 0);
+            rowHost.Controls.Add(_userBox, 2, 0);
+            rowHost.Controls.Add(_btnConnect, 3, 0);
+
+            // Sub-row 2: Vault dropdown | Key file + ... | Password / Passphrase
+            var rowAuth = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                ColumnCount = 4,
+                Margin = Padding.Empty
+            };
+            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38F));
+            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32F));
+            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 30F));
+            rowAuth.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
+
+            _vaultBox = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Margin = new Padding(0, 2, 4, 2) };
+            _keyBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "Key file (opt.)", Margin = new Padding(0, 2, 2, 2) };
+            var btnBrowse = new Button
+            {
+                Text = "…",
+                Dock = DockStyle.Fill,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = p.SurfaceBg,
+                ForeColor = p.TextPrimary,
+                Margin = new Padding(0, 1, 4, 1)
+            };
+            btnBrowse.FlatAppearance.BorderColor = p.Border;
+            btnBrowse.Click += (s, e) => BrowseKey();
+            _passwordBox = new TextBox { Dock = DockStyle.Fill, UseSystemPasswordChar = true, PlaceholderText = "Pass / passph.", Margin = new Padding(0, 2, 0, 2) };
+
+            rowAuth.Controls.Add(_vaultBox, 0, 0);
+            rowAuth.Controls.Add(_keyBox, 1, 0);
+            rowAuth.Controls.Add(btnBrowse, 2, 0);
+            rowAuth.Controls.Add(_passwordBox, 3, 0);
+
+            _connFields.Controls.Add(rowHost, 0, 0);
+            _connFields.Controls.Add(rowAuth, 0, 1);
+
+            // Row B: Status bar with colored indicator dot + collapse/expand connection toggle
+            var statusRow = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                ColumnCount = 3,
+                Margin = Padding.Empty
+            };
+            statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 14F));
+            statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+            _statusDot = new Panel
+            {
+                Width = 8,
+                Height = 8,
+                BackColor = p.TextMuted,
+                Margin = new Padding(2, 6, 4, 2)
+            };
             _statusLabel = new Label
             {
                 Text = "Disconnected",
-                AutoSize = true,
+                Dock = DockStyle.Fill,
                 ForeColor = p.TextSecondary,
-                Margin = new Padding(6, 6, 0, 0)
+                TextAlign = ContentAlignment.MiddleLeft,
+                AutoEllipsis = true,
+                Margin = new Padding(0, 2, 4, 0)
+            };
+            _btnToggleConn = new Button
+            {
+                Text = "▴ Hide",
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Font = new Font("Segoe UI", 7.75F),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = p.SurfaceBg,
+                ForeColor = p.TextSecondary,
+                Margin = Padding.Empty
+            };
+            _btnToggleConn.FlatAppearance.BorderColor = p.BorderSoft;
+            _btnToggleConn.Click += (s, e) =>
+            {
+                _connFields.Visible = !_connFields.Visible;
+                _btnToggleConn.Text = _connFields.Visible ? "▴ Hide" : "▾ Connect bar";
             };
 
-            connBar.Controls.Add(_hostBox);
-            connBar.Controls.Add(_portBox);
-            connBar.Controls.Add(_userBox);
-            connBar.Controls.Add(_keyBox);
-            connBar.Controls.Add(btnBrowse);
-            connBar.Controls.Add(_passwordBox);
-            connBar.Controls.Add(_vaultBox);
-            connBar.Controls.Add(_btnConnect);
-            connBar.Controls.Add(_statusLabel);
+            statusRow.Controls.Add(_statusDot, 0, 0);
+            statusRow.Controls.Add(_statusLabel, 1, 0);
+            statusRow.Controls.Add(_btnToggleConn, 2, 0);
+
+            stack.Controls.Add(_connFields, 0, 0);
+            stack.Controls.Add(statusRow, 0, 1);
+            header.Controls.Add(stack);
 
             _sftpPanel = new SftpSidePanel { Dock = DockStyle.Fill };
 
             this.Controls.Add(_sftpPanel);
-            this.Controls.Add(connBar);
+            this.Controls.Add(header);
 
             RefreshVaultEntries();
         }
@@ -105,22 +229,19 @@ namespace SuperPutty.Gui
             if (IsDisposed) return;
             string? selected = _vaultBox.SelectedIndex > 0 ? _vaultBox.SelectedItem?.ToString() : null;
             _vaultBox.Items.Clear();
-            _vaultBox.Items.Add("(No Vault entry)");
-            if (_vault != null && _vault.IsUnlocked)
+            bool unlocked = _vault != null && _vault.IsUnlocked;
+            _vaultBox.Items.Add(unlocked ? "(No Vault entry)" : "(Unlock Vault to pick)");
+            if (unlocked)
             {
-                foreach (VaultEntrySummary entry in _vault.ListEntries())
+                foreach (VaultEntrySummary entry in _vault!.ListEntries())
                 {
                     _vaultBox.Items.Add(entry.ReferenceId);
                 }
             }
             if (selected != null && _vaultBox.Items.Contains(selected))
-            {
                 _vaultBox.SelectedItem = selected;
-            }
             else
-            {
                 _vaultBox.SelectedIndex = 0;
-            }
         }
 
         public void SelectVaultEntry(string? referenceId)
@@ -128,25 +249,17 @@ namespace SuperPutty.Gui
             if (IsDisposed || string.IsNullOrWhiteSpace(referenceId)) return;
             RefreshVaultEntries();
             if (_vaultBox.Items.Contains(referenceId))
-            {
                 _vaultBox.SelectedItem = referenceId;
-            }
         }
 
         public void PrefillConnection(string? host, int port, string? username, string? localPath = null, string? remotePath = null)
         {
             if (string.IsNullOrWhiteSpace(_hostBox.Text) && !string.IsNullOrWhiteSpace(host))
-            {
                 _hostBox.Text = host;
-            }
             if (port >= 1 && port <= 65535 && _portBox.Value == 22)
-            {
                 _portBox.Value = port;
-            }
             if (string.IsNullOrWhiteSpace(_userBox.Text) && !string.IsNullOrWhiteSpace(username))
-            {
                 _userBox.Text = username;
-            }
             if (!string.IsNullOrWhiteSpace(localPath)) _initialLocalDir = localPath;
             if (!string.IsNullOrWhiteSpace(remotePath)) _initialRemoteDir = remotePath;
         }
@@ -159,8 +272,28 @@ namespace SuperPutty.Gui
                 Filter = "Key Files (*.pem;*.key;id_*;*.ppk)|*.pem;*.key;id_*;*.ppk|All Files (*.*)|*.*"
             };
             if (dlg.ShowDialog(this) == DialogResult.OK)
-            {
                 _keyBox.Text = dlg.FileName;
+        }
+
+        private void SetConnectionVisual(bool connected, string message, Color color)
+        {
+            ModernPalette p = ModernTheme.Palette;
+            _statusDot.BackColor = color;
+            _statusLabel.Text = message;
+            _statusLabel.ForeColor = connected ? Color.FromArgb(16, 185, 129) : color;
+            _btnConnect.Text = connected ? "Disconnect" : "Connect";
+            if (connected)
+            {
+                _btnConnect.BackColor = p.SurfaceBg;
+                _btnConnect.ForeColor = Color.FromArgb(248, 113, 113);
+                _btnConnect.FlatAppearance.BorderSize = 1;
+                _btnConnect.FlatAppearance.BorderColor = Color.FromArgb(248, 113, 113);
+            }
+            else
+            {
+                _btnConnect.BackColor = p.Accent;
+                _btnConnect.ForeColor = p.AccentText;
+                _btnConnect.FlatAppearance.BorderSize = 0;
             }
         }
 
@@ -192,31 +325,23 @@ namespace SuperPutty.Gui
                         if (cred != null)
                         {
                             if (cred.Kind == CredentialKind.PrivateKeyContent)
-                            {
                                 vaultKeyBytes = cred.AsSpan().ToArray();
-                            }
                             else if (cred.Kind == CredentialKind.PrivateKeyPath && keyPath == null)
-                            {
                                 keyPath = cred.CopyAsUtf8String();
-                            }
                             else
-                            {
                                 vaultSecret = cred.CopyAsUtf8String();
-                            }
                         }
                     }
                 }
 
                 if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(user))
                 {
-                    _statusLabel.Text = "Enter SSH host and username.";
-                    _statusLabel.ForeColor = Color.IndianRed;
+                    SetConnectionVisual(false, "Enter SSH host and username.", Color.FromArgb(248, 113, 113));
                     return;
                 }
 
                 _btnConnect.Enabled = false;
-                _statusLabel.Text = "Connecting...";
-                _statusLabel.ForeColor = ModernTheme.Palette.TextSecondary;
+                SetConnectionVisual(false, $"Connecting to {user}@{host}:{port}...", ModernTheme.Palette.TextSecondary);
 
                 string? secret = manualSecret ?? vaultSecret;
                 bool hasKey = (vaultKeyBytes != null && vaultKeyBytes.Length > 0) || !string.IsNullOrWhiteSpace(keyPath);
@@ -227,15 +352,12 @@ namespace SuperPutty.Gui
                 await session.ConnectAsync();
                 _session = session;
                 _passwordBox.Clear();
-                _btnConnect.Text = "Disconnect";
-                _statusLabel.Text = $"Connected: {user}@{host}:{port}";
-                _statusLabel.ForeColor = Color.MediumSeaGreen;
+                SetConnectionVisual(true, $"Connected: {user}@{host}:{port}", Color.FromArgb(16, 185, 129));
                 await _sftpPanel.AttachAsync(session, _initialRemoteDir, _initialLocalDir);
             }
             catch (Exception ex)
             {
-                _statusLabel.Text = "Failed: " + SensitiveDataRedactor.Redact(ex.Message);
-                _statusLabel.ForeColor = Color.IndianRed;
+                SetConnectionVisual(false, "Failed: " + SensitiveDataRedactor.Redact(ex.Message), Color.FromArgb(248, 113, 113));
             }
             finally
             {
@@ -252,13 +374,8 @@ namespace SuperPutty.Gui
                 _sftpPanel.Detach();
                 SshNetSftpSession? old = _session;
                 _session = null;
-                if (old != null)
-                {
-                    await old.DisposeAsync();
-                }
-                _btnConnect.Text = "Connect";
-                _statusLabel.Text = "Disconnected";
-                _statusLabel.ForeColor = ModernTheme.Palette.TextSecondary;
+                if (old != null) await old.DisposeAsync();
+                SetConnectionVisual(false, "Disconnected", ModernTheme.Palette.TextMuted);
             }
             finally
             {
