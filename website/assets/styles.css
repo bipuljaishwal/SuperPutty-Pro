@@ -241,8 +241,10 @@ summary:focus-visible {
 
 .hero {
   position: relative;
-  min-height: 840px;
-  padding: 150px 0 92px;
+  min-height: min(680px, 100svh);
+  display: flex;
+  align-items: center;
+  padding: 88px 0 44px;
   overflow: hidden;
   color: white;
   background:
@@ -276,32 +278,32 @@ summary:focus-visible {
 
 .hero-glow {
   position: absolute;
-  width: 480px;
-  height: 480px;
+  width: 680px;
+  height: 680px;
   border-radius: 50%;
-  filter: blur(90px);
   pointer-events: none;
 }
 
 .hero-glow-one {
-  top: -190px;
-  right: 8%;
-  background: rgba(42, 128, 218, 0.28);
+  top: -260px;
+  right: 2%;
+  background: radial-gradient(circle, rgba(42, 128, 218, 0.30) 0%, rgba(42, 128, 218, 0) 68%);
 }
 
 .hero-glow-two {
-  bottom: -300px;
-  left: -140px;
-  background: rgba(24, 166, 120, 0.15);
+  bottom: -360px;
+  left: -180px;
+  background: radial-gradient(circle, rgba(24, 166, 120, 0.18) 0%, rgba(24, 166, 120, 0) 68%);
 }
 
 .hero-inner {
   position: relative;
   z-index: 2;
+  width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(520px, 1.1fr);
+  grid-template-columns: minmax(0, 0.92fr) minmax(500px, 1.08fr);
   align-items: center;
-  gap: 54px;
+  gap: 44px;
 }
 
 .hero-copy {
@@ -323,8 +325,12 @@ summary:focus-visible {
   text-transform: uppercase;
 }
 
+.hero .eyebrow {
+  margin-bottom: 14px;
+}
+
 .eyebrow {
-  padding: 8px 12px;
+  padding: 6px 12px;
   color: #b9dbff;
   background: rgba(58, 142, 231, 0.12);
   border: 1px solid rgba(124, 188, 255, 0.2);
@@ -352,9 +358,10 @@ summary:focus-visible {
 }
 
 .hero h1 {
-  max-width: 690px;
-  font-size: clamp(46px, 5vw, 72px);
+  max-width: 660px;
+  font-size: clamp(38px, 4.15vw, 58px);
   font-weight: 710;
+  line-height: 1.05;
 }
 
 .hero h1 span {
@@ -365,18 +372,18 @@ summary:focus-visible {
 }
 
 .hero-lead {
-  max-width: 650px;
-  margin: 26px 0 0;
+  max-width: 610px;
+  margin: 18px 0 0;
   color: #aebed1;
-  font-size: 18px;
-  line-height: 1.72;
+  font-size: 16.5px;
+  line-height: 1.62;
 }
 
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 34px;
+  margin-top: 24px;
 }
 
 .button {
@@ -476,8 +483,8 @@ summary:focus-visible {
 .hero-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 19px;
-  margin-top: 24px;
+  gap: 8px 18px;
+  margin-top: 16px;
   color: #8fa3ba;
   font-size: 12px;
   font-weight: 650;
@@ -500,20 +507,20 @@ summary:focus-visible {
 
 .workspace-stage {
   position: relative;
-  min-height: 550px;
+  min-height: 455px;
   perspective: 1200px;
 }
 
 .stage-aura {
   position: absolute;
-  inset: 8% -14% -12% 3%;
-  background: radial-gradient(ellipse at center, rgba(52, 142, 225, 0.28), transparent 67%);
-  filter: blur(16px);
+  inset: 0% -18% -8% -2%;
+  background: radial-gradient(ellipse at center, rgba(52, 142, 225, 0.28) 0%, rgba(52, 142, 225, 0) 68%);
+  pointer-events: none;
 }
 
 .workspace-window {
   position: absolute;
-  top: 44px;
+  top: 20px;
   right: -70px;
   width: 740px;
   overflow: hidden;
@@ -946,12 +953,12 @@ summary:focus-visible {
 }
 
 .floating-security {
-  top: 4px;
-  right: 18px;
+  top: -10px;
+  right: 14px;
 }
 
 .floating-vault {
-  bottom: 0;
+  bottom: -14px;
   left: 0;
   animation-delay: -2.2s;
 }
@@ -1871,15 +1878,29 @@ summary:focus-visible {
   border-top: 1px solid #1b2a3d;
 }
 
+.js [data-reveal] {
+  transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1), transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .js [data-reveal].reveal-pending {
   opacity: 0;
-  transform: translateY(24px);
-  transition: opacity 650ms ease, transform 650ms ease;
+  transform: translateY(18px);
 }
 
 .js [data-reveal].revealed {
   opacity: 1;
   transform: translateY(0);
+}
+
+/* Defer offscreen section rendering for instant smooth first paint */
+#showcase,
+#features,
+#security,
+#enterprise,
+#download,
+#faq {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 760px;
 }
 
 .js [data-reveal-delay="1"] {
@@ -2367,8 +2388,8 @@ summary:focus-visible {
 
 .store-badge-link img {
   display: block;
-  width: 200px;
-  height: auto;
+  width: 190px;
+  height: 52px;
 }
 
 .store-badge-link:hover {
