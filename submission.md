@@ -169,3 +169,20 @@ Source: https://github.com/bipuljaishwal/SuperPutty-Pro
 ```text
 Win32/.NET 10 desktop SSH, ConPTY, SFTP & RDP manager. runFullTrust is needed to host local ConPTY shells (OpenSSH, PowerShell, WSL2, Git Bash) and optional user-installed PuTTY/Plink, read user-selected SSH config/keys, protect the local vault via DPAPI/Windows Hello, and bind 127.0.0.1 briefly for user-initiated OneDrive/Google Drive OAuth PKCE. No PuTTY bundle, no telemetry, no dev backend; Store updater is disabled.
 ```
+
+---
+
+## Promotional Assets & Trailer Upload Checklist
+
+Source folder: `C:\Users\bipul\Downloads\SuperPutty-Pro-Store-Promotional`
+
+| Store Field | File | Caption / Title |
+|---|---|---|
+| **Desktop Screenshot 1** | `01-Windows\01-Dashboard-1917x1020.png` | `Compare CPU, memory, disk space and network activity across servers.` |
+| **Desktop Screenshot 2** | `01-Windows\02-SSH-1917x1020.png` | `Open an SSH session and view system information in the terminal.` |
+| **Desktop Screenshot 3** | `01-Windows\03-SFTP-1917x1020.png` | `Browse local and remote folders and check completed SFTP transfers.` |
+| **Desktop Screenshot 4** | `01-Windows\04-Vault-1917x981.png` | `Manage saved credentials and import keys in the vault.` |
+| **1:1 Store Logo (`300×300`)** | `03-Tiles\Tile-300x300.png` | *(App tile icon)* |
+| **16:9 Super hero art** | `04-Hero\Super-Hero-3840x2160.png` *(or `1920x1080`)* | *(Text-free hero)* |
+| **Box / Poster art (optional)** | `02-Store\Box-2160x2160.png`, `Poster-1440x2160.png` | *(Optional Store artwork)* |
+| **Trailer (MP4 + thumbnail)** | `06-Trailer\SuperPutty-Pro-Trailer.mp4` + `Trailer-Thumbnail-1920x1080.png` | `SuperPutty Pro \| SSH sessions, server monitoring and SFTP` |

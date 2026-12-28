@@ -114,6 +114,10 @@ namespace SuperPutty
             try
             {
                 string iconFile = Path.Combine(Application.StartupPath, "SuperPutty.ico");
+                if (!File.Exists(iconFile))
+                {
+                    iconFile = Path.Combine(Application.StartupPath, "Apps-utilities-terminal.ico");
+                }
                 if (File.Exists(iconFile))
                 {
                     form.Icon = new Icon(iconFile);

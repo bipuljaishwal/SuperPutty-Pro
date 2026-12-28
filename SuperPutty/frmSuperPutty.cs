@@ -90,6 +90,7 @@ namespace SuperPutty
             dlgFindPutty.PuttyCheck();
 
             InitializeComponent();
+            ApplyBrandIcon();
 
             this.DockPanel.Theme = ModernTheme.CreateDockPanelTheme();
 
@@ -2725,6 +2726,29 @@ namespace SuperPutty
                 }
             }
             this.Invalidate(true);
+        }
+
+        private void ApplyBrandIcon()
+        {
+            try
+            {
+                string iconPath = Path.Combine(Application.StartupPath, "Apps-utilities-terminal.ico");
+                Icon brandIcon = File.Exists(iconPath)
+                    ? new Icon(iconPath)
+                    : Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                if (brandIcon != null)
+                {
+                    this.Icon = brandIcon;
+                    if (this.notifyicon != null)
+                    {
+                        this.notifyicon.Icon = brandIcon;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Debug("Could not apply brand icon: " + ex.Message);
+            }
         }
 
         private void FixDpiScalingIssues()

@@ -33,7 +33,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Apps-utilities-terminal.ico" />
+    <Content Include="Apps-utilities-terminal.ico" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Resources\app-logo.png" />
     <None Include="..\License.txt" Link="License.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\docs\**\*" Link="docs\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Remove="Resources\themes\**\*" />

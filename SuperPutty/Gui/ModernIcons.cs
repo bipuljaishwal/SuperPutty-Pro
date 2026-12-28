@@ -15,8 +15,37 @@ namespace SuperPutty.Gui
     /// </summary>
     public static class ModernIcons
     {
+        private static Bitmap TryLoadEmbeddedLogo(int size)
+        {
+            try
+            {
+                var asm = typeof(ModernIcons).Assembly;
+                using var stream = asm.GetManifestResourceStream("SuperPutty.Resources.app-logo.png");
+                if (stream == null) return null;
+                using var src = new Bitmap(stream);
+                var scaled = new Bitmap(size, size);
+                using (Graphics g = Graphics.FromImage(scaled))
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    g.CompositingQuality = CompositingQuality.HighQuality;
+                    g.Clear(Color.Transparent);
+                    g.DrawImage(src, new Rectangle(0, 0, size, size));
+                }
+                return scaled;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         public static Bitmap CreateAppLogo(int size)
         {
+            Bitmap embedded = TryLoadEmbeddedLogo(size);
+            if (embedded != null) return embedded;
+
             Bitmap bmp = new Bitmap(size, size);
             using (Graphics g = Graphics.FromImage(bmp))
             {

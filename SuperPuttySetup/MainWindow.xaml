@@ -47,11 +47,8 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,2,0,0">
-                    <Border Width="22" Height="22" CornerRadius="4" Background="{StaticResource AccentDimBrush}"
-                            BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" Margin="0,0,10,0">
-                        <TextBlock Text="&gt;_" Foreground="{StaticResource AccentBrush}" FontFamily="Consolas"
-                                   FontWeight="Bold" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                    <Image Source="pack://application:,,,/Assets/app.ico" Width="22" Height="22"
+                           RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,10,0" />
                     <TextBlock Text="SUPERPUTTY PRO" Foreground="{StaticResource TextPrimaryBrush}"
                                FontSize="12" FontWeight="Bold" VerticalAlignment="Center" />
                     <TextBlock Text="  •  INSTALLER" Foreground="{StaticResource TextMutedBrush}"

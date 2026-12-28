@@ -10,10 +10,14 @@
   <meta property="og:title" content="SuperPutty Pro — Every remote connection, one premium workspace">
   <meta property="og:description" content="Modern, secure terminal and server management for Windows 10 and 11.">
   <meta property="og:url" content="https://bipuljaishwal.github.io/SuperPutty-Pro/">
+  <meta property="og:image" content="https://bipuljaishwal.github.io/SuperPutty-Pro/assets/og-hero.jpg">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://bipuljaishwal.github.io/SuperPutty-Pro/assets/og-hero.jpg">
   <title>SuperPutty Pro — Premium Windows terminal workspace</title>
   <link rel="canonical" href="https://bipuljaishwal.github.io/SuperPutty-Pro/">
+  <link rel="icon" href="assets/app-icon.png" type="image/png">
   <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/app-icon.png">
   <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
@@ -22,7 +26,7 @@
   <header class="site-header" data-header>
     <div class="shell nav-shell">
       <a class="brand" href="#top" aria-label="SuperPutty Pro home">
-        <img src="assets/app-icon.svg" alt="" width="40" height="40">
+        <img src="assets/app-icon.png" alt="" width="40" height="40" style="border-radius:10px;">
         <span class="brand-name">SuperPutty <strong>Pro</strong></span>
       </a>
 
@@ -32,6 +36,7 @@
       </button>
 
       <nav class="site-nav" id="site-nav" aria-label="Primary navigation" data-nav>
+        <a href="#showcase">Showcase</a>
         <a href="#features">Features</a>
         <a href="#security">Security</a>
         <a href="#enterprise">Enterprise</a>
@@ -77,85 +82,17 @@
           </div>
         </div>
 
-        <div class="workspace-stage" data-reveal data-reveal-delay="1" aria-label="SuperPutty Pro workspace preview">
+        <div class="workspace-stage hero-art-stage" data-reveal data-reveal-delay="1" aria-label="SuperPutty Pro product showcase">
           <div class="stage-aura" aria-hidden="true"></div>
-          <div class="workspace-window">
-            <div class="window-titlebar">
-              <div class="window-brand">
-                <img src="assets/app-icon.svg" alt="" width="20" height="20">
-                <span>SuperPutty Pro</span>
-              </div>
-              <div class="window-controls" aria-hidden="true"><span></span><span></span><span></span></div>
-            </div>
-
-            <div class="workspace-toolbar">
-              <span class="toolbar-segment active">Sessions</span>
-              <span class="toolbar-segment">Tunnels</span>
-              <span class="toolbar-segment">SFTP</span>
-              <span class="toolbar-command">Ctrl+K&nbsp;&nbsp; Search everything</span>
-            </div>
-
-            <div class="workspace-tabs">
-              <span><i class="status-dot green"></i>prod-api-01</span>
-              <span class="selected"><i class="status-dot blue"></i>ops-shell</span>
-              <span><i class="status-dot amber"></i>staging-web</span>
-              <b>+</b>
-            </div>
-
-            <div class="workspace-body">
-              <aside class="workspace-sidebar">
-                <div class="sidebar-label">WORKSPACE</div>
-                <div class="sidebar-item active"><span>⌁</span> Sessions <small>12</small></div>
-                <div class="sidebar-item"><span>⌘</span> Snippets <small>8</small></div>
-                <div class="sidebar-item"><span>◇</span> Tunnels <small>3</small></div>
-                <div class="sidebar-item"><span>⇄</span> SFTP Queue <small>2</small></div>
-                <div class="sidebar-divider"></div>
-                <div class="sidebar-label">SECURITY</div>
-                <div class="vault-status"><span>●</span> Vault unlocked</div>
-              </aside>
-
-              <div class="terminal-pane">
-                <div class="terminal-head">
-                  <span>admin@ops-shell</span>
-                  <div><i></i> 22 ms</div>
-                </div>
-                <pre><code><span class="prompt">admin@ops-shell</span> <span class="path">~/platform</span> $ kubectl get pods
-NAME                         READY   STATUS    AGE
-api-gateway-7d9f             1/1     Running   18d
-payments-worker-58d          1/1     Running   12d
-auth-service-b7e8            1/1     Running   9d
-
-<span class="prompt">admin@ops-shell</span> <span class="path">~/platform</span> $ uptime
- 11:48:22 up 41 days,  4:19, load: 0.42, 0.37, 0.31
-
-<span class="prompt">admin@ops-shell</span> <span class="path">~/platform</span> $ <span class="cursor"></span></code></pre>
-
-                <div class="broadcast-bar">
-                  <span class="broadcast-pill">Broadcast: OFF</span>
-                  <span class="broadcast-command">Type a command or press Ctrl+Space for snippets</span>
-                  <button type="button" tabindex="-1">Send</button>
-                </div>
-              </div>
-
-              <aside class="telemetry-rail">
-                <div class="metric-card">
-                  <div><span>CPU</span><b>24%</b></div>
-                  <svg viewBox="0 0 120 36" aria-hidden="true"><path d="M0 28 L12 25 L24 29 L36 17 L48 22 L60 12 L72 16 L84 8 L96 13 L108 6 L120 10"/></svg>
-                </div>
-                <div class="metric-card">
-                  <div><span>Memory</span><b>61%</b></div>
-                  <div class="metric-progress"><i style="width:61%"></i></div>
-                </div>
-                <div class="metric-card">
-                  <div><span>Disk</span><b>38%</b></div>
-                  <div class="metric-progress purple"><i style="width:38%"></i></div>
-                </div>
-                <div class="health-card">
-                  <span class="health-icon">✓</span>
-                  <div><b>All systems healthy</b><small>Last check just now</small></div>
-                </div>
-              </aside>
-            </div>
+          <div class="hero-art-card">
+            <img
+              src="assets/hero-showcase.webp"
+              alt="SuperPutty Pro — glass terminal emblem alongside server rack, SFTP folder, and encrypted vault lock"
+              width="1600"
+              height="900"
+              fetchpriority="high"
+              decoding="async"
+            >
           </div>
 
           <div class="floating-card floating-security" aria-hidden="true">
@@ -177,6 +114,104 @@ auth-service-b7e8            1/1     Running   9d
         <div><b>Verified updates</b><span>SHA-256 release checksums</span></div>
         <div><b>x64 + ARM64</b><span>Windows 10 and 11</span></div>
         <div><b>MIT licensed</b><span>Open source and inspectable</span></div>
+      </div>
+    </section>
+
+    <section class="section showcase-section" id="showcase">
+      <div class="shell">
+        <div class="section-heading centered" data-reveal>
+          <span class="section-kicker">See it in action</span>
+          <h2>SSH sessions, live telemetry, and SFTP —<br>built for real infrastructure.</h2>
+          <p>Watch the 18-second product overview or explore anonymized workspace screenshots below.</p>
+        </div>
+
+        <div class="trailer-frame" data-reveal data-reveal-delay="1">
+          <video
+            controls
+            loading="lazy"
+            playsinline
+            width="1280"
+            height="720"
+            preload="none"
+            poster="assets/trailer-poster.webp"
+            aria-label="SuperPutty Pro product trailer: SSH sessions, server monitoring and SFTP"
+          >
+            <source src="https://github.com/bipuljaishwal/SuperPutty-Pro/releases/download/media-assets/SuperPutty-Pro-Trailer.mp4" type="video/mp4">
+            Your browser does not support embedded MP4 playback.
+            <a href="https://github.com/bipuljaishwal/SuperPutty-Pro/releases/download/media-assets/SuperPutty-Pro-Trailer.mp4">Download the trailer (MP4)</a>.
+          </video>
+          <p class="trailer-caption">18-second animated overview with illustrative anonymized examples. Audio included.</p>
+        </div>
+
+        <div class="gallery-wrap" data-reveal data-reveal-delay="1" data-gallery>
+          <figure class="gallery-stage">
+            <img
+              data-gallery-main
+              src="assets/shot-dashboard.webp"
+              alt="SuperPutty Pro Infrastructure Dashboard comparing CPU, memory, disk space and network activity across servers"
+              width="1440"
+              height="766"
+              loading="lazy"
+              decoding="async"
+            >
+            <figcaption data-gallery-caption>Compare CPU, memory, disk space and network activity across servers.</figcaption>
+          </figure>
+
+          <div class="gallery-thumbs" role="group" aria-label="Choose screenshot">
+            <button
+              type="button"
+              class="gallery-thumb active"
+              aria-pressed="true"
+              data-src="assets/shot-dashboard.webp"
+              data-w="1440"
+              data-h="766"
+              data-alt="SuperPutty Pro Infrastructure Dashboard comparing CPU, memory, disk space and network activity across servers"
+              data-caption="Compare CPU, memory, disk space and network activity across servers."
+            >
+              <img src="assets/shot-dashboard.webp" alt="" width="320" height="170" loading="lazy" decoding="async">
+              <span>Server Dashboard</span>
+            </button>
+            <button
+              type="button"
+              class="gallery-thumb"
+              aria-pressed="false"
+              data-src="assets/shot-ssh.webp"
+              data-w="1440"
+              data-h="766"
+              data-alt="SuperPutty Pro tabbed SSH terminal session connected to a Linux host"
+              data-caption="Open an SSH session and view system information in the terminal."
+            >
+              <img src="assets/shot-ssh.webp" alt="" width="320" height="170" loading="lazy" decoding="async">
+              <span>SSH Terminal</span>
+            </button>
+            <button
+              type="button"
+              class="gallery-thumb"
+              aria-pressed="false"
+              data-src="assets/shot-sftp.webp"
+              data-w="1440"
+              data-h="766"
+              data-alt="SuperPutty Pro dual-pane SFTP browser showing local and remote folders with SHA-256 verified transfers"
+              data-caption="Browse local and remote folders and check completed SFTP transfers."
+            >
+              <img src="assets/shot-sftp.webp" alt="" width="320" height="170" loading="lazy" decoding="async">
+              <span>SFTP Browser</span>
+            </button>
+            <button
+              type="button"
+              class="gallery-thumb"
+              aria-pressed="false"
+              data-src="assets/shot-vault.webp"
+              data-w="1440"
+              data-h="737"
+              data-alt="SuperPutty Pro encrypted Credential Vault panel managing saved secrets and imported private keys"
+              data-caption="Manage saved credentials and import keys in the vault."
+            >
+              <img src="assets/shot-vault.webp" alt="" width="320" height="164" loading="lazy" decoding="async">
+              <span>Credential Vault</span>
+            </button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -411,7 +446,7 @@ auth-service-b7e8            1/1     Running   9d
     <div class="shell footer-main">
       <div class="footer-brand">
         <a class="brand" href="#top">
-          <img src="assets/app-icon.svg" alt="" width="42" height="42">
+          <img src="assets/app-icon.png" alt="" width="42" height="42" style="border-radius:10px;">
           <span class="brand-name">SuperPutty <strong>Pro</strong></span>
         </a>
         <p>A premium, security-conscious Windows workspace for terminal and server operations.</p>

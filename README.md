@@ -1,5 +1,9 @@
 # SuperPutty Pro
 
+<p align="center">
+  <img src="website/assets/og-hero.jpg" alt="SuperPutty Pro — SSH sessions, server monitoring and SFTP" width="840" />
+</p>
+
 **SuperPutty Pro** is a modern, security-hardened **.NET 10** (`x64` & `ARM64`) tabbed SSH, ConPTY, Telnet, SCP, SFTP, and RDP session manager for Windows with **PerMonitorV2 High-DPI** rendering, a modern WPF installer (`SuperPuttySetup`), and cloud-native workflows.
 
 **Official website:** [bipuljaishwal.github.io/SuperPutty-Pro](https://bipuljaishwal.github.io/SuperPutty-Pro/) · **Microsoft Store:** [Store listing](https://apps.microsoft.com/detail/9NFXVMH6J4D9) · **Privacy policy:** [Privacy Policy](https://bipuljaishwal.github.io/SuperPutty-Pro/privacy.html)
