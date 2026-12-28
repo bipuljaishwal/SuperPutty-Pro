@@ -91,13 +91,13 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Publish SuperPutty Pro (win-x64 & win-arm64)
+      - name: Publish SuperPutty Pro (win-x64 & win-arm64 — self-contained .NET 10)
         shell: pwsh
         run: |
           $ver = "${{ needs.test.outputs.version }}"
-          dotnet publish SuperPutty\SuperPutty.csproj -c Release -r win-x64 --self-contained false -p:Version=$ver -o stage\win-x64
+          dotnet publish SuperPutty\SuperPutty.csproj -c Release -r win-x64 --self-contained true -p:Version=$ver -o stage\win-x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet publish SuperPutty\SuperPutty.csproj -c Release -r win-arm64 --self-contained false -p:Version=$ver -o stage\win-arm64
+          dotnet publish SuperPutty\SuperPutty.csproj -c Release -r win-arm64 --self-contained true -p:Version=$ver -o stage\win-arm64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package portable archives & installer payload
@@ -153,17 +153,8 @@ jobs:
           $publisher = if ($env:MSIX_PUBLISHER) { $env:MSIX_PUBLISHER } else { "CN=0EE57830-659C-4E8A-8802-E195E5A0F221" }
           $displayName = if ($env:MSIX_PUBLISHER_DISPLAY_NAME) { $env:MSIX_PUBLISHER_DISPLAY_NAME } else { "Bipul Jaishwal" }
 
-          # Publish self-contained .NET 10 payloads specifically for Microsoft Store MSIX packages
-          # so the app launches on clean Windows 10/11 machines without a separate runtime install.
-          dotnet publish SuperPutty\SuperPutty.csproj -c Release -r win-x64 --self-contained true -p:Version=$ver -o stage\msix-x64
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet publish SuperPutty\SuperPutty.csproj -c Release -r win-arm64 --self-contained true -p:Version=$ver -o stage\msix-arm64
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item -Path "License.txt" -Destination "stage\msix-x64\License.txt" -Force
-          Copy-Item -Path "License.txt" -Destination "stage\msix-arm64\License.txt" -Force
-
-          & packaging\msix\build-msix.ps1 -Version $ver -Architecture x64 -PayloadDir "stage\msix-x64" -OutputFile "artifacts\SuperPutty-Pro-v$ver-x64.msix" -IdentityName $identityName -Publisher $publisher -PublisherDisplayName $displayName
-          & packaging\msix\build-msix.ps1 -Version $ver -Architecture arm64 -PayloadDir "stage\msix-arm64" -OutputFile "artifacts\SuperPutty-Pro-v$ver-arm64.msix" -IdentityName $identityName -Publisher $publisher -PublisherDisplayName $displayName
+          & packaging\msix\build-msix.ps1 -Version $ver -Architecture x64 -PayloadDir "stage\win-x64" -OutputFile "artifacts\SuperPutty-Pro-v$ver-x64.msix" -IdentityName $identityName -Publisher $publisher -PublisherDisplayName $displayName
+          & packaging\msix\build-msix.ps1 -Version $ver -Architecture arm64 -PayloadDir "stage\win-arm64" -OutputFile "artifacts\SuperPutty-Pro-v$ver-arm64.msix" -IdentityName $identityName -Publisher $publisher -PublisherDisplayName $displayName
 
       - name: Validate MSIX Store compliance & run WACK (when available)
         shell: pwsh
@@ -285,9 +276,9 @@ jobs:
           __WHATS_NEW__
 
           ### Downloads
-          - **`SuperPutty-Pro-Setup-v__VER__.exe`** — Standalone modern installer (win-x64, embedded payload)
-          - **`SuperPutty-Pro-v__VER__-win-x64-portable.zip`** — Portable archive (x64)
-          - **`SuperPutty-Pro-v__VER__-win-arm64-portable.zip`** — Portable archive (ARM64)
+          - **`SuperPutty-Pro-Setup-v__VER__.exe`** — Standalone modern installer (win-x64, self-contained .NET 10)
+          - **`SuperPutty-Pro-v__VER__-win-x64-portable.zip`** — Portable archive (x64, self-contained .NET 10)
+          - **`SuperPutty-Pro-v__VER__-win-arm64-portable.zip`** — Portable archive (ARM64, self-contained .NET 10)
           - **`SuperPutty-Pro-v__VER__-x64.msix`** — Store-ready MSIX (x64, self-contained .NET 10)
           - **`SuperPutty-Pro-v__VER__-arm64.msix`** — Store-ready MSIX (ARM64, self-contained .NET 10)
           - **`SuperPutty-Pro-v__VER__-winget-manifests.zip`** — Validated Winget multi-file manifests
