@@ -10,10 +10,11 @@ The public SuperPutty Pro website is generated from this directory and deployed 
 | Visual design and responsive layout | `website/assets/styles.css` |
 | Navigation and reveal behavior | `website/assets/app.js` |
 | Brand icon | `website/assets/app-icon.svg` |
-| Privacy policy | `PRIVACY.md` at the repository root |
+| Privacy policy page layout | `website/privacy.html` |
+| Privacy policy content | `PRIVACY.md` at the repository root |
 | Release version shown on the page | `SuperPutty/Properties/AssemblyInfo.cs` |
 
-The privacy section is generated directly from `PRIVACY.md`; do not duplicate privacy edits into `website/index.html`.
+The standalone privacy policy page (`privacy.html`) is generated directly from `PRIVACY.md` and intentionally kept off the homepage; do not duplicate privacy edits into `website/index.html` or `website/privacy.html`.
 
 ## Preview locally
 

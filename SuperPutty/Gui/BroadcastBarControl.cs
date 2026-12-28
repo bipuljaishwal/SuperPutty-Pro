@@ -190,7 +190,7 @@ namespace SuperPutty.Gui
                     timer.Dispose();
                     if (!_txtCommand.Focused)
                     {
-                        _autocomplete.Hide();
+                        _autocomplete.Dismiss();
                     }
                 };
                 timer.Start();
@@ -224,7 +224,7 @@ namespace SuperPutty.Gui
             {
                 if (!this.Visible)
                 {
-                    _autocomplete.Hide();
+                    _autocomplete.Dismiss();
                 }
             };
 
@@ -439,12 +439,14 @@ namespace SuperPutty.Gui
             _txtCommand.SelectAll();
         }
 
+        public void DismissAutocomplete() => _autocomplete?.Dismiss();
+
         public void ClearCommandInput()
         {
             _suppressAutocomplete = true;
             _txtCommand.Text = string.Empty;
             _suppressAutocomplete = false;
-            _autocomplete.Hide();
+            _autocomplete.Dismiss();
         }
 
         private void UpdateVisualState(int targetedCount, int totalConnected, int prodTargeted)
@@ -502,7 +504,7 @@ namespace SuperPutty.Gui
             }
             else
             {
-                _autocomplete.Hide();
+                _autocomplete.Dismiss();
             }
         }
 
@@ -520,19 +522,19 @@ namespace SuperPutty.Gui
                 if (e.KeyCode == Keys.Down) { _autocomplete.MoveSelection(1); e.SuppressKeyPress = true; return; }
                 if (e.KeyCode == Keys.Up) { _autocomplete.MoveSelection(-1); e.SuppressKeyPress = true; return; }
                 if (e.KeyCode == Keys.Tab) { _autocomplete.AcceptCurrent(runImmediately: false); e.SuppressKeyPress = true; return; }
-                if (e.KeyCode == Keys.Escape) { _autocomplete.Hide(); e.SuppressKeyPress = true; return; }
+                if (e.KeyCode == Keys.Escape) { _autocomplete.Dismiss(); e.SuppressKeyPress = true; return; }
                 if (e.KeyCode == Keys.Enter && e.Shift) { _autocomplete.AcceptCurrent(runImmediately: true); e.SuppressKeyPress = true; return; }
             }
 
             if (e.KeyCode == Keys.Enter)
             {
                 e.SuppressKeyPress = true;
-                _autocomplete.Hide();
+                _autocomplete.Dismiss();
                 SubmitCommand();
             }
             else if (e.KeyCode == Keys.Escape)
             {
-                _autocomplete.Hide();
+                _autocomplete.Dismiss();
                 this.Visible = false;
                 ArmedChanged?.Invoke(this, EventArgs.Empty);
                 e.SuppressKeyPress = true;
@@ -542,7 +544,7 @@ namespace SuperPutty.Gui
         private void InsertSnippetText(SnippetDefinition snippet)
         {
             if (snippet == null) return;
-            _autocomplete.Hide();
+            _autocomplete.Dismiss();
             _suppressAutocomplete = true;
             _txtCommand.Text = snippet.CommandText ?? string.Empty;
             _txtCommand.SelectionStart = _txtCommand.Text.Length;
@@ -552,7 +554,7 @@ namespace SuperPutty.Gui
 
         private void SubmitCommand()
         {
-            _autocomplete.Hide();
+            _autocomplete.Dismiss();
             string cmd = _txtCommand.Text;
             if (string.IsNullOrEmpty(cmd)) return;
             if (!_armed)

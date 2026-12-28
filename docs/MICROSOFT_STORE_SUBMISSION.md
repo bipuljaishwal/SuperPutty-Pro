@@ -112,8 +112,8 @@ Open **Properties** from the submission overview.
 | **Subcategory** | `Networking` |
 | **Secondary category** | Leave blank. |
 | **Privacy policy question** | Select the truthful option indicating that the app accesses or transmits user-provided information. SuperPutty Pro handles connection details, credentials and user-selected remote services, even though it collects no developer telemetry. |
-| **Privacy policy URL** | `https://bipuljaishwal.github.io/SuperPutty-Pro/#privacy` |
-| **Website** | `https://github.com/bipuljaishwal/SuperPutty-Pro` |
+| **Privacy policy URL** | `https://bipuljaishwal.github.io/SuperPutty-Pro/privacy.html` |
+| **Website** | `https://bipuljaishwal.github.io/SuperPutty-Pro/` |
 | **Support contact / support URL** | `https://github.com/bipuljaishwal/SuperPutty-Pro/issues` |
 | **Contact details** | Use the legal/company contact already registered on the Partner Center account. Do not invent this in the repository. |
 | **Game settings** | Not shown for this category; leave unavailable. |
@@ -412,8 +412,9 @@ The package declares runFullTrust because it must:
 • Connect directly to remote servers and services explicitly entered by the user for SSH, SFTP, inventory, AI and encrypted sync operations.
 
 No developer-operated telemetry, advertising, hosted account or developer-controlled data collection service is used. Source, privacy policy and support information:
+https://bipuljaishwal.github.io/SuperPutty-Pro/
+https://bipuljaishwal.github.io/SuperPutty-Pro/privacy.html
 https://github.com/bipuljaishwal/SuperPutty-Pro
-https://bipuljaishwal.github.io/SuperPutty-Pro/#privacy
 ```
 
 ### Restricted capability: `runFullTrust`

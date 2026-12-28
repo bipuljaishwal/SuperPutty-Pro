@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using SuperPutty.Core.Snippets;
 
@@ -15,10 +16,11 @@ namespace SuperPutty.Gui
 {
     /// <summary>
     /// Native non-activating ToolStripDropDown autocomplete popup anchored beneath the
-    /// Broadcast Bar or Send Commands input box. Because it is a ToolStripDropDown with
-    /// AutoClose=false and WS_EX_NOACTIVATE (rather than a separate Form), it never triggers
-    /// SHELLHOOK, never flashes away, never steals focus from the input box, and always
-    /// paints cleanly on top of embedded PuTTY child HWNDs.
+    /// Broadcast Bar or Send Commands input box. Enforces deterministic dismissal via:
+    /// - Win32 GetForegroundWindow() process check (never floats over other apps)
+    /// - Unconditional anchor focus check (no mouse-hover trap)
+    /// - IMessageFilter click-outside &amp; Escape dismissal
+    /// - Owner Form Deactivate / Move / Resize + explicit Close(CloseCalled) teardown.
     /// </summary>
     public sealed class SnippetPopupControl : ToolStripDropDown, IMessageFilter
     {
@@ -36,6 +38,12 @@ namespace SuperPutty.Gui
         private const int WM_NCRBUTTONDOWN = 0x00A4;
         private const int WM_NCMBUTTONDOWN = 0x00A7;
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
         private readonly Panel _hostPanel;
         private readonly ListBox _list;
         private readonly Label _heading;
@@ -45,11 +53,15 @@ namespace SuperPutty.Gui
         private readonly Font _nameFont;
         private readonly Font _cmdFont;
         private readonly Font _badgeFont;
+        private readonly uint _currentPid = (uint)Environment.ProcessId;
+
         private IReadOnlyList<SnippetSuggestion> _items = Array.Empty<SnippetSuggestion>();
         private Control? _anchor;
         private Form? _ownerForm;
         private bool _hooksAttached;
+        private bool _clickingPopupItem;
         private DateTime? _anchorLostFocusAt;
+        private string _lastThemeSig = string.Empty;
 
         public event EventHandler<SnippetDefinition>? SnippetAccepted;
         public event EventHandler<SnippetDefinition>? SnippetRunRequested;
@@ -110,13 +122,25 @@ namespace SuperPutty.Gui
                     _list.SelectedIndex = index;
                 }
             };
-            _list.MouseClick += (s, e) =>
+            _list.MouseDown += (s, e) =>
             {
-                int idx = _list.IndexFromPoint(e.Location);
-                if (idx >= 0 && idx < _items.Count)
+                if (e.Button == MouseButtons.Left)
                 {
-                    _list.SelectedIndex = idx;
-                    AcceptCurrent(runImmediately: false);
+                    _clickingPopupItem = true;
+                }
+            };
+            _list.MouseUp += (s, e) =>
+            {
+                bool wasClick = _clickingPopupItem;
+                _clickingPopupItem = false;
+                if (wasClick && e.Button == MouseButtons.Left)
+                {
+                    int idx = _list.IndexFromPoint(e.Location);
+                    if (idx >= 0 && idx < _items.Count)
+                    {
+                        _list.SelectedIndex = idx;
+                        AcceptCurrent(runImmediately: false);
+                    }
                 }
             };
 
@@ -153,7 +177,7 @@ namespace SuperPutty.Gui
             };
             this.Items.Add(_host);
 
-            _focusWatchTimer = new Timer { Interval = 90 };
+            _focusWatchTimer = new Timer { Interval = 80 };
             _focusWatchTimer.Tick += (s, e) => CloseIfAnchorWasAbandoned();
         }
 
@@ -167,11 +191,18 @@ namespace SuperPutty.Gui
         public void ShowSuggestions(Control anchor, IReadOnlyList<SnippetSuggestion> suggestions)
         {
             _items = suggestions ?? Array.Empty<SnippetSuggestion>();
-            if (_items.Count == 0 || anchor == null || anchor.IsDisposed || !anchor.IsHandleCreated)
+            if (_items.Count == 0 || anchor == null || anchor.IsDisposed || !anchor.IsHandleCreated || !anchor.Visible)
             {
-                this.Hide();
+                Dismiss();
                 return;
             }
+
+            if (!IsCurrentProcessForeground())
+            {
+                Dismiss();
+                return;
+            }
+
             if (!ReferenceEquals(_anchor, anchor))
             {
                 if (_anchor != null)
@@ -185,6 +216,7 @@ namespace SuperPutty.Gui
                 _anchor.Move += OnAnchorMoved;
                 _anchor.VisibleChanged += OnAnchorVisibilityChanged;
             }
+
             Form? owner = anchor.FindForm();
             if (!ReferenceEquals(owner, _ownerForm))
             {
@@ -193,16 +225,21 @@ namespace SuperPutty.Gui
             }
 
             ModernPalette p = ModernTheme.Palette;
-            this.BackColor = p.Border;
-            _hostPanel.BackColor = p.SurfaceBg;
-            _list.BackColor = p.SurfaceBg;
-            _list.ForeColor = p.TextPrimary;
-            _heading.BackColor = p.SurfaceAltBg;
-            _heading.ForeColor = p.Accent;
-            _hint.BackColor = p.SurfaceAltBg;
-            _hint.ForeColor = p.TextMuted;
+            string themeSig = $"{p.Mode}|{p.IsDark}|{p.Accent.ToArgb():X}";
+            if (themeSig != _lastThemeSig)
+            {
+                _lastThemeSig = themeSig;
+                this.BackColor = p.Border;
+                _hostPanel.BackColor = p.SurfaceBg;
+                _list.BackColor = p.SurfaceBg;
+                _list.ForeColor = p.TextPrimary;
+                _heading.BackColor = p.SurfaceAltBg;
+                _heading.ForeColor = p.Accent;
+                _hint.BackColor = p.SurfaceAltBg;
+                _hint.ForeColor = p.TextMuted;
+                this.Renderer = new ModernToolStripRenderer(p, isChrome: false, isStatusBar: false);
+            }
             _heading.Text = $"SAVED COMMANDS   ·   {_items.Count} MATCH{(_items.Count == 1 ? string.Empty : "ES")}";
-            this.Renderer = new ModernToolStripRenderer(p, isChrome: false, isStatusBar: false);
 
             _list.BeginUpdate();
             _list.Items.Clear();
@@ -246,6 +283,7 @@ namespace SuperPutty.Gui
             }
 
             _anchorLostFocusAt = null;
+            _clickingPopupItem = false;
             if (!_focusWatchTimer.Enabled)
             {
                 _focusWatchTimer.Start();
@@ -253,6 +291,35 @@ namespace SuperPutty.Gui
             _list.Invalidate();
             _hint.Invalidate();
             AttachDismissHooks();
+        }
+
+        /// <summary>
+        /// Reliably tears down the ToolStripDropDown window, message filter, and watch timer.
+        /// Safe to call repeatedly from any UI event or Escape handler.
+        /// </summary>
+        public void Dismiss()
+        {
+            _clickingPopupItem = false;
+            _anchorLostFocusAt = null;
+            _focusWatchTimer.Stop();
+            DetachDismissHooks();
+            if (IsDisposed) return;
+            try
+            {
+                if (this.Visible)
+                {
+                    this.Close(ToolStripDropDownCloseReason.CloseCalled);
+                }
+            }
+            catch { }
+            try
+            {
+                if (this.Visible)
+                {
+                    this.Hide();
+                }
+            }
+            catch { }
         }
 
         protected override void OnVisibleChanged(EventArgs e)
@@ -265,6 +332,7 @@ namespace SuperPutty.Gui
             }
             else
             {
+                _clickingPopupItem = false;
                 _focusWatchTimer.Stop();
                 _anchorLostFocusAt = null;
                 DetachDismissHooks();
@@ -304,26 +372,41 @@ namespace SuperPutty.Gui
 
         private void OnOwnerDismiss(object? sender, EventArgs e)
         {
-            if (this.Visible) this.Hide();
+            if (this.Visible) Dismiss();
         }
 
         private void OnAnchorLostFocus(object? sender, EventArgs e)
         {
-            if (!this.Visible) return;
+            if (!this.Visible || _clickingPopupItem) return;
             _anchorLostFocusAt = DateTime.UtcNow;
             if (!_focusWatchTimer.Enabled) _focusWatchTimer.Start();
         }
 
         private void OnAnchorMoved(object? sender, EventArgs e)
         {
-            if (this.Visible) this.Hide();
+            if (this.Visible) Dismiss();
         }
 
         private void OnAnchorVisibilityChanged(object? sender, EventArgs e)
         {
             if (_anchor == null || !_anchor.Visible)
             {
-                this.Hide();
+                Dismiss();
+            }
+        }
+
+        private bool IsCurrentProcessForeground()
+        {
+            try
+            {
+                IntPtr fg = GetForegroundWindow();
+                if (fg == IntPtr.Zero) return false;
+                GetWindowThreadProcessId(fg, out uint pid);
+                return pid == _currentPid;
+            }
+            catch
+            {
+                return true;
             }
         }
 
@@ -336,32 +419,39 @@ namespace SuperPutty.Gui
             }
             if (_anchor == null || _anchor.IsDisposed || !_anchor.IsHandleCreated || !_anchor.Visible)
             {
-                this.Hide();
+                Dismiss();
                 return;
             }
-            if (_ownerForm != null && (_ownerForm.IsDisposed || !_ownerForm.Visible))
+            if (_ownerForm != null && (_ownerForm.IsDisposed || !_ownerForm.Visible || _ownerForm.WindowState == FormWindowState.Minimized))
             {
-                this.Hide();
+                Dismiss();
                 return;
             }
 
-            bool anchorFocused = _anchor.Focused || _anchor.ContainsFocus;
-            bool interactingWithPopup = this.Bounds.Contains(Cursor.Position);
-            bool interactingWithAnchor = _anchor.RectangleToScreen(_anchor.ClientRectangle).Contains(Cursor.Position);
-            if (anchorFocused)
+            // NEVER float over another application (e.g., VS Code / Antigravity / Chrome).
+            if (!IsCurrentProcessForeground())
+            {
+                Dismiss();
+                return;
+            }
+
+            // While left mouse button is physically held inside the popup list, let MouseUp finish the click.
+            if (_clickingPopupItem && (Control.MouseButtons & MouseButtons.Left) == MouseButtons.Left)
+            {
+                return;
+            }
+            _clickingPopupItem = false;
+
+            if (_anchor.Focused || _anchor.ContainsFocus)
             {
                 _anchorLostFocusAt = null;
                 return;
             }
-            if (interactingWithPopup || interactingWithAnchor)
-            {
-                return;
-            }
 
             _anchorLostFocusAt ??= DateTime.UtcNow;
-            if ((DateTime.UtcNow - _anchorLostFocusAt.Value).TotalMilliseconds >= 160)
+            if ((DateTime.UtcNow - _anchorLostFocusAt.Value).TotalMilliseconds >= 100)
             {
-                this.Hide();
+                Dismiss();
             }
         }
 
@@ -371,24 +461,22 @@ namespace SuperPutty.Gui
 
             if (m.Msg == WM_ACTIVATEAPP && m.WParam == IntPtr.Zero)
             {
-                this.Hide();
+                Dismiss();
                 return false;
             }
 
             if (m.Msg == WM_KEYDOWN && (Keys)(int)m.WParam == Keys.Escape)
             {
-                this.Hide();
+                Dismiss();
                 return false;
             }
 
             if (m.Msg == WM_SETFOCUS)
             {
                 Control? target = Control.FromHandle(m.HWnd);
-                if (target != null &&
-                    !IsAnchorOrDescendant(target) &&
-                    !IsPopupOrDescendant(target))
+                if (target != null && !IsAnchorOrDescendant(target) && !IsPopupOrDescendant(target))
                 {
-                    this.Hide();
+                    Dismiss();
                 }
                 return false;
             }
@@ -402,7 +490,7 @@ namespace SuperPutty.Gui
                                     _anchor.RectangleToScreen(_anchor.ClientRectangle).Contains(pt);
                 if (!insidePopup && !insideAnchor)
                 {
-                    this.Hide();
+                    Dismiss();
                 }
             }
             return false;
@@ -412,10 +500,7 @@ namespace SuperPutty.Gui
         {
             for (Control? current = control; current != null; current = current.Parent)
             {
-                if (ReferenceEquals(current, _anchor))
-                {
-                    return true;
-                }
+                if (ReferenceEquals(current, _anchor)) return true;
             }
             return false;
         }
@@ -431,10 +516,7 @@ namespace SuperPutty.Gui
             }
             for (Control? current = control.Parent; current != null; current = current.Parent)
             {
-                if (ReferenceEquals(current, _hostPanel))
-                {
-                    return true;
-                }
+                if (ReferenceEquals(current, _hostPanel)) return true;
             }
             return false;
         }
@@ -451,7 +533,7 @@ namespace SuperPutty.Gui
         {
             SnippetDefinition? snippet = SelectedSnippet;
             if (snippet == null) return;
-            this.Hide();
+            Dismiss();
             if (runImmediately)
             {
                 SnippetRunRequested?.Invoke(this, snippet);
@@ -522,8 +604,7 @@ namespace SuperPutty.Gui
         {
             if (disposing)
             {
-                DetachDismissHooks();
-                _focusWatchTimer.Stop();
+                Dismiss();
                 _focusWatchTimer.Dispose();
                 if (_anchor != null)
                 {

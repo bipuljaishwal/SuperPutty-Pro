@@ -156,6 +156,40 @@ jobs:
           & packaging\msix\build-msix.ps1 -Version $ver -Architecture x64 -PayloadDir "stage\win-x64" -OutputFile "artifacts\SuperPutty-Pro-v$ver-x64.msix" -IdentityName $identityName -Publisher $publisher -PublisherDisplayName $displayName
           & packaging\msix\build-msix.ps1 -Version $ver -Architecture arm64 -PayloadDir "stage\win-arm64" -OutputFile "artifacts\SuperPutty-Pro-v$ver-arm64.msix" -IdentityName $identityName -Publisher $publisher -PublisherDisplayName $displayName
 
+      - name: Validate MSIX Store compliance & run WACK (when available)
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ secrets.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ secrets.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ secrets.MSIX_PUBLISHER_DISPLAY_NAME }}
+          MSIX_PFX_BASE64: ${{ secrets.MSIX_PFX_BASE64 }}
+        run: |
+          $ver = "${{ needs.test.outputs.version }}"
+          $identityName = if ($env:MSIX_IDENTITY_NAME) { $env:MSIX_IDENTITY_NAME } else { "BipulJaishwal.SuperPuttyPro" }
+          $publisher = if ($env:MSIX_PUBLISHER) { $env:MSIX_PUBLISHER } else { "CN=0EE57830-659C-4E8A-8802-E195E5A0F221" }
+          $displayName = if ($env:MSIX_PUBLISHER_DISPLAY_NAME) { $env:MSIX_PUBLISHER_DISPLAY_NAME } else { "Bipul Jaishwal" }
+          $isSigned = -not [string]::IsNullOrWhiteSpace($env:MSIX_PFX_BASE64)
+
+          New-Item -ItemType Directory -Force -Path "wack-reports" | Out-Null
+          # Strict manifest, version (.0), asset dimension & payload checks always run and fail build on error.
+          # Full appcert.exe (WACK) runs automatically when MSIX is signed on a runner with the Windows SDK ACK.
+          if ($isSigned) {
+            & packaging\msix\validate-msix.ps1 -MsixPath "artifacts\SuperPutty-Pro-v$ver-x64.msix" -Architecture x64 -Version $ver -ExpectedIdentityName $identityName -ExpectedPublisher $publisher -ExpectedPublisherDisplayName $displayName -RunWack -WackReportPath "wack-reports\wack-x64.xml"
+            & packaging\msix\validate-msix.ps1 -MsixPath "artifacts\SuperPutty-Pro-v$ver-arm64.msix" -Architecture arm64 -Version $ver -ExpectedIdentityName $identityName -ExpectedPublisher $publisher -ExpectedPublisherDisplayName $displayName -RunWack -WackReportPath "wack-reports\wack-arm64.xml"
+          } else {
+            Write-Host "Running strict structural Store compliance validation (unsigned MSIX — Partner Center signs on upload)."
+            & packaging\msix\validate-msix.ps1 -MsixPath "artifacts\SuperPutty-Pro-v$ver-x64.msix" -Architecture x64 -Version $ver -ExpectedIdentityName $identityName -ExpectedPublisher $publisher -ExpectedPublisherDisplayName $displayName
+            & packaging\msix\validate-msix.ps1 -MsixPath "artifacts\SuperPutty-Pro-v$ver-arm64.msix" -Architecture arm64 -Version $ver -ExpectedIdentityName $identityName -ExpectedPublisher $publisher -ExpectedPublisherDisplayName $displayName
+          }
+
+      - name: Upload WACK reports (if generated)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wack-reports
+          path: wack-reports/*.xml
+          if-no-files-found: ignore
+
       - name: Generate Winget manifests & Chocolatey package
         shell: pwsh
         run: |

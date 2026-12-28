@@ -1160,7 +1160,7 @@ namespace SuperPutty
                         t.Stop();
                         t.Dispose();
                         if (!tsSendCommandCombo.ComboBox.Focused)
-                            toolbarSnippetPopup.Hide();
+                            toolbarSnippetPopup.Dismiss();
                     };
                     t.Start();
                 };
@@ -1176,7 +1176,7 @@ namespace SuperPutty
             if (matches.Count > 0)
                 toolbarSnippetPopup.ShowSuggestions(tsSendCommandCombo.ComboBox, matches);
             else
-                toolbarSnippetPopup.Hide();
+                toolbarSnippetPopup.Dismiss();
         }
 
         // ============================================================
@@ -3748,7 +3748,7 @@ namespace SuperPutty
                 if (e.KeyCode == Keys.Down) { toolbarSnippetPopup.MoveSelection(1); e.Handled = true; e.SuppressKeyPress = true; return; }
                 if (e.KeyCode == Keys.Up) { toolbarSnippetPopup.MoveSelection(-1); e.Handled = true; e.SuppressKeyPress = true; return; }
                 if (e.KeyCode == Keys.Tab) { toolbarSnippetPopup.AcceptCurrent(runImmediately: false); e.Handled = true; e.SuppressKeyPress = true; return; }
-                if (e.KeyCode == Keys.Escape) { toolbarSnippetPopup.Hide(); e.Handled = true; e.SuppressKeyPress = true; return; }
+                if (e.KeyCode == Keys.Escape) { toolbarSnippetPopup.Dismiss(); e.Handled = true; e.SuppressKeyPress = true; return; }
                 if (e.KeyCode == Keys.Enter && e.Shift) { toolbarSnippetPopup.AcceptCurrent(runImmediately: true); e.Handled = true; e.SuppressKeyPress = true; return; }
             }
             if (e.KeyCode == Keys.Down)
@@ -4039,6 +4039,16 @@ namespace SuperPutty
                     {
                         this.BeginInvoke(new Action(OpenAuditHistoryDialog));
                         return (IntPtr)1;
+                    }
+
+                    // Always allow Escape to dismiss any open autocomplete popup cleanly.
+                    if (isKeyDown && keys == Keys.Escape && !isControlDown && !isAltDown && !isShiftDown)
+                    {
+                        this.BeginInvoke(new Action(() =>
+                        {
+                            broadcastBar?.DismissAutocomplete();
+                            toolbarSnippetPopup?.Dismiss();
+                        }));
                     }
 
                     // misc action handling (eat keyup and down)

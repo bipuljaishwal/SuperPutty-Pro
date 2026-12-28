@@ -4,7 +4,7 @@
 
 **SuperPutty Pro** is developed and maintained by Bipul Jaishwal under the MIT License (based on SuperPuTTY by Jim Radford).
 
-This policy is published at https://bipuljaishwal.github.io/SuperPutty-Pro/#privacy. The canonical editable source is this `PRIVACY.md` file in the public source repository.
+This policy is published at https://bipuljaishwal.github.io/SuperPutty-Pro/privacy.html. The canonical editable source is this `PRIVACY.md` file in the public source repository.
 
 The product website has no analytics, advertising, account system or cookies. It uses only static assets; opening download, documentation or support links sends the normal request to the selected external service.
 

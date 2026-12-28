@@ -36,11 +36,16 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path "_site\index.html")) { throw "Generated index.html is missing." }
+          if (-not (Test-Path "_site\privacy.html")) { throw "Generated privacy.html is missing." }
           $html = Get-Content "_site\index.html" -Raw
+          $privacyHtml = Get-Content "_site\privacy.html" -Raw
           foreach ($token in @("__APP_VERSION__", "__PRIVACY_POLICY_HTML__")) {
-            if ($html.Contains($token)) { throw "Unresolved template token: $token" }
+            if ($html.Contains($token)) { throw "Unresolved template token in index.html: $token" }
+            if ($privacyHtml.Contains($token)) { throw "Unresolved template token in privacy.html: $token" }
           }
-          if (-not $html.Contains('id="privacy"')) { throw "Privacy section is missing." }
+          if ($html.Contains('id="privacy"')) { throw "Privacy section should be removed from homepage index.html." }
+          if (-not $html.Contains('privacy.html')) { throw "Homepage must link to standalone privacy.html page." }
+          if (-not $privacyHtml.Contains("Privacy Policy")) { throw "Standalone privacy.html content is missing." }
           if (-not $html.Contains("apps.microsoft.com/detail/9NFXVMH6J4D9")) { throw "Microsoft Store CTA is missing." }
 
       - name: Configure GitHub Pages

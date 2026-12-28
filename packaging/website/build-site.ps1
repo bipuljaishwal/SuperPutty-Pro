@@ -10,6 +10,7 @@ $websiteRoot = Join-Path $repoRoot "website"
 $privacyPath = Join-Path $repoRoot "PRIVACY.md"
 $assemblyInfoPath = Join-Path $repoRoot "SuperPutty\Properties\AssemblyInfo.cs"
 $templatePath = Join-Path $websiteRoot "index.html"
+$privacyTemplatePath = Join-Path $websiteRoot "privacy.html"
 
 function Convert-InlineMarkdown {
   param([Parameter(Mandatory = $true)][string]$Text)
@@ -113,11 +114,15 @@ function Convert-MarkdownToHtml {
 if (-not (Test-Path -LiteralPath $templatePath)) {
   throw "Website template not found: $templatePath"
 }
+if (-not (Test-Path -LiteralPath $privacyTemplatePath)) {
+  throw "Privacy page template not found: $privacyTemplatePath"
+}
 if (-not (Test-Path -LiteralPath $privacyPath)) {
   throw "Privacy policy not found: $privacyPath"
 }
 
 $template = Get-Content -LiteralPath $templatePath -Raw -Encoding UTF8
+$privacyTemplate = Get-Content -LiteralPath $privacyTemplatePath -Raw -Encoding UTF8
 $privacyMarkdown = Get-Content -LiteralPath $privacyPath -Raw -Encoding UTF8
 $assemblyInfo = Get-Content -LiteralPath $assemblyInfoPath -Raw -Encoding UTF8
 $versionMatch = [regex]::Match(
@@ -133,19 +138,26 @@ if ([string]::IsNullOrWhiteSpace($privacyHtml)) {
   throw "Privacy policy conversion produced empty output."
 }
 
-if (-not $template.Contains("__PRIVACY_POLICY_HTML__")) {
-  throw "Website template is missing the __PRIVACY_POLICY_HTML__ token."
-}
 if (-not $template.Contains("__APP_VERSION__")) {
-  throw "Website template is missing the __APP_VERSION__ token."
+  throw "Website index template is missing the __APP_VERSION__ token."
+}
+if (-not $privacyTemplate.Contains("__PRIVACY_POLICY_HTML__")) {
+  throw "Privacy page template is missing the __PRIVACY_POLICY_HTML__ token."
+}
+if (-not $privacyTemplate.Contains("__APP_VERSION__")) {
+  throw "Privacy page template is missing the __APP_VERSION__ token."
 }
 
-$rendered = $template.
+$rendered = $template.Replace("__APP_VERSION__", $version)
+$renderedPrivacy = $privacyTemplate.
   Replace("__APP_VERSION__", $version).
   Replace("__PRIVACY_POLICY_HTML__", $privacyHtml)
 
 if ($rendered.Contains("__APP_VERSION__") -or $rendered.Contains("__PRIVACY_POLICY_HTML__")) {
-  throw "Website template still contains unresolved build tokens."
+  throw "Website index still contains unresolved build tokens."
+}
+if ($renderedPrivacy.Contains("__APP_VERSION__") -or $renderedPrivacy.Contains("__PRIVACY_POLICY_HTML__")) {
+  throw "Privacy page still contains unresolved build tokens."
 }
 
 $resolvedOutput = if ([System.IO.Path]::IsPathRooted($OutputDir)) {
@@ -178,6 +190,7 @@ Copy-Item -LiteralPath (Join-Path $websiteRoot "assets") -Destination $resolvedO
 Copy-Item -LiteralPath (Join-Path $websiteRoot "robots.txt") -Destination $resolvedOutput -Force
 Copy-Item -LiteralPath (Join-Path $websiteRoot "sitemap.txt") -Destination $resolvedOutput -Force
 Set-Content -LiteralPath (Join-Path $resolvedOutput "index.html") -Value $rendered -Encoding UTF8
+Set-Content -LiteralPath (Join-Path $resolvedOutput "privacy.html") -Value $renderedPrivacy -Encoding UTF8
 Set-Content -LiteralPath (Join-Path $resolvedOutput ".nojekyll") -Value "" -Encoding ASCII
 Set-Content -LiteralPath (Join-Path $resolvedOutput "version.txt") -Value $version -Encoding ASCII
 
