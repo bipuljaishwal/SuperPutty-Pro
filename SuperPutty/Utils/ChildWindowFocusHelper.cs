@@ -132,6 +132,13 @@ namespace SuperPutty.Utils
                                 IntPtr current = NativeMethods.GetForegroundWindow();
                                 if (current != this.MainForm.Handle && !this.ContainsChild(current))
                                 {
+                                    // Never treat our own in-process popup/dialog windows (e.g., SnippetPopupControl,
+                                    // CommandPaletteForm, modal dialogs) as external apps — otherwise returning to
+                                    // MainForm trips SHELLHOOK and steals focus out of text boxes into PuTTY.
+                                    if (Control.FromHandle(current) is Form)
+                                    {
+                                        return true;
+                                    }
                                     m_externalWindow = true;
                                 } 
                                 else if (m_externalWindow)
@@ -143,9 +150,13 @@ namespace SuperPutty.Utils
                                         // An owned dialog (About, Settings, Command Palette, etc.) is active; do not pull MainForm over it.
                                         return true;
                                     }
+                                    if (IsTextInputFocused(this.MainForm))
+                                    {
+                                        // Never steal focus away from Broadcast Bar / Send Commands / search boxes into PuTTY.
+                                        return true;
+                                    }
                                     NativeMethods.BringWindowToTop(this.MainForm.Handle);
                                     this.MainForm.FocusActiveDocument("SHELLHOOK");
-                                    //return false;
                                 }
                                 else if (current == this.MainForm.Handle)
                                 {
@@ -169,6 +180,29 @@ namespace SuperPutty.Utils
             }
 
             return true;
+        }
+
+        private static bool IsTextInputFocused(Control root)
+        {
+            Control cur = root is ContainerControl cc ? cc.ActiveControl : null;
+            while (cur != null)
+            {
+                if (cur is TextBoxBase || cur is ComboBox || cur is NumericUpDown)
+                {
+                    return true;
+                }
+                if (cur is ToolStrip ts)
+                {
+                    foreach (ToolStripItem item in ts.Items)
+                    {
+                        if (item is ToolStripTextBox tb && tb.Focused) return true;
+                        if (item is ToolStripComboBox cb && (cb.Focused || (cb.ComboBox != null && cb.ComboBox.Focused))) return true;
+                    }
+                    return false;
+                }
+                cur = cur is ContainerControl nested ? nested.ActiveControl : null;
+            }
+            return false;
         }
 
         bool ContainsChild(IntPtr childHandle)

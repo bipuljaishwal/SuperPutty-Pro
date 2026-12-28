@@ -132,7 +132,7 @@ namespace SuperPutty.Core.Snippets
                     matchScore = 250;
                     reason = "Tag";
                 }
-                else
+                else if (q.Length >= 3)
                 {
                     int fuzzy = ScoreSubsequence(q, s.Name) + ScoreSubsequence(q, s.CommandText);
                     if (fuzzy > 0)

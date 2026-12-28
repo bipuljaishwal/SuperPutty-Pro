@@ -180,12 +180,13 @@ namespace SuperPutty.Gui
             _txtCommand.KeyDown += OnCommandKeyDown;
             _txtCommand.LostFocus += (s, e) =>
             {
-                var timer = new Timer { Interval = 160 };
+                var timer = new Timer { Interval = 180 };
                 timer.Tick += (ts, te) =>
                 {
                     timer.Stop();
                     timer.Dispose();
-                    if (!_txtCommand.Focused && !_autocomplete.Focused)
+                    if (!_txtCommand.Focused && !_autocomplete.Focused &&
+                        !(_autocomplete.Visible && _autocomplete.Bounds.Contains(Cursor.Position)))
                     {
                         _autocomplete.Hide();
                     }
