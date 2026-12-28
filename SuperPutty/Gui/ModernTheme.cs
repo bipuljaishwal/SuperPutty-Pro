@@ -576,7 +576,7 @@ namespace SuperPutty.Gui
         /// </summary>
         public static void FadeInWindow(Form form, int durationMs = 110)
         {
-            if (form == null || form.IsDisposed || form.FormBorderStyle == FormBorderStyle.None && form is SnippetPopupControl)
+            if (form == null || form.IsDisposed)
             {
                 return;
             }

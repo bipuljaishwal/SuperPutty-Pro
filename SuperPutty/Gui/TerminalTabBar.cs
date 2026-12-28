@@ -46,6 +46,8 @@ namespace SuperPutty.Gui
 
         private readonly DockPanel dockPanel;
         private readonly List<TabItem> tabs = new List<TabItem>();
+        private readonly ToolTip tabToolTip = new ToolTip { InitialDelay = 350, ReshowDelay = 120, AutoPopDelay = 8000 };
+        private string lastTooltipText = string.Empty;
         private Rectangle plusBounds;
         private Rectangle dropBounds;
 
@@ -441,6 +443,43 @@ namespace SuperPutty.Gui
 
             Cursor = Cursors.Default;
 
+            // Show full untruncated tab title (plus host/session info) as hover tooltip.
+            string tip = string.Empty;
+            if (hoverTabIndex >= 0 && hoverTabIndex < tabs.Count)
+            {
+                ToolWindowDocument doc = tabs[hoverTabIndex].Document;
+                if (doc != null && !doc.IsDisposed)
+                {
+                    if (doc is ctlPuttyPanel pp && pp.Session != null)
+                    {
+                        string hostPart = !string.IsNullOrWhiteSpace(pp.Session.Host) ? $" ({pp.Session.Host}:{pp.Session.Port})" : string.Empty;
+                        tip = $"{doc.Text}{hostPart}";
+                    }
+                    else if (doc is SftpDockWindow sftp)
+                    {
+                        tip = string.IsNullOrWhiteSpace(sftp.Text) ? doc.TabText : sftp.Text;
+                    }
+                    else
+                    {
+                        tip = !string.IsNullOrWhiteSpace(doc.TabText) ? doc.TabText : doc.Text;
+                    }
+                }
+            }
+            else if (hoverPlus)
+            {
+                tip = "New Session Tab";
+            }
+            else if (hoverDrop)
+            {
+                tip = "Quick Launch & Sessions";
+            }
+
+            if (!string.Equals(tip, lastTooltipText, StringComparison.Ordinal))
+            {
+                lastTooltipText = tip;
+                tabToolTip.SetToolTip(this, tip);
+            }
+
             if (oldTab != hoverTabIndex || oldClose != hoverCloseIndex || oldPlus != hoverPlus || oldDrop != hoverDrop)
             {
                 Invalidate();
@@ -454,6 +493,8 @@ namespace SuperPutty.Gui
             hoverCloseIndex = -1;
             hoverPlus = false;
             hoverDrop = false;
+            lastTooltipText = string.Empty;
+            tabToolTip.SetToolTip(this, string.Empty);
             Invalidate();
         }
 
@@ -758,6 +799,7 @@ namespace SuperPutty.Gui
                     dockPanel.ActiveDocumentChanged -= DockPanel_ActiveDocumentChanged;
                 }
                 boldFont?.Dispose();
+                tabToolTip?.Dispose();
                 DisposeCachedIcons();
             }
             base.Dispose(disposing);

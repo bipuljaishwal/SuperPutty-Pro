@@ -218,6 +218,14 @@ namespace SuperPutty.Gui
             this.Controls.Add(container);
             this.Controls.Add(_accentEdge);
 
+            this.VisibleChanged += (s, e) =>
+            {
+                if (!this.Visible)
+                {
+                    _autocomplete.Hide();
+                }
+            };
+
             ApplyPalette();
         }
 
@@ -236,25 +244,164 @@ namespace SuperPutty.Gui
 
         private void ShowBroadcastHelp()
         {
-            MessageBox.Show(
-                this,
-                "How Broadcast Command & Environments Work:\n\n" +
-                "1. Per-Tab Toggle (Dots on Tab Bar)\n" +
-                "   • Green dot (●) = Tab WILL receive broadcast commands.\n" +
-                "   • Gray circle (○) = Tab is skipped.\n" +
-                "   • Click any tab's dot to toggle it without switching tabs.\n\n" +
-                "2. Filter (All Tabs / DEV only / STAGING only / PROD only)\n" +
-                "   • Filters which enabled tabs receive the command.\n" +
-                "   • Example: Choose 'DEV only' to safely run a command on dev boxes even while prod tabs are open.\n\n" +
-                "3. How SuperPutty Pro Knows DEV / STAGING / PROD\n" +
-                "   • Explicit: Right-click session → Edit Session → Environment dropdown.\n" +
-                "   • Automatic: Detects words like prod, staging, uat, dev in session names/folders (e.g., 'heavy-prod-Server').\n\n" +
-                "4. Production Safety Guard\n" +
-                "   • Broadcasting to 2+ tabs including any PROD server always asks for confirmation first.\n" +
-                "   • Colored top bars inside tabs show Red = PROD, Amber = STAGING, Green = DEV.",
-                "Broadcast & Environment Help",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
+            ModernPalette p = ModernTheme.Palette;
+            using var dlg = new Form
+            {
+                Text = "Broadcast Command & Environments Guide",
+                FormBorderStyle = FormBorderStyle.Sizable,
+                StartPosition = FormStartPosition.CenterParent,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                ShowInTaskbar = false,
+                MinimumSize = new Size(500, 420),
+                ClientSize = new Size(560, 500),
+                Font = new Font("Segoe UI", 9F)
+            };
+
+            // Header banner
+            var header = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 68,
+                BackColor = p.IsDark ? Color.FromArgb(24, 34, 52) : Color.FromArgb(236, 244, 255),
+                Padding = new Padding(20, 12, 20, 10)
+            };
+            var lblTitle = new Label
+            {
+                Text = "Broadcast Command & Environments",
+                Font = new Font("Segoe UI", 13F, FontStyle.Bold),
+                ForeColor = p.Accent,
+                AutoSize = true,
+                Location = new Point(20, 12)
+            };
+            var lblSubtitle = new Label
+            {
+                Text = "Run one command across multiple PuTTY & ConPTY tabs safely.",
+                Font = new Font("Segoe UI", 9F),
+                ForeColor = p.TextSecondary,
+                AutoSize = true,
+                Location = new Point(21, 39)
+            };
+            header.Controls.Add(lblTitle);
+            header.Controls.Add(lblSubtitle);
+
+            // Scrollable card body
+            var body = new Panel
+            {
+                Dock = DockStyle.Fill,
+                AutoScroll = true,
+                Padding = new Padding(18, 12, 18, 12)
+            };
+            var stack = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                Margin = Padding.Empty
+            };
+
+            AddHelpCard(stack, p, Color.FromArgb(16, 185, 129), "1. Per-Tab Toggle (Tab Bar Dots)",
+                "● Green dot  —  Tab WILL receive broadcast commands.\n" +
+                "○ Gray circle  —  Tab is skipped.\n" +
+                "Click any tab's dot directly to toggle it without switching tabs.");
+
+            AddHelpCard(stack, p, Color.FromArgb(59, 130, 246), "2. Environment Filter",
+                "Use the Filter dropdown (All Tabs / DEV only / STAGING only / PROD only) to target a safe subset even when production tabs are open.");
+
+            AddHelpCard(stack, p, Color.FromArgb(245, 158, 11), "3. How Environments Are Detected",
+                "• Explicit: Right-click session → Edit Session → Environment dropdown.\n" +
+                "• Automatic: Detects words like prod, staging, uat, dev in session names & folders (e.g., heavy-prod-Server → PROD).\n" +
+                "• Visual badges: Red = PROD   ·   Amber = STAGING   ·   Green = DEV");
+
+            AddHelpCard(stack, p, Color.FromArgb(220, 53, 69), "4. Production Safety Guard",
+                "• Simple single-line commands (ls, uptime, df -h) let you check \"Don't ask again while Broadcast stays ON\".\n" +
+                "• Multi-line pastes and high-risk commands (rm -rf, reboot, systemctl restart, etc.) ALWAYS ask for confirmation.");
+
+            AddHelpCard(stack, p, p.Accent, "5. Keyboard Shortcuts & Autocomplete",
+                "Ctrl+Shift+B   Toggle Broadcast Bar from anywhere\n" +
+                "2+ chars / Ctrl+Space   Open snippet autocomplete\n" +
+                "↑ / ↓   Navigate     ·     Tab / Click   Insert     ·     Shift+Enter   Run     ·     Esc   Close");
+
+            body.Controls.Add(stack);
+
+            // Pinned footer
+            var footer = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 50,
+                Padding = new Padding(18, 10, 18, 10)
+            };
+            var div = new Panel { Dock = DockStyle.Top, Height = 1, BackColor = p.BorderSoft };
+            var btnOk = new Button
+            {
+                Text = "Got it",
+                Tag = "primary",
+                DialogResult = DialogResult.OK,
+                Size = new Size(92, 30),
+                Dock = DockStyle.Right
+            };
+            footer.Controls.Add(btnOk);
+
+            dlg.Controls.Add(body);
+            dlg.Controls.Add(div);
+            dlg.Controls.Add(footer);
+            dlg.Controls.Add(header);
+            dlg.AcceptButton = btnOk;
+            dlg.CancelButton = btnOk;
+
+            ModernTheme.ApplyTheme(dlg);
+            // Preserve subtle header tint after ApplyTheme.
+            header.BackColor = p.IsDark ? Color.FromArgb(24, 34, 52) : Color.FromArgb(236, 244, 255);
+            lblTitle.ForeColor = p.Accent;
+            lblSubtitle.ForeColor = p.TextSecondary;
+            ModernTheme.FadeInWindow(dlg, 110);
+            dlg.ShowDialog(this.FindForm());
+        }
+
+        private static void AddHelpCard(TableLayoutPanel stack, ModernPalette p, Color accentBar, string heading, string content)
+        {
+            var card = new Panel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = p.SurfaceAltBg,
+                Margin = new Padding(0, 0, 0, 9),
+                Padding = new Padding(0)
+            };
+            var stripe = new Panel { Dock = DockStyle.Left, Width = 4, BackColor = accentBar };
+            var inner = new Panel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(12, 8, 12, 9)
+            };
+            var lblHead = new Label
+            {
+                Text = heading,
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                ForeColor = p.TextPrimary,
+                AutoSize = true,
+                Dock = DockStyle.Top,
+                Padding = new Padding(0, 0, 0, 4)
+            };
+            var lblBody = new Label
+            {
+                Text = content,
+                Font = new Font("Segoe UI", 8.75F),
+                ForeColor = p.TextSecondary,
+                AutoSize = true,
+                MaximumSize = new Size(475, 0),
+                Dock = DockStyle.Top
+            };
+            inner.Controls.Add(lblBody);
+            inner.Controls.Add(lblHead);
+            card.Controls.Add(inner);
+            card.Controls.Add(stripe);
+            stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            stack.Controls.Add(card);
         }
 
         public void ApplyPalette()

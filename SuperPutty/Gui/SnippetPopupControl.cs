@@ -8,35 +8,29 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using SuperPutty.Core.Snippets;
 
 namespace SuperPutty.Gui
 {
     /// <summary>
-    /// Borderless, strictly non-activating autocomplete popup anchored beneath the
-    /// Broadcast Bar or Send Commands input box. Uses WS_EX_NOACTIVATE + WM_MOUSEACTIVATE
-    /// (MA_NOACTIVATE) with standard WinForms Show() so child controls ALWAYS paint crisply
-    /// while keyboard focus stays locked in the text box.
+    /// Native non-activating ToolStripDropDown autocomplete popup anchored beneath the
+    /// Broadcast Bar or Send Commands input box. Because it is a ToolStripDropDown with
+    /// AutoClose=false and WS_EX_NOACTIVATE (rather than a separate Form), it never triggers
+    /// SHELLHOOK, never flashes away, never steals focus from the input box, and always
+    /// paints cleanly on top of embedded PuTTY child HWNDs.
     /// </summary>
-    public sealed class SnippetPopupControl : Form
+    public sealed class SnippetPopupControl : ToolStripDropDown
     {
         private const int WS_EX_NOACTIVATE = 0x08000000;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
-        private const int WS_EX_TOPMOST = 0x00000008;
         private const int WM_MOUSEACTIVATE = 0x0021;
         private const int MA_NOACTIVATE = 3;
-        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
-        private const uint SWP_NOACTIVATE = 0x0010;
-        private const uint SWP_NOMOVE = 0x0002;
-        private const uint SWP_NOSIZE = 0x0001;
 
-        [DllImport("user32.dll")]
-        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-
+        private readonly Panel _hostPanel;
         private readonly ListBox _list;
         private readonly Label _hint;
+        private readonly ToolStripControlHost _host;
         private readonly Font _nameFont;
         private readonly Font _cmdFont;
         private readonly Font _badgeFont;
@@ -45,14 +39,12 @@ namespace SuperPutty.Gui
         public event EventHandler<SnippetDefinition>? SnippetAccepted;
         public event EventHandler<SnippetDefinition>? SnippetRunRequested;
 
-        protected override bool ShowWithoutActivation => true;
-
         protected override CreateParams CreateParams
         {
             get
             {
                 CreateParams cp = base.CreateParams;
-                cp.ExStyle |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
+                cp.ExStyle |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
                 return cp;
             }
         }
@@ -69,18 +61,22 @@ namespace SuperPutty.Gui
 
         public SnippetPopupControl()
         {
-            this.FormBorderStyle = FormBorderStyle.None;
-            this.StartPosition = FormStartPosition.Manual;
-            this.ShowInTaskbar = false;
-            this.TopMost = true;
-            this.DoubleBuffered = true;
+            this.AutoClose = false;
+            this.DropShadowEnabled = true;
             this.Padding = new Padding(1);
-            this.Width = 520;
-            this.Height = 200;
+            this.Margin = Padding.Empty;
+            this.AutoSize = false;
 
             _nameFont = new Font("Segoe UI", 9F, FontStyle.Bold);
             _cmdFont = new Font("Consolas", 8.5F, FontStyle.Regular);
             _badgeFont = new Font("Segoe UI", 7.25F, FontStyle.Bold);
+
+            _hostPanel = new Panel
+            {
+                Size = new Size(500, 180),
+                Padding = Padding.Empty,
+                Margin = Padding.Empty
+            };
 
             _list = new ListBox
             {
@@ -110,8 +106,17 @@ namespace SuperPutty.Gui
                 Font = new Font("Segoe UI", 7.5F, FontStyle.Regular)
             };
 
-            this.Controls.Add(_list);
-            this.Controls.Add(_hint);
+            _hostPanel.Controls.Add(_list);
+            _hostPanel.Controls.Add(_hint);
+
+            _host = new ToolStripControlHost(_hostPanel)
+            {
+                AutoSize = false,
+                Padding = Padding.Empty,
+                Margin = Padding.Empty,
+                Size = _hostPanel.Size
+            };
+            this.Items.Add(_host);
         }
 
         public bool HasSuggestions => this.Visible && _items.Count > 0;
@@ -132,6 +137,7 @@ namespace SuperPutty.Gui
 
             ModernPalette p = ModernTheme.Palette;
             this.BackColor = p.Border;
+            _hostPanel.BackColor = p.SurfaceBg;
             _list.BackColor = p.SurfaceBg;
             _list.ForeColor = p.TextPrimary;
             _hint.BackColor = p.SurfaceAltBg;
@@ -151,35 +157,35 @@ namespace SuperPutty.Gui
             }
 
             int visibleRows = Math.Min(6, _items.Count);
-            int width = Math.Max(420, Math.Min(640, anchor.Width + 120));
-            int height = (visibleRows * _list.ItemHeight) + _hint.Height + 2;
+            int innerW = Math.Max(420, Math.Min(640, anchor.Width));
+            int innerH = (visibleRows * _list.ItemHeight) + _hint.Height;
+
+            _hostPanel.Size = new Size(innerW, innerH);
+            _host.Size = new Size(innerW, innerH);
+            this.Size = new Size(innerW + 2, innerH + 2);
 
             Point screenPt = anchor.PointToScreen(new Point(0, anchor.Height + 2));
             Screen screen = Screen.FromControl(anchor);
-            if (screenPt.Y + height > screen.WorkingArea.Bottom)
+            if (screenPt.Y + this.Height > screen.WorkingArea.Bottom)
             {
-                screenPt.Y = anchor.PointToScreen(new Point(0, 0)).Y - height - 2;
+                screenPt.Y = anchor.PointToScreen(new Point(0, 0)).Y - this.Height - 2;
             }
-            if (screenPt.X + width > screen.WorkingArea.Right)
+            if (screenPt.X + this.Width > screen.WorkingArea.Right)
             {
-                screenPt.X = Math.Max(screen.WorkingArea.Left, screen.WorkingArea.Right - width);
+                screenPt.X = Math.Max(screen.WorkingArea.Left, screen.WorkingArea.Right - this.Width);
             }
-
-            this.Bounds = new Rectangle(screenPt.X, screenPt.Y, width, height);
 
             if (!this.Visible)
             {
-                // Standard WinForms Show() ensures child controls (_list, _hint) are properly realized
-                // and painted, while ShowWithoutActivation + WS_EX_NOACTIVATE prevent focus stealing.
-                this.Show();
+                this.Show(screenPt);
+            }
+            else
+            {
+                this.Location = screenPt;
             }
 
-            SetWindowPos(this.Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            this.PerformLayout();
             _list.Invalidate();
-            _list.Update();
             _hint.Invalidate();
-            _hint.Update();
         }
 
         public void MoveSelection(int delta)
