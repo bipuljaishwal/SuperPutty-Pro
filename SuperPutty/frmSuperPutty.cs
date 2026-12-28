@@ -395,6 +395,7 @@ namespace SuperPutty
             {
                 if (!dialog.IsDisposed)
                 {
+                    ModernTheme.EnsureDialogFitsScreen(dialog);
                     dialog.BringToFront();
                     dialog.Activate();
                 }

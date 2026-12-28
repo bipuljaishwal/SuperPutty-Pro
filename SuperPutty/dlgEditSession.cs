@@ -106,28 +106,14 @@ namespace SuperPutty
                 : Session.ImageKey;
             this.toolTip.SetToolTip(this.buttonImageSelect, buttonImageSelect.ImageKey);
 
-            // Add Vault Secret Reference binding row cleanly BELOW File Transfer Options using
-            // dynamic relative coordinates so it never overlaps at any Windows DPI scaling factor.
-            int gap = Math.Max(8, this.label5.Top - this.groupBox1.Bottom);
-            int rowTop = this.groupBoxFileTransferOptions.Bottom + gap;
-            int rowHeight = Math.Max(26, this.textBoxUsername.Height + 6);
-            int lblWidth = Math.Max(90, this.textBoxUsername.Left - this.label5.Left - 8);
-            int comboLeft = this.textBoxUsername.Left;
-            int comboWidth = Math.Max(140, this.groupBoxFileTransferOptions.Right - comboLeft);
-
-            var lblVault = new Label
-            {
-                AutoSize = true,
-                Text = "Vault Secret",
-                Font = new Font("Segoe UI", 9F),
-                Location = new Point(this.groupBoxFileTransferOptions.Left, rowTop + 4)
-            };
+            // Build Vault Secret & Environment selectors, then re-host all controls in a compact,
+            // responsive, resizable 2-column TableLayoutPanel with a scrollable body and pinned footer
+            // so Save/Cancel never disappear off-screen at any resolution or DPI scaling factor.
             comboVaultRef = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDown,
-                Location = new Point(Math.Max(comboLeft, lblVault.Left + lblWidth), rowTop),
-                Size = new Size(comboWidth, rowHeight - 2),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 2, 0, 2)
             };
             comboVaultRef.Items.Add(string.Empty);
             try
@@ -148,21 +134,11 @@ namespace SuperPutty
             this.toolTip.SetToolTip(this.textBoxExtraArgs,
                 "Note: -pw is blocked by default for security (enable in Options -> GUI -> Security only if needed). Prefer SSH keys / Pageant or a Vault Secret.");
 
-            // Environment Tag row (DEV / STAGING / PROD) for Broadcast filtering & safety guards
-            int envRowTop = comboVaultRef.Bottom + gap;
-            var lblEnv = new Label
-            {
-                AutoSize = true,
-                Text = "Environment",
-                Font = new Font("Segoe UI", 9F),
-                Location = new Point(this.groupBoxFileTransferOptions.Left, envRowTop + 4)
-            };
             comboEnvironment = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Location = new Point(Math.Max(comboLeft, lblEnv.Left + lblWidth), envRowTop),
-                Size = new Size(Math.Min(200, comboWidth), rowHeight - 2),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 2, 0, 2)
             };
             comboEnvironment.Items.AddRange(new object[] { "Auto-detect", "DEV", "STAGING", "PROD" });
             var curEnv = EnvironmentVisuals.GetEnvironment(Session);
@@ -174,23 +150,204 @@ namespace SuperPutty
             this.toolTip.SetToolTip(comboEnvironment,
                 "Controls Broadcast Bar filtering (DEV / STAGING / PROD), colored tab bars, and PROD safety confirmations.");
 
-            int shiftDown = (comboEnvironment.Bottom + gap + 4) - this.buttonImageSelect.Top;
-            if (shiftDown > 0)
-            {
-                // buttonSave and buttonCancel are anchored Bottom|Right, so growing ClientSize.Height moves them down once.
-                // buttonImageSelect is Top|Left, so move it explicitly by the same delta.
-                this.ClientSize = new Size(this.ClientSize.Width, this.ClientSize.Height + shiftDown);
-                this.buttonImageSelect.Top += shiftDown;
-            }
-
-            this.Controls.Add(lblVault);
-            this.Controls.Add(comboVaultRef);
-            this.Controls.Add(lblEnv);
-            this.Controls.Add(comboEnvironment);
+            BuildResponsiveEditSessionLayout();
             SuperPutty.Gui.ModernTheme.ApplyTheme(this);
             UpdateExtraArgsHighlight();
 
             this.isInitialized = true;
+        }
+
+        private void BuildResponsiveEditSessionLayout()
+        {
+            this.SuspendLayout();
+
+            // Clear legacy GroupBox hierarchy (controls are re-parented, keeping all event handlers & ErrorProvider intact).
+            this.Controls.Clear();
+            this.groupBox1.Controls.Clear();
+            this.groupBox2.Controls.Clear();
+            this.groupBoxFileTransferOptions.Controls.Clear();
+
+            this.FormBorderStyle = FormBorderStyle.Sizable;
+            this.MaximizeBox = false;
+            this.MinimizeBox = false;
+            this.StartPosition = FormStartPosition.CenterParent;
+            this.MinimumSize = new Size(520, 410);
+            this.ClientSize = new Size(600, 468);
+            this.Font = new Font("Segoe UI", 9F);
+
+            // Pinned Footer (ALWAYS visible — never scrolls off-screen)
+            var footer = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 48,
+                Padding = new Padding(14, 9, 14, 9)
+            };
+            var divider = new Panel { Dock = DockStyle.Top, Height = 1, BackColor = ModernTheme.Palette.BorderSoft };
+
+            this.buttonSave.Text = "Save";
+            this.buttonSave.Tag = "primary";
+            this.buttonSave.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            this.buttonSave.AutoSize = false;
+            this.buttonSave.Size = new Size(88, 29);
+
+            this.buttonCancel.Text = "Cancel";
+            this.buttonCancel.Tag = null;
+            this.buttonCancel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            this.buttonCancel.AutoSize = false;
+            this.buttonCancel.Size = new Size(82, 29);
+
+            var footerBtns = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                WrapContents = false,
+                FlowDirection = FlowDirection.RightToLeft,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty
+            };
+            this.buttonCancel.Margin = new Padding(6, 0, 0, 0);
+            this.buttonSave.Margin = new Padding(6, 0, 0, 0);
+            footerBtns.Controls.Add(this.buttonCancel);
+            footerBtns.Controls.Add(this.buttonSave);
+            footer.Controls.Add(footerBtns);
+
+            // Scrollable responsive body
+            var scrollHost = new Panel
+            {
+                Dock = DockStyle.Fill,
+                AutoScroll = true,
+                Padding = new Padding(14, 10, 14, 8)
+            };
+
+            var grid = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 4,
+                RowCount = 10,
+                Margin = Padding.Empty
+            };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));     // Label Col 1
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58F)); // Field Col 1
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));     // Label Col 2
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42F)); // Field Col 2
+
+            // Row 0: Session Name + Icon Picker
+            var nameHost = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = Padding.Empty };
+            nameHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            nameHost.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            PrepField(this.textBoxSessionName);
+            this.buttonImageSelect.Dock = DockStyle.None;
+            this.buttonImageSelect.Size = new Size(32, 26);
+            this.buttonImageSelect.Margin = new Padding(6, 1, 0, 1);
+            this.buttonImageSelect.Anchor = AnchorStyles.Right;
+            nameHost.Controls.Add(this.textBoxSessionName, 0, 0);
+            nameHost.Controls.Add(this.buttonImageSelect, 1, 0);
+            AddFullRow(grid, 0, "Session Name", nameHost);
+
+            // Row 1: Host / IP | Port
+            PrepField(this.textBoxHostname);
+            PrepField(this.textBoxPort);
+            AddPairRow(grid, 1, "Host / IP", this.textBoxHostname, "Port", this.textBoxPort);
+
+            // Row 2: Protocol | Environment
+            PrepField(this.comboBoxProto);
+            AddPairRow(grid, 2, "Protocol", this.comboBoxProto, "Environment", comboEnvironment);
+
+            // Row 3: PuTTY Profile | Username
+            PrepField(this.comboBoxPuttyProfile);
+            PrepField(this.textBoxUsername);
+            AddPairRow(grid, 3, "PuTTY Profile", this.comboBoxPuttyProfile, "Username", this.textBoxUsername);
+
+            // Row 4: Vault Secret (full width)
+            AddFullRow(grid, 4, "Vault Secret", comboVaultRef);
+
+            // Row 5: Extra Arguments (full width)
+            PrepField(this.textBoxExtraArgs);
+            AddFullRow(grid, 5, "Extra Args", this.textBoxExtraArgs);
+
+            // Row 6: SPSL Script + Browse + Clear
+            var spslHost = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Margin = Padding.Empty };
+            spslHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            spslHost.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            spslHost.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            PrepField(this.textBoxSPSLScriptFile);
+            this.buttonBrowse.AutoSize = false;
+            this.buttonBrowse.Size = new Size(70, 25);
+            this.buttonBrowse.Margin = new Padding(6, 1, 0, 1);
+            this.buttonClearSPSLFile.AutoSize = false;
+            this.buttonClearSPSLFile.Size = new Size(58, 25);
+            this.buttonClearSPSLFile.Margin = new Padding(4, 1, 0, 1);
+            spslHost.Controls.Add(this.textBoxSPSLScriptFile, 0, 0);
+            spslHost.Controls.Add(this.buttonBrowse, 1, 0);
+            spslHost.Controls.Add(this.buttonClearSPSLFile, 2, 0);
+            AddFullRow(grid, 6, "SPSL Script", spslHost);
+
+            // Row 7: SFTP Local Path + Browse
+            var localHost = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = Padding.Empty };
+            localHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            localHost.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            PrepField(this.textBoxLocalPathSesion);
+            this.buttonBrowseLocalPath.AutoSize = false;
+            this.buttonBrowseLocalPath.Size = new Size(70, 25);
+            this.buttonBrowseLocalPath.Margin = new Padding(6, 1, 0, 1);
+            localHost.Controls.Add(this.textBoxLocalPathSesion, 0, 0);
+            localHost.Controls.Add(this.buttonBrowseLocalPath, 1, 0);
+            AddFullRow(grid, 7, "Local Path", localHost);
+
+            // Row 8: SFTP Remote Path
+            PrepField(this.textBoxRemotePathSesion);
+            AddFullRow(grid, 8, "Remote Path", this.textBoxRemotePathSesion);
+
+            // Row 9: Note (compact 2-3 line multiline box)
+            this.textBoxNote.Dock = DockStyle.Fill;
+            this.textBoxNote.Multiline = true;
+            this.textBoxNote.ScrollBars = ScrollBars.Vertical;
+            this.textBoxNote.MinimumSize = new Size(0, 56);
+            this.textBoxNote.Height = 60;
+            this.textBoxNote.Margin = new Padding(0, 4, 0, 2);
+            AddFullRow(grid, 9, "Note", this.textBoxNote, alignTop: true);
+
+            scrollHost.Controls.Add(grid);
+            this.Controls.Add(scrollHost);
+            this.Controls.Add(divider);
+            this.Controls.Add(footer);
+
+            this.ResumeLayout(true);
+        }
+
+        private static void PrepField(Control c)
+        {
+            c.Dock = DockStyle.Fill;
+            c.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            c.Margin = new Padding(0, 3, 0, 3);
+        }
+
+        private static Label MakeRowLabel(string text, bool alignTop = false) => new Label
+        {
+            Text = text,
+            AutoSize = true,
+            Anchor = alignTop ? (AnchorStyles.Top | AnchorStyles.Left) : AnchorStyles.Left,
+            Margin = new Padding(0, alignTop ? 8 : 5, 10, 4)
+        };
+
+        private static void AddFullRow(TableLayoutPanel grid, int row, string labelText, Control field, bool alignTop = false)
+        {
+            grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            grid.Controls.Add(MakeRowLabel(labelText, alignTop), 0, row);
+            grid.Controls.Add(field, 1, row);
+            grid.SetColumnSpan(field, 3);
+        }
+
+        private static void AddPairRow(TableLayoutPanel grid, int row, string label1, Control field1, string label2, Control field2)
+        {
+            grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            field1.Margin = new Padding(0, 3, 14, 3);
+            grid.Controls.Add(MakeRowLabel(label1), 0, row);
+            grid.Controls.Add(field1, 1, row);
+            grid.Controls.Add(MakeRowLabel(label2), 2, row);
+            grid.Controls.Add(field2, 3, row);
         }
 
         protected override void OnLoad(EventArgs e)

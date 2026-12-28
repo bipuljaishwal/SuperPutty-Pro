@@ -550,6 +550,84 @@ namespace SuperPutty.Gui
             form.ForeColor = p.TextPrimary;
 
             ApplyThemeToControls(form.Controls, p, isRootForm: true);
+            AttachDialogViewportGuard(form);
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Form, object> ViewportGuardedForms =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Form, object>();
+
+        private static void AttachDialogViewportGuard(Form form)
+        {
+            if (form == null || form.IsDisposed || form is frmSuperPutty || form is ToolWindow ||
+                form.FormBorderStyle == FormBorderStyle.None || form.TopLevel == false)
+            {
+                return;
+            }
+
+            if (ViewportGuardedForms.TryGetValue(form, out _)) return;
+            ViewportGuardedForms.Add(form, new object());
+
+            form.Shown += (s, e) => EnsureDialogFitsScreen(form);
+        }
+
+        /// <summary>
+        /// Guarantees any popup dialog stays completely inside the active monitor's WorkingArea
+        /// (accounting for taskbar and High-DPI scaling), enables scrolling if clamped,
+        /// and keeps Save/Cancel buttons reachable on every screen size.
+        /// </summary>
+        public static void EnsureDialogFitsScreen(Form form)
+        {
+            if (form == null || form.IsDisposed || form is frmSuperPutty || form is ToolWindow ||
+                form.FormBorderStyle == FormBorderStyle.None || form.TopLevel == false)
+            {
+                return;
+            }
+
+            try
+            {
+                Control refCtrl = form.Owner != null && !form.Owner.IsDisposed ? (Control)form.Owner : form;
+                Rectangle wa = Screen.FromControl(refCtrl).WorkingArea;
+                int maxW = Math.Max(320, wa.Width - 32);
+                int maxH = Math.Max(260, wa.Height - 32);
+
+                int newW = form.Width;
+                int newH = form.Height;
+                bool clamped = false;
+
+                if (form.MinimumSize.Width > maxW || form.MinimumSize.Height > maxH)
+                {
+                    form.MinimumSize = new Size(Math.Min(form.MinimumSize.Width, maxW), Math.Min(form.MinimumSize.Height, maxH));
+                }
+
+                if (newW > maxW) { newW = maxW; clamped = true; }
+                if (newH > maxH) { newH = maxH; clamped = true; }
+
+                if (clamped)
+                {
+                    if (form.FormBorderStyle == FormBorderStyle.FixedDialog || form.FormBorderStyle == FormBorderStyle.FixedSingle)
+                    {
+                        form.FormBorderStyle = FormBorderStyle.Sizable;
+                    }
+                    form.AutoScroll = true;
+                    form.Size = new Size(newW, newH);
+                }
+
+                int x = form.Left;
+                int y = form.Top;
+                if (x + form.Width > wa.Right - 8) x = wa.Right - 8 - form.Width;
+                if (y + form.Height > wa.Bottom - 8) y = wa.Bottom - 8 - form.Height;
+                if (x < wa.Left + 8) x = wa.Left + 8;
+                if (y < wa.Top + 8) y = wa.Top + 8;
+
+                if (x != form.Left || y != form.Top)
+                {
+                    form.Location = new Point(x, y);
+                }
+            }
+            catch
+            {
+                // Ignore transient handle/screen lookup errors.
+            }
         }
 
         public static void ApplyThemeToControls(Control.ControlCollection controls, ModernPalette p, bool isRootForm)
