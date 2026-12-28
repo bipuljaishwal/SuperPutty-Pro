@@ -264,6 +264,17 @@ namespace SuperPuttyUnitTests
             var saved = SavedSnippet.FromDefinition(defaults[0]);
             Assert.AreEqual(defaults[0].CommandText, saved.ToDefinition().CommandText);
             Assert.AreEqual(defaults[0].Alias, saved.ToDefinition().Alias);
+
+            // Starter snippets match at 2 chars & Go format template {{.Names}} is NOT treated as a {{var}} placeholder
+            Assert.IsNotEmpty(SnippetSuggestionEngine.Suggest(defaults, "dp"));
+            Assert.IsNotEmpty(SnippetSuggestionEngine.Suggest(defaults, "df"));
+            Assert.IsNotEmpty(SnippetSuggestionEngine.Suggest(defaults, "do"));
+            Assert.IsNotEmpty(SnippetSuggestionEngine.Suggest(defaults, "ng"));
+            Assert.IsNotEmpty(SnippetSuggestionEngine.Suggest(defaults, "up"));
+            Assert.IsEmpty(SnippetSuggestionEngine.ExtractVariables(defaults[0].CommandText));
+
+            // Upgrade config defaults allow one-time starter snippet seeding without altering JsonSettingsStore purity
+            Assert.IsFalse(new AppConfigModel().DefaultSnippetsSeeded);
         }
     }
 }

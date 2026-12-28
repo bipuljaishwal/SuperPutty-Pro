@@ -169,6 +169,13 @@ namespace SuperPutty.Gui
                 Margin = new Padding(0, 2, 8, 2)
             };
             _txtCommand.TextChanged += OnCommandTextChanged;
+            _txtCommand.PreviewKeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Tab && _autocomplete.HasSuggestions)
+                {
+                    e.IsInputKey = true;
+                }
+            };
             _txtCommand.KeyDown += OnCommandKeyDown;
             _txtCommand.LostFocus += (s, e) =>
             {

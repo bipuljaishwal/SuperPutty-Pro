@@ -150,12 +150,18 @@ namespace SuperPutty
                 ConfigStore = new JsonSettingsStore(configPath);
                 AppConfig = ConfigStore.LoadOrCreate();
 
-                if (isNewConfig && AppConfig.Snippets.Count == 0)
+                bool seededSnippets = false;
+                if (!AppConfig.DefaultSnippetsSeeded)
                 {
-                    foreach (var d in SuperPutty.Core.Snippets.SnippetSuggestionEngine.CreateDefaultSnippets())
+                    if (AppConfig.Snippets.Count == 0)
                     {
-                        AppConfig.Snippets.Add(SavedSnippet.FromDefinition(d));
+                        foreach (var d in SuperPutty.Core.Snippets.SnippetSuggestionEngine.CreateDefaultSnippets())
+                        {
+                            AppConfig.Snippets.Add(SavedSnippet.FromDefinition(d));
+                        }
                     }
+                    AppConfig.DefaultSnippetsSeeded = true;
+                    seededSnippets = true;
                 }
 
                 bool imported = LegacyConfigImporter.ImportIfNeeded(
@@ -164,7 +170,7 @@ namespace SuperPutty
                     Settings.SettingsFilePath,
                     readRegistryTheme: true);
 
-                if (imported || isNewConfig)
+                if (imported || isNewConfig || seededSnippets)
                 {
                     ConfigStore.Save(AppConfig);
                 }

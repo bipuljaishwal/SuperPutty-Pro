@@ -25,6 +25,7 @@ namespace SuperPutty.Config
         public bool ConfirmMultiLinePasteToProd { get; set; } = true;
         public bool CrashRecoveryEnabled { get; set; } = true;
         public int CrashRecoveryIntervalSeconds { get; set; } = 30;
+        public bool DefaultSnippetsSeeded { get; set; } = false;
         public bool LegacyImportCompleted { get; set; } = false;
         public DateTimeOffset? LegacyImportTimestampUtc { get; set; }
         public string LegacyImportSource { get; set; }

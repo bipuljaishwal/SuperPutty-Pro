@@ -916,8 +916,17 @@ namespace SuperPutty
                 broadcastBar.BringToFront();
                 terminalTabBar?.BringToFront();
                 this.DockPanel.BringToFront();
+                terminalTabBar?.Invalidate();
                 RefreshBroadcastTargetCounts();
+                if (!this.ContainsFocus)
+                {
+                    this.Activate();
+                }
                 broadcastBar.FocusCommandInput();
+            }
+            else
+            {
+                terminalTabBar?.Invalidate();
             }
         }
 
@@ -1045,13 +1054,14 @@ namespace SuperPutty
                 tsSendCommandCombo.ComboBox.TextUpdate += (s, e) =>
                 {
                     if (suppressToolbarAutocomplete) return;
-                    var list = (SuperPuTTY.AppConfig?.Snippets ?? new List<SuperPutty.Config.SavedSnippet>())
-                        .Select(x => x.ToDefinition()).ToList();
-                    var matches = SuperPutty.Core.Snippets.SnippetSuggestionEngine.Suggest(list, tsSendCommandCombo.Text, forceAll: false, maxResults: 8);
-                    if (matches.Count > 0)
-                        toolbarSnippetPopup.ShowSuggestions(tsSendCommandCombo.ComboBox, matches);
-                    else
-                        toolbarSnippetPopup.Hide();
+                    ShowToolbarSnippetSuggestions(forceAll: false);
+                };
+                tsSendCommandCombo.ComboBox.PreviewKeyDown += (s, e) =>
+                {
+                    if (e.KeyCode == Keys.Tab && toolbarSnippetPopup != null && toolbarSnippetPopup.HasSuggestions)
+                    {
+                        e.IsInputKey = true;
+                    }
                 };
                 tsSendCommandCombo.ComboBox.LostFocus += (s, e) =>
                 {
@@ -1066,6 +1076,18 @@ namespace SuperPutty
                     t.Start();
                 };
             }
+        }
+
+        private void ShowToolbarSnippetSuggestions(bool forceAll)
+        {
+            if (tsSendCommandCombo.ComboBox == null || toolbarSnippetPopup == null) return;
+            var list = (SuperPuTTY.AppConfig?.Snippets ?? new List<SuperPutty.Config.SavedSnippet>())
+                .Select(x => x.ToDefinition()).ToList();
+            var matches = SuperPutty.Core.Snippets.SnippetSuggestionEngine.Suggest(list, tsSendCommandCombo.Text, forceAll: forceAll, maxResults: 8);
+            if (matches.Count > 0)
+                toolbarSnippetPopup.ShowSuggestions(tsSendCommandCombo.ComboBox, matches);
+            else
+                toolbarSnippetPopup.Hide();
         }
 
         // ============================================================
@@ -3101,6 +3123,13 @@ namespace SuperPutty
             {
                 Log.DebugFormat("Keys={0}, control={1}, shift={2}, keyData={3}", e.KeyCode, e.Control, e.Shift, e.KeyData);
             }
+            if (e.Control && e.KeyCode == Keys.Space)
+            {
+                ShowToolbarSnippetSuggestions(forceAll: true);
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                return;
+            }
             if (toolbarSnippetPopup != null && toolbarSnippetPopup.HasSuggestions && tsSendCommandCombo.Focused)
             {
                 if (e.KeyCode == Keys.Down) { toolbarSnippetPopup.MoveSelection(1); e.Handled = true; e.SuppressKeyPress = true; return; }
@@ -3368,6 +3397,13 @@ namespace SuperPutty
                     if (isKeyDown && isControlDown && !isAltDown && !isShiftDown && keys == Keys.K)
                     {
                         this.BeginInvoke(new Action(OpenCommandPalette));
+                        return (IntPtr)1;
+                    }
+
+                    // Broadcast Command Bar (Ctrl+Shift+B) works even when embedded PuTTY holds focus
+                    if (isKeyDown && isControlDown && isShiftDown && !isAltDown && keys == Keys.B)
+                    {
+                        this.BeginInvoke(new Action(ToggleBroadcastBar));
                         return (IntPtr)1;
                     }
 

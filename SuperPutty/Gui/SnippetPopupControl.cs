@@ -19,6 +19,7 @@ namespace SuperPutty.Gui
     public sealed class SnippetPopupControl : Form
     {
         private readonly ListBox _list;
+        private readonly Label _hint;
         private readonly Font _nameFont;
         private readonly Font _cmdFont;
         private readonly Font _badgeFont;
@@ -56,7 +57,17 @@ namespace SuperPutty.Gui
             _list.Click += (s, e) => AcceptCurrent(runImmediately: false);
             _list.DoubleClick += (s, e) => AcceptCurrent(runImmediately: true);
 
+            _hint = new Label
+            {
+                Dock = DockStyle.Bottom,
+                Height = 20,
+                Text = "↑↓ Navigate  ·  Tab / Click Insert  ·  Shift+Enter Run  ·  Esc Close",
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font("Segoe UI", 7.5F, FontStyle.Regular)
+            };
+
             this.Controls.Add(_list);
+            this.Controls.Add(_hint);
         }
 
         public bool HasSuggestions => this.Visible && _items.Count > 0;
@@ -79,6 +90,8 @@ namespace SuperPutty.Gui
             this.BackColor = p.Accent;
             _list.BackColor = p.SurfaceBg;
             _list.ForeColor = p.TextPrimary;
+            _hint.BackColor = p.SurfaceAltBg;
+            _hint.ForeColor = p.TextMuted;
 
             _list.BeginUpdate();
             _list.Items.Clear();
@@ -95,7 +108,7 @@ namespace SuperPutty.Gui
 
             int visibleRows = Math.Min(6, _items.Count);
             this.Width = Math.Max(420, Math.Min(640, anchor.Width + 120));
-            this.Height = (visibleRows * _list.ItemHeight) + 4;
+            this.Height = (visibleRows * _list.ItemHeight) + _hint.Height + 4;
 
             Point screenPt = anchor.PointToScreen(new Point(0, anchor.Height + 2));
             Screen screen = Screen.FromControl(anchor);
@@ -111,8 +124,17 @@ namespace SuperPutty.Gui
             this.Location = screenPt;
             if (!this.Visible)
             {
-                this.Show();
+                Form owner = anchor.FindForm();
+                if (owner != null && !owner.IsDisposed)
+                {
+                    this.Show(owner);
+                }
+                else
+                {
+                    this.Show();
+                }
             }
+            this.BringToFront();
             _list.Invalidate();
         }
 
