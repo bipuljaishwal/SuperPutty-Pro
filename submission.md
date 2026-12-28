@@ -4,7 +4,7 @@ Copy-paste values for **Partner Center → SuperPutty Pro → Store listing - En
 For the full end-to-end submission checklist (Pricing, Properties, Age Ratings, Packages, Screenshots, and Certification Notes), see [docs/MICROSOFT_STORE_SUBMISSION.md](docs/MICROSOFT_STORE_SUBMISSION.md).
 
 > **Store ID:** `9NFXVMH6J4D9`
-> **Release Version:** `2.1.7.0` (self-contained `.NET 10` MSIX for `x64` & `ARM64`)
+> **Release Version:** `2.1.8.0` (self-contained `.NET 10` MSIX for `x64` & `ARM64`)
 > **Website:** `https://bipuljaishwal.github.io/SuperPutty-Pro/`
 > **Privacy Policy:** `https://bipuljaishwal.github.io/SuperPutty-Pro/privacy.html`
 > **Support:** `https://github.com/bipuljaishwal/SuperPutty-Pro/issues`
