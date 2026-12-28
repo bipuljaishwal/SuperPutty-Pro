@@ -3696,12 +3696,12 @@ namespace SuperPutty
         private void helpToolStripMenuItem1_Click(object sender, EventArgs e)
         {
             string docsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "docs");
-            string pdfPath = Path.Combine(docsDir, "SuperPutty-Pro-Guide.pdf");
+            string pdfPath = Path.Combine(docsDir, "SuperPuttyPro_User_Guide_v_1_0.pdf");
             string mdPath = Path.Combine(docsDir, "USER_GUIDE.md");
 
             if (File.Exists(pdfPath))
             {
-                SafeProcessLauncher.OpenUrlOrFile(this, pdfPath, "SuperPutty Pro Documentation");
+                SafeProcessLauncher.OpenUrlOrFile(this, pdfPath, "SuperPutty Pro User Guide");
             }
             else if (File.Exists(mdPath))
             {
