@@ -68,6 +68,7 @@ namespace SuperPutty.Gui
 
         public BroadcastBarControl()
         {
+            this.DoubleBuffered = true;
             this.Dock = DockStyle.Top;
             this.AutoSize = true;
             this.AutoSizeMode = AutoSizeMode.GrowAndShrink;

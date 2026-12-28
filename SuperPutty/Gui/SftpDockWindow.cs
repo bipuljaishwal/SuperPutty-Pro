@@ -18,12 +18,12 @@ using SuperPutty.Windows.Ssh;
 namespace SuperPutty.Gui
 {
     /// <summary>
-    /// Dockable FileZilla-style SFTP browser window with a responsive, collapsible 2-row
-    /// connection bar (zero clipping at any width), Vault key/password support
-    /// (in-memory PrivateKeyContent blobs — zero temp files written to disk), and
-    /// automatic remote home directory opening.
+    /// Document-tab FileZilla-style SFTP browser window (opens as a full-width tab alongside
+    /// terminal tabs, and can also be dragged to dock left/right if desired). Features a responsive,
+    /// collapsible 2-row connection bar, Vault key/password support (in-memory PrivateKeyContent
+    /// blobs — zero temp files written to disk), and automatic remote home directory opening.
     /// </summary>
-    public sealed class SftpDockWindow : ToolWindow
+    public sealed class SftpDockWindow : ToolWindowDocument
     {
         private readonly TableLayoutPanel _connFields;
         private readonly TextBox _hostBox;
@@ -46,6 +46,7 @@ namespace SuperPutty.Gui
         public SftpDockWindow()
         {
             ModernPalette p = ModernTheme.Palette;
+            this.DoubleBuffered = true;
             this.Text = "SFTP Browser";
             this.TabText = "SFTP";
             this.BackColor = p.SurfaceBg;
@@ -166,23 +167,42 @@ namespace SuperPutty.Gui
             _connFields.Controls.Add(rowAuth, 0, 1);
 
             // Row B: Status bar with colored indicator dot + collapse/expand connection toggle
-            var statusRow = new TableLayoutPanel
+            var statusRow = new Panel
             {
                 Dock = DockStyle.Fill,
-                AutoSize = true,
-                ColumnCount = 3,
-                Margin = Padding.Empty
+                Height = 26,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty
             };
-            statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 14F));
-            statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
             _statusDot = new Panel
             {
                 Width = 8,
                 Height = 8,
                 BackColor = p.TextMuted,
-                Margin = new Padding(2, 6, 4, 2)
+                Location = new Point(2, 9)
+            };
+            _btnToggleConn = new Button
+            {
+                Text = "▴ Hide",
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(68, 22),
+                Padding = new Padding(6, 0, 6, 0),
+                Font = new Font("Segoe UI", 7.75F),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                BackColor = p.SurfaceBg,
+                ForeColor = p.TextSecondary,
+                Margin = Padding.Empty
+            };
+            _btnToggleConn.FlatAppearance.BorderColor = p.BorderSoft;
+            _btnToggleConn.FlatAppearance.MouseOverBackColor = p.HoverBg;
+            _btnToggleConn.Click += (s, e) =>
+            {
+                _connFields.Visible = !_connFields.Visible;
+                _btnToggleConn.Text = _connFields.Visible ? "▴ Hide" : "▾ Connection";
             };
             _statusLabel = new Label
             {
@@ -191,29 +211,12 @@ namespace SuperPutty.Gui
                 ForeColor = p.TextSecondary,
                 TextAlign = ContentAlignment.MiddleLeft,
                 AutoEllipsis = true,
-                Margin = new Padding(0, 2, 4, 0)
-            };
-            _btnToggleConn = new Button
-            {
-                Text = "▴ Hide",
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Font = new Font("Segoe UI", 7.75F),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = p.SurfaceBg,
-                ForeColor = p.TextSecondary,
-                Margin = Padding.Empty
-            };
-            _btnToggleConn.FlatAppearance.BorderColor = p.BorderSoft;
-            _btnToggleConn.Click += (s, e) =>
-            {
-                _connFields.Visible = !_connFields.Visible;
-                _btnToggleConn.Text = _connFields.Visible ? "▴ Hide" : "▾ Connect bar";
+                Padding = new Padding(16, 0, 8, 0)
             };
 
-            statusRow.Controls.Add(_statusDot, 0, 0);
-            statusRow.Controls.Add(_statusLabel, 1, 0);
-            statusRow.Controls.Add(_btnToggleConn, 2, 0);
+            statusRow.Controls.Add(_statusDot);
+            statusRow.Controls.Add(_statusLabel);
+            statusRow.Controls.Add(_btnToggleConn);
 
             stack.Controls.Add(_connFields, 0, 0);
             stack.Controls.Add(statusRow, 0, 1);
@@ -364,6 +367,7 @@ namespace SuperPutty.Gui
             _statusDot.BackColor = color;
             _statusLabel.Text = message;
             _statusLabel.ForeColor = connected ? Color.FromArgb(16, 185, 129) : color;
+            this.TabText = connected ? $"SFTP: {_hostBox.Text.Trim()}" : "SFTP";
             _btnConnect.Text = connected ? "Disconnect" : "Connect";
             if (connected)
             {

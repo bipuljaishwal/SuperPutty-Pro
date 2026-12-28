@@ -410,10 +410,10 @@ namespace SuperPutty.Gui
             this.Controls.Add(_mainSplit);
             this.Controls.Add(_statusBar);
 
-            this.Resize += (s, e) => ApplyInitialSplitRatios();
+            this.Resize += (s, e) => ApplyResponsiveLayout();
             this.HandleCreated += (s, e) =>
             {
-                ApplyInitialSplitRatios();
+                ApplyResponsiveLayout();
                 ResizeFileColumns(_localList, includePerms: false);
                 ResizeFileColumns(_remoteList, includePerms: true);
                 ResizeQueueColumns();
@@ -422,16 +422,41 @@ namespace SuperPutty.Gui
             LoadLocalDirectory(_currentLocalDir);
         }
 
-        private void ApplyInitialSplitRatios()
+        private void ApplyResponsiveLayout()
         {
-            if (_splitInitialized || this.Height < 280) return;
+            if (this.Height < 280 || this.Width < 320) return;
             try
             {
-                int mainDist = Math.Clamp((int)(this.Height * 0.74), _mainSplit.Panel1MinSize, this.Height - _mainSplit.Panel2MinSize - _mainSplit.SplitterWidth);
-                _mainSplit.SplitterDistance = mainDist;
-                int paneDist = Math.Clamp((int)(mainDist * 0.48), _paneSplit.Panel1MinSize, mainDist - _paneSplit.Panel2MinSize - _paneSplit.SplitterWidth);
-                _paneSplit.SplitterDistance = paneDist;
-                _splitInitialized = true;
+                // Side-by-side FileZilla layout when opened as a wide Document tab; stacked when narrow.
+                Orientation desired = this.Width >= 760 ? Orientation.Vertical : Orientation.Horizontal;
+                bool orientationChanged = _paneSplit.Orientation != desired;
+
+                if (!_splitInitialized || orientationChanged)
+                {
+                    this.SuspendLayout();
+                    int mainRatio = desired == Orientation.Vertical ? (int)(this.Height * 0.72) : (int)(this.Height * 0.74);
+                    int mainDist = Math.Clamp(mainRatio, _mainSplit.Panel1MinSize, Math.Max(_mainSplit.Panel1MinSize, this.Height - _mainSplit.Panel2MinSize - _mainSplit.SplitterWidth));
+                    _mainSplit.SplitterDistance = mainDist;
+
+                    if (orientationChanged)
+                    {
+                        _paneSplit.Orientation = desired;
+                    }
+
+                    if (desired == Orientation.Vertical)
+                    {
+                        int half = Math.Clamp(_paneSplit.Width / 2, _paneSplit.Panel1MinSize, Math.Max(_paneSplit.Panel1MinSize, _paneSplit.Width - _paneSplit.Panel2MinSize - _paneSplit.SplitterWidth));
+                        _paneSplit.SplitterDistance = half;
+                    }
+                    else
+                    {
+                        int half = Math.Clamp((int)(mainDist * 0.48), _paneSplit.Panel1MinSize, Math.Max(_paneSplit.Panel1MinSize, mainDist - _paneSplit.Panel2MinSize - _paneSplit.SplitterWidth));
+                        _paneSplit.SplitterDistance = half;
+                    }
+
+                    _splitInitialized = true;
+                    this.ResumeLayout(true);
+                }
             }
             catch
             {
@@ -894,7 +919,11 @@ namespace SuperPutty.Gui
             string eta = job.EstimatedRemaining.HasValue ? job.EstimatedRemaining.Value.ToString(@"mm\:ss") : "-";
             string status = job.State == TransferState.Completed && job.VerifiedSha256
                 ? "Done (SHA-256 ✓)"
-                : (job.State == TransferState.Failed ? $"Failed: {job.ErrorMessage}" : job.State.ToString());
+                : (job.State == TransferState.Failed
+                    ? (string.Equals(job.ErrorMessage, "Failure", StringComparison.OrdinalIgnoreCase)
+                        ? "Failed (symlink or restricted folder)"
+                        : $"Failed: {job.ErrorMessage}")
+                    : job.State.ToString());
 
             ListViewItem? row = _queueList.Items.Cast<ListViewItem>().FirstOrDefault(i => i.Tag as string == job.Id);
             if (row == null)
@@ -1004,11 +1033,11 @@ namespace SuperPutty.Gui
         {
             if (lv.Columns.Count < (includePerms ? 4 : 3)) return;
             int sb = SystemInformation.VerticalScrollBarWidth + 4;
-            int avail = Math.Max(260, lv.ClientSize.Width - sb);
-            int sizeW = 70;
-            int modW = 118;
+            int avail = Math.Max(280, lv.ClientSize.Width - sb);
+            int sizeW = 68;
+            int modW = 128;
             int modeW = includePerms ? 52 : 0;
-            int nameW = Math.Max(100, avail - sizeW - modW - modeW);
+            int nameW = Math.Max(90, avail - sizeW - modW - modeW);
             lv.Columns[0].Width = nameW;
             lv.Columns[1].Width = sizeW;
             lv.Columns[2].Width = modW;
@@ -1019,14 +1048,14 @@ namespace SuperPutty.Gui
         {
             if (_queueList.Columns.Count < 6) return;
             int sb = SystemInformation.VerticalScrollBarWidth + 4;
-            int avail = Math.Max(320, _queueList.ClientSize.Width - sb);
-            int dirW = 36;
+            int avail = Math.Max(340, _queueList.ClientSize.Width - sb);
+            int dirW = 38;
             int progW = 84;
             int spdW = 72;
             int etaW = 50;
-            int rem = Math.Max(100, avail - dirW - progW - spdW - etaW);
+            int rem = Math.Max(110, avail - dirW - progW - spdW - etaW);
             _queueList.Columns[0].Width = dirW;
-            _queueList.Columns[1].Width = (int)(rem * 0.50);
+            _queueList.Columns[1].Width = (int)(rem * 0.46);
             _queueList.Columns[2].Width = progW;
             _queueList.Columns[3].Width = spdW;
             _queueList.Columns[4].Width = etaW;

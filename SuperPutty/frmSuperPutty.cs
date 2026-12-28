@@ -400,6 +400,7 @@ namespace SuperPutty
                 if (!dialog.IsDisposed)
                 {
                     ModernTheme.EnsureDialogFitsScreen(dialog);
+                    ModernTheme.FadeInWindow(dialog, 110);
                     dialog.BringToFront();
                     dialog.Activate();
                 }
@@ -798,6 +799,7 @@ namespace SuperPutty
             };
             palette.TopMost = this.TopMost;
             palette.PositionOverOwner(this);
+            ModernTheme.FadeInWindow(palette, 90);
             palette.Show(this);
         }
 
@@ -913,26 +915,38 @@ namespace SuperPutty
         {
             if (broadcastBar == null || broadcastBar.IsDisposed) return;
             bool show = !broadcastBar.Visible;
-            broadcastBar.Visible = show;
-            if (broadcastMenuItem != null) broadcastMenuItem.Checked = show;
-            if (terminalTabBar != null) terminalTabBar.ShowBroadcastToggles = show;
+            this.toolStripContainer1.ContentPanel.SuspendLayout();
+            try
+            {
+                broadcastBar.Visible = show;
+                if (broadcastMenuItem != null) broadcastMenuItem.Checked = show;
+                if (terminalTabBar != null) terminalTabBar.ShowBroadcastToggles = show;
+                if (show)
+                {
+                    broadcastBar.BringToFront();
+                    terminalTabBar?.BringToFront();
+                    this.DockPanel.BringToFront();
+                    terminalTabBar?.Invalidate();
+                    RefreshBroadcastTargetCounts();
+                }
+                else
+                {
+                    prodBroadcastConfirmedForSession = false;
+                    terminalTabBar?.Invalidate();
+                }
+            }
+            finally
+            {
+                this.toolStripContainer1.ContentPanel.ResumeLayout(true);
+            }
+
             if (show)
             {
-                broadcastBar.BringToFront();
-                terminalTabBar?.BringToFront();
-                this.DockPanel.BringToFront();
-                terminalTabBar?.Invalidate();
-                RefreshBroadcastTargetCounts();
                 if (!this.ContainsFocus)
                 {
                     this.Activate();
                 }
                 broadcastBar.FocusCommandInput();
-            }
-            else
-            {
-                prodBroadcastConfirmedForSession = false;
-                terminalTabBar?.Invalidate();
             }
         }
 
@@ -1446,12 +1460,21 @@ namespace SuperPutty
 
         public void OpenSftpForSession(SessionData session)
         {
-            if (sftpDockWindow == null || sftpDockWindow.IsDisposed)
+            this.SuspendLayout();
+            try
             {
-                sftpDockWindow = new SftpDockWindow();
+                if (sftpDockWindow == null || sftpDockWindow.IsDisposed)
+                {
+                    sftpDockWindow = new SftpDockWindow();
+                }
+                sftpDockWindow.AttachVault(GetActiveVault());
+                sftpDockWindow.Show(this.DockPanel, DockState.Document);
+                sftpDockWindow.Activate();
             }
-            sftpDockWindow.AttachVault(GetActiveVault());
-            sftpDockWindow.Show(this.DockPanel, DockState.DockRight);
+            finally
+            {
+                this.ResumeLayout(true);
+            }
 
             if (session != null)
             {

@@ -123,13 +123,37 @@ namespace SuperPutty.Windows.Ssh
             await foreach (ISftpFile file in _client.ListDirectoryAsync(remotePath, cancellationToken).ConfigureAwait(false))
             {
                 if (file.Name == ".") continue;
+                bool isDir = file.IsDirectory;
+                long size = file.Length;
+                int mode = GetMode(file);
+
+                // Resolve symbolic links so directory symlinks (e.g., tomcat_logs -> /opt/tomcat/logs/)
+                // are treated as directories for browsing and recursive download instead of failing
+                // with SSH_FX_FAILURE when opened as regular files.
+                if (file.IsSymbolicLink && !isDir)
+                {
+                    try
+                    {
+                        var targetAttrs = _client.GetAttributes(file.FullName);
+                        if (targetAttrs != null)
+                        {
+                            isDir = targetAttrs.IsDirectory;
+                            if (!isDir) size = targetAttrs.Size;
+                        }
+                    }
+                    catch
+                    {
+                        // Broken or restricted symlink — leave as-is without failing the listing.
+                    }
+                }
+
                 entries.Add(new RemoteFileEntry(
                     file.Name,
                     file.FullName,
-                    file.IsDirectory,
-                    file.Length,
+                    isDir,
+                    size,
                     new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero),
-                    GetMode(file)));
+                    mode));
             }
             return entries.OrderByDescending(e => e.IsDirectory).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
         }

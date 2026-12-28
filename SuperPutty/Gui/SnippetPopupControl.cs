@@ -15,9 +15,10 @@ using SuperPutty.Core.Snippets;
 namespace SuperPutty.Gui
 {
     /// <summary>
-    /// Borderless, strictly non-activating autocomplete popup (WS_EX_NOACTIVATE + SW_SHOWNOACTIVATE)
-    /// anchored beneath the Broadcast Bar or Send Commands input box. Never steals keyboard focus
-    /// away from the text box even when embedded PuTTY windows are hosted in the main form.
+    /// Borderless, strictly non-activating autocomplete popup anchored beneath the
+    /// Broadcast Bar or Send Commands input box. Uses WS_EX_NOACTIVATE + WM_MOUSEACTIVATE
+    /// (MA_NOACTIVATE) with standard WinForms Show() so child controls ALWAYS paint crisply
+    /// while keyboard focus stays locked in the text box.
     /// </summary>
     public sealed class SnippetPopupControl : Form
     {
@@ -26,14 +27,10 @@ namespace SuperPutty.Gui
         private const int WS_EX_TOPMOST = 0x00000008;
         private const int WM_MOUSEACTIVATE = 0x0021;
         private const int MA_NOACTIVATE = 3;
-        private const int SW_SHOWNOACTIVATE = 4;
-        private const int SW_HIDE = 0;
         private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
         private const uint SWP_NOACTIVATE = 0x0010;
-        private const uint SWP_SHOWWINDOW = 0x0040;
-
-        [DllImport("user32.dll")]
-        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOSIZE = 0x0001;
 
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
@@ -44,7 +41,6 @@ namespace SuperPutty.Gui
         private readonly Font _cmdFont;
         private readonly Font _badgeFont;
         private IReadOnlyList<SnippetSuggestion> _items = Array.Empty<SnippetSuggestion>();
-        private bool _isShown;
 
         public event EventHandler<SnippetDefinition>? SnippetAccepted;
         public event EventHandler<SnippetDefinition>? SnippetRunRequested;
@@ -118,7 +114,7 @@ namespace SuperPutty.Gui
             this.Controls.Add(_hint);
         }
 
-        public bool HasSuggestions => _isShown && this.Visible && _items.Count > 0;
+        public bool HasSuggestions => this.Visible && _items.Count > 0;
 
         public SnippetDefinition? SelectedSnippet =>
             (_list.SelectedIndex >= 0 && _list.SelectedIndex < _items.Count)
@@ -130,12 +126,12 @@ namespace SuperPutty.Gui
             _items = suggestions ?? Array.Empty<SnippetSuggestion>();
             if (_items.Count == 0 || anchor == null || anchor.IsDisposed || !anchor.IsHandleCreated)
             {
-                HidePopup();
+                this.Hide();
                 return;
             }
 
             ModernPalette p = ModernTheme.Palette;
-            this.BackColor = p.Accent;
+            this.BackColor = p.Border;
             _list.BackColor = p.SurfaceBg;
             _list.ForeColor = p.TextPrimary;
             _hint.BackColor = p.SurfaceAltBg;
@@ -156,7 +152,7 @@ namespace SuperPutty.Gui
 
             int visibleRows = Math.Min(6, _items.Count);
             int width = Math.Max(420, Math.Min(640, anchor.Width + 120));
-            int height = (visibleRows * _list.ItemHeight) + _hint.Height + 4;
+            int height = (visibleRows * _list.ItemHeight) + _hint.Height + 2;
 
             Point screenPt = anchor.PointToScreen(new Point(0, anchor.Height + 2));
             Screen screen = Screen.FromControl(anchor);
@@ -169,33 +165,21 @@ namespace SuperPutty.Gui
                 screenPt.X = Math.Max(screen.WorkingArea.Left, screen.WorkingArea.Right - width);
             }
 
-            if (!this.IsHandleCreated)
+            this.Bounds = new Rectangle(screenPt.X, screenPt.Y, width, height);
+
+            if (!this.Visible)
             {
-                this.CreateHandle();
+                // Standard WinForms Show() ensures child controls (_list, _hint) are properly realized
+                // and painted, while ShowWithoutActivation + WS_EX_NOACTIVATE prevent focus stealing.
+                this.Show();
             }
 
-            // Strictly non-activating Win32 positioning + reveal — NEVER steals focus from _txtCommand / PuTTY.
-            SetWindowPos(this.Handle, HWND_TOPMOST, screenPt.X, screenPt.Y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-            if (!_isShown)
-            {
-                ShowWindow(this.Handle, SW_SHOWNOACTIVATE);
-                _isShown = true;
-            }
+            SetWindowPos(this.Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            this.PerformLayout();
             _list.Invalidate();
-        }
-
-        public new void Hide()
-        {
-            HidePopup();
-        }
-
-        private void HidePopup()
-        {
-            if (this.IsHandleCreated && _isShown)
-            {
-                ShowWindow(this.Handle, SW_HIDE);
-            }
-            _isShown = false;
+            _list.Update();
+            _hint.Invalidate();
+            _hint.Update();
         }
 
         public void MoveSelection(int delta)
@@ -210,7 +194,7 @@ namespace SuperPutty.Gui
         {
             SnippetDefinition? snippet = SelectedSnippet;
             if (snippet == null) return;
-            HidePopup();
+            this.Hide();
             if (runImmediately)
             {
                 SnippetRunRequested?.Invoke(this, snippet);

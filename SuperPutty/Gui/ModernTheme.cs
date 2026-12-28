@@ -571,6 +571,51 @@ namespace SuperPutty.Gui
         }
 
         /// <summary>
+        /// Performs a crisp, non-blocking ease-out opacity fade-in for modern popup feel
+        /// without affecting embedded child terminal HWNDs.
+        /// </summary>
+        public static void FadeInWindow(Form form, int durationMs = 110)
+        {
+            if (form == null || form.IsDisposed || form.FormBorderStyle == FormBorderStyle.None && form is SnippetPopupControl)
+            {
+                return;
+            }
+
+            try
+            {
+                form.Opacity = 0.0;
+                const int tickMs = 16;
+                int elapsed = 0;
+                var timer = new Timer { Interval = tickMs };
+                timer.Tick += (s, e) =>
+                {
+                    if (form.IsDisposed)
+                    {
+                        timer.Stop();
+                        timer.Dispose();
+                        return;
+                    }
+                    elapsed += tickMs;
+                    double t = Math.Min(1.0, (double)elapsed / Math.Max(16, durationMs));
+                    // Smooth cubic ease-out
+                    double eased = 1.0 - Math.Pow(1.0 - t, 3.0);
+                    form.Opacity = eased;
+                    if (t >= 1.0)
+                    {
+                        form.Opacity = 1.0;
+                        timer.Stop();
+                        timer.Dispose();
+                    }
+                };
+                timer.Start();
+            }
+            catch
+            {
+                try { form.Opacity = 1.0; } catch { }
+            }
+        }
+
+        /// <summary>
         /// Guarantees any popup dialog stays completely inside the active monitor's WorkingArea
         /// (accounting for taskbar and High-DPI scaling), enables scrolling if clamped,
         /// and keeps Save/Cancel buttons reachable on every screen size.
