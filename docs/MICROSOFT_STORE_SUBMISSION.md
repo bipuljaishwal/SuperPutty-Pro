@@ -390,39 +390,37 @@ Keep the Partner Center account owner and add the project maintainer/developer w
 
 ### Notes for certification
 
-Paste the following into **Notes for certification**:
+Paste the following into **Notes for certification** *(1,546 chars LF / 1,565 chars CRLF — within the 2,000-character Partner Center limit)*:
 
 ```text
-SuperPutty Pro is a full-trust Win32/.NET 10 desktop SSH, ConPTY, SFTP, Telnet, RDP and remote-session manager for IT administrators and developers. It is an open-source MIT-licensed fork based on SuperPuTTY by Jim Radford.
+SuperPutty Pro is a full-trust Win32/.NET 10 desktop SSH, ConPTY, SFTP, Telnet and RDP session manager (MIT-licensed fork of SuperPuTTY by Jim Radford).
 
-Test guidance:
+Test steps (no credentials required):
+1. Open File -> Session Manager to create, edit, search and delete local test sessions offline.
+2. Open a ConPTY tab to test a local PowerShell or OpenSSH shell if installed.
+3. Inspect View -> Broadcast Command Bar, View -> Server Dashboard, Tools -> Manage Snippets, SSH Tunnel Manager, SFTP Browser and Credential Vault.
+4. Remote SSH/SFTP, inventory, OneDrive/Google Drive sync and optional AI Helper require user-owned endpoints/accounts; core UI works locally without them.
+5. PuTTY is not bundled; putty.exe/plink.exe are used only if installed by the user.
+6. Store/MSIX builds disable the standalone GitHub updater (standalone releases verify SHA-256SUMS.txt).
 
-1. Launch SuperPutty Pro and open File → Session Manager. Creating, editing, searching and deleting a local test session does not require network access.
-2. Use File → Session Manager or the plus tab to create a ConPTY session and run a local PowerShell or OpenSSH command if those Windows features are installed.
-3. Review View → Broadcast Command Bar, Tools → Manage Snippets, Tools → SSH Tunnel Manager, Tools → SFTP Browser, Tools → Credential Vault and View → Server Dashboard.
-4. Remote SSH/SFTP, inventory, cloud sync and optional AI features require a user-owned endpoint or account. No shared production server credentials are needed for certification because the core UI, dialogs, themes, local session management and verification flows can be exercised locally.
-5. PuTTY is not bundled. The app uses the user's installed putty.exe/plink.exe only when that connection backend is selected.
-6. Microsoft Store/MSIX builds disable the standalone GitHub updater. Standalone releases perform HTTPS downloads and verify SHA-256SUMS.txt before launching an installer.
+Why runFullTrust is required:
+- Launch local process trees for ConPTY (OpenSSH, PowerShell, WSL2, Git Bash) and optional user-installed putty.exe/plink.exe.
+- Read user-selected SSH config/key files and use Windows DPAPI/Windows Hello for the encrypted local Credential Vault.
+- Briefly bind 127.0.0.1 for OAuth 2.0 PKCE loopback only when the user enables OneDrive or Google Drive sync.
+- Connect only to user-configured remote servers/services.
 
-The package declares runFullTrust because it must:
-
-• Launch and manage local native terminal processes and optional user-installed SSH clients through Windows ConPTY, including OpenSSH, PowerShell, WSL2, Git Bash, putty.exe and plink.exe.
-• Read user-selected SSH configuration and private-key files, and use Windows DPAPI/Windows Hello for the local encrypted Credential Vault.
-• Listen briefly on 127.0.0.1 for OAuth 2.0 PKCE callbacks only when the user explicitly enables OneDrive or Google Drive sync.
-• Connect directly to remote servers and services explicitly entered by the user for SSH, SFTP, inventory, AI and encrypted sync operations.
-
-No developer-operated telemetry, advertising, hosted account or developer-controlled data collection service is used. Source, privacy policy and support information:
-https://bipuljaishwal.github.io/SuperPutty-Pro/
-https://bipuljaishwal.github.io/SuperPutty-Pro/privacy.html
-https://github.com/bipuljaishwal/SuperPutty-Pro
+No developer telemetry, ads or hosted accounts are used.
+Site: https://bipuljaishwal.github.io/SuperPutty-Pro/
+Privacy: https://bipuljaishwal.github.io/SuperPutty-Pro/privacy.html
+Source: https://github.com/bipuljaishwal/SuperPutty-Pro
 ```
 
 ### Restricted capability: `runFullTrust`
 
-When Partner Center asks separately for a reason for `runFullTrust`, paste:
+When Partner Center asks separately for a reason for `runFullTrust` *(423 chars — Partner Center truncates this field at **500 characters**)*, paste:
 
 ```text
-SuperPutty Pro is a Win32/.NET 10 desktop terminal and session manager. runFullTrust is required to create and manage native local process trees for Windows ConPTY/OpenSSH/PowerShell/WSL/Git Bash and optional user-installed PuTTY, to read user-selected SSH configuration/private-key files, to use Windows DPAPI/Windows Hello for an encrypted local Credential Vault, and to run a local 127.0.0.1 OAuth PKCE loopback only during user-initiated OneDrive or Google Drive setup. The app does not bundle PuTTY and does not use a developer-controlled backend. It connects only to services explicitly configured by the user. GitHub self-update UI is suppressed inside Microsoft Store/MSIX packages.
+Win32/.NET 10 desktop SSH, ConPTY, SFTP & RDP manager. runFullTrust is needed to host local ConPTY shells (OpenSSH, PowerShell, WSL2, Git Bash) and optional user-installed PuTTY/Plink, read user-selected SSH config/keys, protect the local vault via DPAPI/Windows Hello, and bind 127.0.0.1 briefly for user-initiated OneDrive/Google Drive OAuth PKCE. No PuTTY bundle, no telemetry, no dev backend; Store updater is disabled.
 ```
 
 ## 11. Final Partner Center checklist

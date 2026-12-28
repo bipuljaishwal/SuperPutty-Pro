@@ -139,7 +139,7 @@ jobs:
           Move-Item -Path $setupExe -Destination $finalExe -Force
           Remove-Item -Recurse -Force "artifacts\installer"
 
-      - name: Build MSIX packages (x64 & ARM64 — Store ready)
+      - name: Build MSIX packages (x64 & ARM64 — self-contained .NET 10, Store ready)
         shell: pwsh
         env:
           MSIX_IDENTITY_NAME: ${{ secrets.MSIX_IDENTITY_NAME }}
@@ -153,8 +153,17 @@ jobs:
           $publisher = if ($env:MSIX_PUBLISHER) { $env:MSIX_PUBLISHER } else { "CN=0EE57830-659C-4E8A-8802-E195E5A0F221" }
           $displayName = if ($env:MSIX_PUBLISHER_DISPLAY_NAME) { $env:MSIX_PUBLISHER_DISPLAY_NAME } else { "Bipul Jaishwal" }
 
-          & packaging\msix\build-msix.ps1 -Version $ver -Architecture x64 -PayloadDir "stage\win-x64" -OutputFile "artifacts\SuperPutty-Pro-v$ver-x64.msix" -IdentityName $identityName -Publisher $publisher -PublisherDisplayName $displayName
-          & packaging\msix\build-msix.ps1 -Version $ver -Architecture arm64 -PayloadDir "stage\win-arm64" -OutputFile "artifacts\SuperPutty-Pro-v$ver-arm64.msix" -IdentityName $identityName -Publisher $publisher -PublisherDisplayName $displayName
+          # Publish self-contained .NET 10 payloads specifically for Microsoft Store MSIX packages
+          # so the app launches on clean Windows 10/11 machines without a separate runtime install.
+          dotnet publish SuperPutty\SuperPutty.csproj -c Release -r win-x64 --self-contained true -p:Version=$ver -o stage\msix-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish SuperPutty\SuperPutty.csproj -c Release -r win-arm64 --self-contained true -p:Version=$ver -o stage\msix-arm64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -Path "License.txt" -Destination "stage\msix-x64\License.txt" -Force
+          Copy-Item -Path "License.txt" -Destination "stage\msix-arm64\License.txt" -Force
+
+          & packaging\msix\build-msix.ps1 -Version $ver -Architecture x64 -PayloadDir "stage\msix-x64" -OutputFile "artifacts\SuperPutty-Pro-v$ver-x64.msix" -IdentityName $identityName -Publisher $publisher -PublisherDisplayName $displayName
+          & packaging\msix\build-msix.ps1 -Version $ver -Architecture arm64 -PayloadDir "stage\msix-arm64" -OutputFile "artifacts\SuperPutty-Pro-v$ver-arm64.msix" -IdentityName $identityName -Publisher $publisher -PublisherDisplayName $displayName
 
       - name: Validate MSIX Store compliance & run WACK (when available)
         shell: pwsh
@@ -174,12 +183,12 @@ jobs:
           # Strict manifest, version (.0), asset dimension & payload checks always run and fail build on error.
           # Full appcert.exe (WACK) runs automatically when MSIX is signed on a runner with the Windows SDK ACK.
           if ($isSigned) {
-            & packaging\msix\validate-msix.ps1 -MsixPath "artifacts\SuperPutty-Pro-v$ver-x64.msix" -Architecture x64 -Version $ver -ExpectedIdentityName $identityName -ExpectedPublisher $publisher -ExpectedPublisherDisplayName $displayName -RunWack -WackReportPath "wack-reports\wack-x64.xml"
-            & packaging\msix\validate-msix.ps1 -MsixPath "artifacts\SuperPutty-Pro-v$ver-arm64.msix" -Architecture arm64 -Version $ver -ExpectedIdentityName $identityName -ExpectedPublisher $publisher -ExpectedPublisherDisplayName $displayName -RunWack -WackReportPath "wack-reports\wack-arm64.xml"
+            & packaging\msix\validate-msix.ps1 -MsixPath "artifacts\SuperPutty-Pro-v$ver-x64.msix" -Architecture x64 -Version $ver -ExpectedIdentityName $identityName -ExpectedPublisher $publisher -ExpectedPublisherDisplayName $displayName -RequireSelfContained -RunWack -WackReportPath "wack-reports\wack-x64.xml"
+            & packaging\msix\validate-msix.ps1 -MsixPath "artifacts\SuperPutty-Pro-v$ver-arm64.msix" -Architecture arm64 -Version $ver -ExpectedIdentityName $identityName -ExpectedPublisher $publisher -ExpectedPublisherDisplayName $displayName -RequireSelfContained -RunWack -WackReportPath "wack-reports\wack-arm64.xml"
           } else {
             Write-Host "Running strict structural Store compliance validation (unsigned MSIX — Partner Center signs on upload)."
-            & packaging\msix\validate-msix.ps1 -MsixPath "artifacts\SuperPutty-Pro-v$ver-x64.msix" -Architecture x64 -Version $ver -ExpectedIdentityName $identityName -ExpectedPublisher $publisher -ExpectedPublisherDisplayName $displayName
-            & packaging\msix\validate-msix.ps1 -MsixPath "artifacts\SuperPutty-Pro-v$ver-arm64.msix" -Architecture arm64 -Version $ver -ExpectedIdentityName $identityName -ExpectedPublisher $publisher -ExpectedPublisherDisplayName $displayName
+            & packaging\msix\validate-msix.ps1 -MsixPath "artifacts\SuperPutty-Pro-v$ver-x64.msix" -Architecture x64 -Version $ver -ExpectedIdentityName $identityName -ExpectedPublisher $publisher -ExpectedPublisherDisplayName $displayName -RequireSelfContained
+            & packaging\msix\validate-msix.ps1 -MsixPath "artifacts\SuperPutty-Pro-v$ver-arm64.msix" -Architecture arm64 -Version $ver -ExpectedIdentityName $identityName -ExpectedPublisher $publisher -ExpectedPublisherDisplayName $displayName -RequireSelfContained
           }
 
       - name: Upload WACK reports (if generated)
@@ -279,8 +288,8 @@ jobs:
           - **`SuperPutty-Pro-Setup-v__VER__.exe`** — Standalone modern installer (win-x64, embedded payload)
           - **`SuperPutty-Pro-v__VER__-win-x64-portable.zip`** — Portable archive (x64)
           - **`SuperPutty-Pro-v__VER__-win-arm64-portable.zip`** — Portable archive (ARM64)
-          - **`SuperPutty-Pro-v__VER__-x64.msix`** — Store-ready MSIX (x64)
-          - **`SuperPutty-Pro-v__VER__-arm64.msix`** — Store-ready MSIX (ARM64)
+          - **`SuperPutty-Pro-v__VER__-x64.msix`** — Store-ready MSIX (x64, self-contained .NET 10)
+          - **`SuperPutty-Pro-v__VER__-arm64.msix`** — Store-ready MSIX (ARM64, self-contained .NET 10)
           - **`SuperPutty-Pro-v__VER__-winget-manifests.zip`** — Validated Winget multi-file manifests
           - **`__CHOCO_PACKAGE__`** — Chocolatey package
           - **`SHA256SUMS.txt`** — SHA-256 checksums verified by CI and the built-in HTTPS auto-updater

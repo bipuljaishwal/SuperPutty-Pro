@@ -1,10 +1,11 @@
-﻿param(
+param(
   [Parameter(Mandatory = $true)][string]$MsixPath,
   [Parameter(Mandatory = $true)][ValidateSet("x64", "arm64")][string]$Architecture,
   [Parameter(Mandatory = $true)][string]$Version,
   [string]$ExpectedIdentityName = "BipulJaishwal.SuperPuttyPro",
   [string]$ExpectedPublisher = "CN=0EE57830-659C-4E8A-8802-E195E5A0F221",
   [string]$ExpectedPublisherDisplayName = "Bipul Jaishwal",
+  [switch]$RequireSelfContained,
   [switch]$RunWack,
   [string]$WackReportPath = ""
 )
@@ -45,6 +46,13 @@ try {
   # 2. Verify executable present & putty.exe NOT bundled
   if (-not $zip.GetEntry("SuperPuttyPro.exe")) { throw "Missing SuperPuttyPro.exe inside $MsixPath" }
   if ($zip.GetEntry("putty.exe")) { throw "Policy violation: putty.exe must NOT be bundled inside $MsixPath" }
+
+  if ($RequireSelfContained) {
+    if (-not $zip.GetEntry("coreclr.dll") -or -not $zip.GetEntry("hostfxr.dll")) {
+      throw "Self-contained check failed: coreclr.dll and/or hostfxr.dll missing inside $MsixPath. Store MSIX must bundle the .NET 10 runtime."
+    }
+    Write-Host "  [OK] Runtime: self-contained .NET runtime bundled (coreclr.dll + hostfxr.dll)"
+  }
 
   # 3. Verify all 5 required Store tile/splash PNG dimensions
   $requiredAssets = @{
