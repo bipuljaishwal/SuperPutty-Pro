@@ -20,16 +20,19 @@ using SuperPutty.Core.Telemetry;
 namespace SuperPutty.Gui
 {
     /// <summary>
-    /// Full-page tabbed Server Dashboard (Document Tab) powered by a 100% offline, GPU-accelerated
-    /// WebView2 HTML5 + SVG + HiDPI Canvas observability view (radial arc gauges, smooth Bezier
-    /// area charts with interactive hover crosshairs, KPI strip, and responsive grid).
-    /// Falls back cleanly to a native message if WebView2 Runtime is missing.
+    /// Full-page tabbed Server Dashboard (Document Tab) powered by an optimized, 100% offline
+    /// WebView2 HTML5 + SVG + HiDPI Canvas observability view.
+    /// Throttles pushes when inactive, handles renderer ProcessFailed gracefully (zero app crashes),
+    /// and calibrates colors strictly for Soft Light, Modern Dark, Slate Blue, and System themes.
     /// </summary>
     public sealed class ServerDashboardPanel : ToolWindowDocument
     {
         private readonly WebView2 _webView;
         private readonly Label _fallbackLabel;
         private bool _webViewReady;
+        private bool _webViewFailed;
+        private bool _dirtyWhileHidden;
+        private DateTimeOffset _lastPushUtc = DateTimeOffset.MinValue;
         private IReadOnlyList<ServerHealthSnapshot> _lastSnapshots = Array.Empty<ServerHealthSnapshot>();
 
         public bool IsPaused { get; private set; }
@@ -75,6 +78,14 @@ namespace SuperPutty.Gui
             Controls.Add(_fallbackLabel);
 
             ModernTheme.ThemeChanged += OnThemeChanged;
+            Activated += (s, e) =>
+            {
+                if (_dirtyWhileHidden)
+                {
+                    _dirtyWhileHidden = false;
+                    PushSnapshotUpdate(force: true);
+                }
+            };
             _ = InitializeAsync();
         }
 
@@ -90,8 +101,10 @@ namespace SuperPutty.Gui
                 Directory.CreateDirectory(userDataDir);
 
                 CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
-                await _webView.EnsureCoreWebView2Async(env);
                 if (IsDisposed) return;
+
+                await _webView.EnsureCoreWebView2Async(env);
+                if (IsDisposed || _webView.CoreWebView2 == null) return;
 
                 CoreWebView2Settings settings = _webView.CoreWebView2.Settings;
                 settings.AreDevToolsEnabled = false;
@@ -99,7 +112,31 @@ namespace SuperPutty.Gui
                 settings.AreDefaultContextMenusEnabled = false;
                 settings.IsZoomControlEnabled = false;
 
-                // Strictly offline — cancel any navigation away from our embedded dashboard.
+                // Protect host application from any renderer failure / OOM crash.
+                _webView.CoreWebView2.ProcessFailed += (s, e) =>
+                {
+                    try
+                    {
+                        if (!IsDisposed)
+                        {
+                            BeginInvoke(new Action(() =>
+                            {
+                                _webViewReady = false;
+                                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+                                {
+                                    ShowFallback("Dashboard renderer exited unexpectedly. Reopen the tab to reload.");
+                                }
+                                else
+                                {
+                                    try { _webView.CoreWebView2?.Reload(); }
+                                    catch { ShowFallback("Dashboard renderer crashed and could not reload."); }
+                                }
+                            }));
+                        }
+                    }
+                    catch { }
+                };
+
                 _webView.CoreWebView2.NavigationStarting += (s, e) =>
                 {
                     if (!string.IsNullOrEmpty(e.Uri) &&
@@ -113,22 +150,20 @@ namespace SuperPutty.Gui
                 _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
                 _webView.NavigateToString(ServerDashboardTemplate.Html);
             }
-            catch (WebView2RuntimeNotFoundException)
-            {
-                if (!IsDisposed)
-                {
-                    _webView.Visible = false;
-                    _fallbackLabel.Visible = true;
-                }
-            }
             catch
             {
-                if (!IsDisposed)
-                {
-                    _webView.Visible = false;
-                    _fallbackLabel.Visible = true;
-                }
+                if (!IsDisposed) ShowFallback("Microsoft Edge WebView2 Runtime is required for the graphical Server Dashboard.\nInstall WebView2 Runtime from Microsoft to enable live SVG/Canvas charts.");
             }
+        }
+
+        private void ShowFallback(string message)
+        {
+            if (IsDisposed) return;
+            _webViewFailed = true;
+            _webViewReady = false;
+            _fallbackLabel.Text = message;
+            _webView.Visible = false;
+            _fallbackLabel.Visible = true;
         }
 
         private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -141,7 +176,7 @@ namespace SuperPutty.Gui
                 {
                     case "ready":
                         _webViewReady = true;
-                        PushSnapshotUpdate();
+                        PushSnapshotUpdate(force: true);
                         break;
                     case "refresh":
                         RefreshNowRequested?.Invoke(this, EventArgs.Empty);
@@ -176,7 +211,6 @@ namespace SuperPutty.Gui
             }
             catch
             {
-                // Ignore malformed WebView IPC payloads.
             }
         }
 
@@ -184,37 +218,88 @@ namespace SuperPutty.Gui
         {
             switch (action)
             {
-                case "sftp":
-                    OpenSftpRequested?.Invoke(this, serverKey);
-                    break;
-                case "tunnel":
-                    OpenTunnelRequested?.Invoke(this, serverKey);
-                    break;
-                case "reconnect":
-                    ReconnectRequested?.Invoke(this, serverKey);
-                    break;
-                default:
-                    FocusServerRequested?.Invoke(this, serverKey);
-                    break;
+                case "sftp": OpenSftpRequested?.Invoke(this, serverKey); break;
+                case "tunnel": OpenTunnelRequested?.Invoke(this, serverKey); break;
+                case "reconnect": ReconnectRequested?.Invoke(this, serverKey); break;
+                default: FocusServerRequested?.Invoke(this, serverKey); break;
             }
         }
 
         public void UpdateServers(IReadOnlyList<ServerHealthSnapshot> snapshots)
         {
-            if (IsDisposed) return;
+            if (IsDisposed || _webViewFailed) return;
             if (InvokeRequired)
             {
-                BeginInvoke(new Action<IReadOnlyList<ServerHealthSnapshot>>(UpdateServers), snapshots);
+                try { BeginInvoke(new Action<IReadOnlyList<ServerHealthSnapshot>>(UpdateServers), snapshots); }
+                catch { }
                 return;
             }
 
             _lastSnapshots = snapshots ?? Array.Empty<ServerHealthSnapshot>();
-            PushSnapshotUpdate();
+
+            // Avoid wasting Chromium CPU/GPU while the user is focused on another tab.
+            bool isActiveTab = DockPanel == null || DockPanel.ActiveDocument == this;
+            if (!isActiveTab)
+            {
+                _dirtyWhileHidden = true;
+                return;
+            }
+
+            PushSnapshotUpdate(force: false);
         }
 
-        private void PushSnapshotUpdate()
+        private object BuildThemeObject(ModernPalette p)
         {
-            if (!_webViewReady || IsDisposed || _webView.CoreWebView2 == null) return;
+            bool isSlate = !p.IsDark && p.Mode == ModernThemeMode.SlateBlue;
+            string cpuColor = p.IsDark ? "#38bdf8" : (isSlate ? "#1d4ed8" : "#0284c7");
+            string ramColor = p.IsDark ? "#a78bfa" : (isSlate ? "#6d28d9" : "#7c3aed");
+            string diskColor = p.IsDark ? "#34d399" : (isSlate ? "#047857" : "#059669");
+            string rxColor = p.IsDark ? "#10b981" : (isSlate ? "#047857" : "#059669");
+            string txColor = p.IsDark ? "#60a5fa" : "#2563eb";
+            string headerBg = isSlate ? ColorTranslator.ToHtml(p.ChromeBg) : ColorTranslator.ToHtml(p.SurfaceBg);
+            string headerText = isSlate ? "#f1f5f9" : ColorTranslator.ToHtml(p.TextPrimary);
+            string headerMuted = isSlate ? "#cbd5e1" : ColorTranslator.ToHtml(p.TextMuted);
+
+            return new
+            {
+                sig = $"{p.Mode}|{p.IsDark}|{p.WindowBg.ToArgb():X}|{p.Accent.ToArgb():X}",
+                isDark = p.IsDark,
+                bg = ColorTranslator.ToHtml(p.WindowBg),
+                surface = ColorTranslator.ToHtml(p.SurfaceBg),
+                surfaceAlt = ColorTranslator.ToHtml(p.SurfaceAltBg),
+                hover = ColorTranslator.ToHtml(p.HoverBg),
+                headerBg,
+                headerText,
+                headerMuted,
+                border = p.IsDark ? "rgba(148,163,184,0.16)" : ColorTranslator.ToHtml(p.Border),
+                borderStrong = ColorTranslator.ToHtml(p.Accent),
+                text = ColorTranslator.ToHtml(p.TextPrimary),
+                textSecondary = ColorTranslator.ToHtml(p.TextSecondary),
+                muted = ColorTranslator.ToHtml(p.TextMuted),
+                accent = ColorTranslator.ToHtml(p.Accent),
+                cpu = cpuColor,
+                ram = ramColor,
+                disk = diskColor,
+                rx = rxColor,
+                tx = txColor,
+                ok = p.IsDark ? "#10b981" : "#059669",
+                warn = p.IsDark ? "#f59e0b" : "#d97706",
+                crit = p.IsDark ? "#ef4444" : "#dc2626",
+                off = p.IsDark ? "#64748b" : "#64748b"
+            };
+        }
+
+        private void PushSnapshotUpdate(bool force)
+        {
+            if (!_webViewReady || _webViewFailed || IsDisposed || _webView.CoreWebView2 == null) return;
+
+            // Coalesce high-frequency bursts to max ~1 push / 800ms unless forced (ready/theme/tab switch).
+            if (!force && (DateTimeOffset.UtcNow - _lastPushUtc).TotalMilliseconds < 800)
+            {
+                _dirtyWhileHidden = true;
+                return;
+            }
+            _lastPushUtc = DateTimeOffset.UtcNow;
 
             try
             {
@@ -224,19 +309,7 @@ namespace SuperPutty.Gui
                     type = "update",
                     paused = IsPaused,
                     intervalSeconds = PollingIntervalSeconds,
-                    theme = new
-                    {
-                        isDark = p.IsDark,
-                        bg = ColorTranslator.ToHtml(p.WindowBg),
-                        surface = ColorTranslator.ToHtml(p.SurfaceBg),
-                        surfaceAlt = ColorTranslator.ToHtml(p.SurfaceAltBg),
-                        hover = ColorTranslator.ToHtml(p.HoverBg),
-                        border = p.IsDark ? "rgba(148,163,184,0.16)" : "rgba(15,23,42,0.11)",
-                        text = ColorTranslator.ToHtml(p.TextPrimary),
-                        textSecondary = ColorTranslator.ToHtml(p.TextSecondary),
-                        muted = ColorTranslator.ToHtml(p.TextMuted),
-                        accent = ColorTranslator.ToHtml(p.Accent)
-                    },
+                    theme = BuildThemeObject(p),
                     servers = _lastSnapshots.Select(s => new
                     {
                         key = s.ServerKey,
@@ -272,8 +345,7 @@ namespace SuperPutty.Gui
                     }).ToArray()
                 };
 
-                string json = JsonSerializer.Serialize(payload);
-                _webView.CoreWebView2.PostWebMessageAsJson(json);
+                _webView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(payload));
             }
             catch
             {
@@ -285,8 +357,12 @@ namespace SuperPutty.Gui
             if (IsDisposed) return;
             ModernPalette p = ModernTheme.Palette;
             BackColor = p.WindowBg;
-            _webView.DefaultBackgroundColor = p.WindowBg;
-            PushSnapshotUpdate();
+            ForeColor = p.TextPrimary;
+            if (!_webViewFailed)
+            {
+                try { _webView.DefaultBackgroundColor = p.WindowBg; } catch { }
+                PushSnapshotUpdate(force: true);
+            }
         }
 
         protected override void Dispose(bool disposing)

@@ -1812,7 +1812,12 @@ namespace SuperPutty
             return null;
         }
 
-        private async System.Threading.Tasks.Task<(SuperPutty.Core.Models.TelemetrySnapshot Snapshot, string ErrorHint)> ProbeViaPlinkAsync(string plinkExe, string puttyProfile)
+        private async System.Threading.Tasks.Task<(SuperPutty.Core.Models.TelemetrySnapshot Snapshot, string ErrorHint)> ProbeViaPlinkAsync(
+            string plinkExe,
+            string puttyProfile,
+            string overrideHost = null,
+            int overridePort = 0,
+            string overrideUser = null)
         {
             return await System.Threading.Tasks.Task.Run(async () =>
             {
@@ -1833,6 +1838,24 @@ namespace SuperPutty
                     psi.ArgumentList.Add("-batch");
                     psi.ArgumentList.Add("-load");
                     psi.ArgumentList.Add(puttyProfile);
+
+                    // Support tunneled / key-only PuTTY profiles where HostName is empty in the registry
+                    // and the real endpoint (e.g. localhost:2223) lives in Sessions.XML.
+                    if (!string.IsNullOrWhiteSpace(overrideHost))
+                    {
+                        if (overridePort > 0 && overridePort <= 65535)
+                        {
+                            psi.ArgumentList.Add("-P");
+                            psi.ArgumentList.Add(overridePort.ToString());
+                        }
+                        if (!string.IsNullOrWhiteSpace(overrideUser))
+                        {
+                            psi.ArgumentList.Add("-l");
+                            psi.ArgumentList.Add(overrideUser.Trim());
+                        }
+                        psi.ArgumentList.Add(overrideHost.Trim());
+                    }
+
                     psi.ArgumentList.Add("sh");
 
                     using var proc = new Process { StartInfo = psi };
@@ -2112,7 +2135,8 @@ namespace SuperPutty
                     : $"[SSH.NET: {endpoint}]";
 
                 state.InFlight = true;
-                pollTasks.Add(PollSingleServerAsync(key, session.SessionName, env, endpoint, sourceLabel, canUsePlink, plinkExe, resolved, effectiveKeyPath, vaultSecret, vaultKeyBytes, state, baseIntervalSec));
+                bool hasSessionHostOverride = !string.IsNullOrWhiteSpace(session.Host);
+                pollTasks.Add(PollSingleServerAsync(key, session.SessionName, env, endpoint, sourceLabel, canUsePlink, plinkExe, resolved, hasSessionHostOverride, effectiveKeyPath, vaultSecret, vaultKeyBytes, state, baseIntervalSec));
             }
 
             if (IsDashboardVisible)
@@ -2147,6 +2171,7 @@ namespace SuperPutty
             bool canUsePlink,
             string plinkExe,
             (string Host, int Port, string Username, string PuttyProfile, string PublicKeyFile) resolved,
+            bool hasSessionHostOverride,
             string effectiveKeyPath,
             string vaultSecret,
             byte[] vaultKeyBytes,
@@ -2160,7 +2185,12 @@ namespace SuperPutty
                 string errorHint = null;
                 if (canUsePlink)
                 {
-                    var probe = await ProbeViaPlinkAsync(plinkExe, resolved.PuttyProfile).ConfigureAwait(false);
+                    var probe = await ProbeViaPlinkAsync(
+                        plinkExe,
+                        resolved.PuttyProfile,
+                        hasSessionHostOverride ? resolved.Host : null,
+                        hasSessionHostOverride ? resolved.Port : 0,
+                        hasSessionHostOverride ? resolved.Username : null).ConfigureAwait(false);
                     snap = probe.Snapshot;
                     errorHint = probe.ErrorHint;
                 }
