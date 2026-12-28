@@ -241,10 +241,8 @@ summary:focus-visible {
 
 .hero {
   position: relative;
-  min-height: min(680px, 100svh);
-  display: flex;
-  align-items: center;
-  padding: 88px 0 44px;
+  min-height: 620px;
+  padding: 104px 0 56px;
   overflow: hidden;
   color: white;
   background:
@@ -299,7 +297,6 @@ summary:focus-visible {
 .hero-inner {
   position: relative;
   z-index: 2;
-  width: 100%;
   display: grid;
   grid-template-columns: minmax(0, 0.92fr) minmax(500px, 1.08fr);
   align-items: center;
