@@ -351,6 +351,12 @@ namespace SuperPutty.Data
         [Description("Optional non-sensitive Credential Vault reference ID used by SSH Tunnel Manager, SFTP, and Telemetry.")]
         public string VaultReferenceId { get; set; }
 
+        [XmlAttribute]
+        [DefaultValue(false)]
+        [DisplayName("Exclude from Dashboard")]
+        [Description("When enabled, this session is never polled by the Server Dashboard or Telemetry Bar (recommended for jump/tunnel hosts).")]
+        public bool ExcludeFromDashboard { get; set; }
+
         public bool HasTag(string tag)
         {
             if (string.IsNullOrWhiteSpace(tag) || string.IsNullOrWhiteSpace(this.Tags))

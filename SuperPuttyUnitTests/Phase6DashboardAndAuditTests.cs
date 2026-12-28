@@ -266,5 +266,131 @@ namespace SuperPuttyUnitTests
             Assert.That(rows[0].Payload + " " + rows[1].Payload, Does.Not.Contain("top_secret_val"));
             Assert.That(rows[0].Payload + " " + rows[1].Payload, Does.Contain("docker ps -a"));
         }
+
+        [Test]
+        public void PlinkTelemetryHelpers_BuildLaunchPlan_ProtectsTunnelProfilesFromLoad()
+        {
+            // Normal profile without saved port forwards uses -load + optional session host override.
+            PlinkLaunchPlan normal = PlinkTelemetryHelpers.BuildLaunchPlan(
+                puttyProfile: "key_heavy_prod_server",
+                profilePortForwardings: "",
+                profileHost: "",
+                profilePort: 22,
+                profileUser: "ubuntu",
+                profileKeyFile: @"C:\keys\prod.ppk",
+                profileProxyMethod: 0,
+                sessionHost: "localhost",
+                sessionPort: 2223,
+                sessionUser: "ubuntu");
+
+            Assert.That(normal.CanLaunch, Is.True);
+            Assert.That(normal.UsesSavedProfile, Is.True);
+            Assert.That(normal.Arguments, Does.Contain("-load"));
+            Assert.That(normal.Arguments, Does.Contain("key_heavy_prod_server"));
+            Assert.That(normal.Arguments, Does.Contain("2223"));
+            Assert.That(normal.Arguments, Does.Contain("localhost"));
+            Assert.That(normal.Arguments, Does.Not.Contain("-pw"));
+
+            // Tunnel profile WITH saved PortForwardings must NEVER pass -load.
+            PlinkLaunchPlan tunnelDirect = PlinkTelemetryHelpers.BuildLaunchPlan(
+                puttyProfile: "tunnel_heavy_prod_server",
+                profilePortForwardings: "L2223=10.0.0.5:22",
+                profileHost: "bastion.example.com",
+                profilePort: 22,
+                profileUser: "ubuntu",
+                profileKeyFile: @"C:\keys\bastion.ppk",
+                profileProxyMethod: 0,
+                sessionHost: "",
+                sessionPort: 0,
+                sessionUser: "");
+
+            Assert.That(tunnelDirect.CanLaunch, Is.True);
+            Assert.That(tunnelDirect.UsesSavedProfile, Is.False);
+            Assert.That(tunnelDirect.Arguments, Does.Not.Contain("-load"));
+            Assert.That(tunnelDirect.Arguments, Does.Contain("-i"));
+            Assert.That(tunnelDirect.Arguments, Does.Contain(@"C:\keys\bastion.ppk"));
+            Assert.That(tunnelDirect.Arguments, Does.Contain("bastion.example.com"));
+            Assert.That(tunnelDirect.SourceLabel, Does.Contain("no-fwd"));
+
+            // Tunnel profile with saved proxy cannot safely bypass -load; skip polling cleanly.
+            PlinkLaunchPlan tunnelProxy = PlinkTelemetryHelpers.BuildLaunchPlan(
+                puttyProfile: "proxy_tunnel",
+                profilePortForwardings: "L2223=10.0.0.5:22",
+                profileHost: "bastion.example.com",
+                profilePort: 22,
+                profileUser: "ubuntu",
+                profileKeyFile: "",
+                profileProxyMethod: 2,
+                sessionHost: "",
+                sessionPort: 0,
+                sessionUser: "");
+
+            Assert.That(tunnelProxy.CanLaunch, Is.False);
+            Assert.That(tunnelProxy.SkipReason, Does.Contain("port forwards"));
+        }
+
+        [Test]
+        public void PlinkTelemetryHelpers_FramedOutput_HandlesChunksCrlfAndBackToBackProbes()
+        {
+            string m1 = "__SPP_END_ONE__";
+            string m2 = "__SPP_END_TWO__";
+            string cmd = PlinkTelemetryHelpers.BuildFramedProbeCommand(m1);
+            Assert.That(cmd, Does.Contain(LinuxTelemetryParser.ProbeScript));
+            Assert.That(cmd, Does.Contain(m1));
+
+            var buffer = new System.Text.StringBuilder("CPU: 0.25\r\nDISK: 40%\r\n__SPP_END_O");
+            Assert.That(PlinkTelemetryHelpers.TryExtractFramedOutput(buffer, m1, out _), Is.False);
+
+            buffer.Append("NE__\r\nCPU: 0.80\nDISK: 55%\n" + m2 + "\n");
+            Assert.That(PlinkTelemetryHelpers.TryExtractFramedOutput(buffer, m1, out string p1), Is.True);
+            Assert.That(p1, Does.Contain("CPU: 0.25"));
+            Assert.That(p1, Does.Not.Contain("CPU: 0.80"));
+
+            Assert.That(PlinkTelemetryHelpers.TryExtractFramedOutput(buffer, m2, out string p2), Is.True);
+            Assert.That(p2, Does.Contain("CPU: 0.80"));
+            Assert.That(buffer.Length, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void PlinkTelemetryHelpers_ComputeRetryBackoff_ThrottlesHighLoadAndFailures()
+        {
+            Assert.That(PlinkTelemetryHelpers.ComputeRetryBackoffSeconds(0, 15, cpuUsagePercent: 25, load1m: 0.5), Is.EqualTo(15));
+            Assert.That(PlinkTelemetryHelpers.ComputeRetryBackoffSeconds(0, 15, cpuUsagePercent: 98, load1m: 7.7), Is.EqualTo(30));
+            Assert.That(PlinkTelemetryHelpers.ComputeRetryBackoffSeconds(0, 5, cpuUsagePercent: 40, load1m: 6.5), Is.EqualTo(30));
+            Assert.That(PlinkTelemetryHelpers.ComputeRetryBackoffSeconds(1, 5), Is.EqualTo(15));
+            Assert.That(PlinkTelemetryHelpers.ComputeRetryBackoffSeconds(2, 15), Is.EqualTo(30));
+            Assert.That(PlinkTelemetryHelpers.ComputeRetryBackoffSeconds(3, 15), Is.EqualTo(60));
+            Assert.That(PlinkTelemetryHelpers.ComputeRetryBackoffSeconds(5, 15), Is.EqualTo(120));
+        }
+
+        [Test]
+        public void SessionData_ExcludeFromDashboard_XmlDefaultsFalseAndRoundTripsTrue()
+        {
+            string legacyXml =
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
+                "<ArrayOfSessionData><SessionData SessionId=\"Legacy\" SessionName=\"Legacy\" Host=\"h\" Port=\"22\" Proto=\"SSH\" /></ArrayOfSessionData>";
+            var serializer = new System.Xml.Serialization.XmlSerializer(typeof(System.Collections.Generic.List<SuperPutty.Data.SessionData>));
+            using (var sr = new StringReader(legacyXml))
+            {
+                var list = (System.Collections.Generic.List<SuperPutty.Data.SessionData>)serializer.Deserialize(sr);
+                Assert.That(list[0].ExcludeFromDashboard, Is.False);
+            }
+
+            var excluded = new System.Collections.Generic.List<SuperPutty.Data.SessionData>
+            {
+                new SuperPutty.Data.SessionData("Jump", "jump.local", 22, SuperPutty.Data.ConnectionProtocol.SSH, "tunnel")
+                {
+                    ExcludeFromDashboard = true
+                }
+            };
+            using var sw = new StringWriter();
+            serializer.Serialize(sw, excluded);
+            string serialized = sw.ToString();
+            Assert.That(serialized, Does.Contain("ExcludeFromDashboard=\"true\""));
+
+            using var sr2 = new StringReader(serialized);
+            var roundTripped = (System.Collections.Generic.List<SuperPutty.Data.SessionData>)serializer.Deserialize(sr2);
+            Assert.That(roundTripped[0].ExcludeFromDashboard, Is.True);
+        }
     }
 }

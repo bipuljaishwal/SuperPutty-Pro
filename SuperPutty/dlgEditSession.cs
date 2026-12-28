@@ -44,6 +44,7 @@ namespace SuperPutty
 
         private ComboBox comboVaultRef;
         private ComboBox comboEnvironment;
+        private CheckBox checkExcludeDashboard;
         private SessionData Session;
         private String OldHostname;
         private bool isInitialized = false;
@@ -150,6 +151,16 @@ namespace SuperPutty
             this.toolTip.SetToolTip(comboEnvironment,
                 "Controls Broadcast Bar filtering (DEV / STAGING / PROD), colored tab bars, and PROD safety confirmations.");
 
+            checkExcludeDashboard = new CheckBox
+            {
+                Text = "Exclude from Server Dashboard (recommended for jump / tunnel hosts)",
+                AutoSize = true,
+                Checked = Session.ExcludeFromDashboard,
+                Margin = new Padding(0, 4, 0, 2)
+            };
+            this.toolTip.SetToolTip(checkExcludeDashboard,
+                "Prevents the Server Dashboard and Telemetry Bar from opening a background telemetry SSH channel to this host.");
+
             BuildResponsiveEditSessionLayout();
             SuperPutty.Gui.ModernTheme.ApplyTheme(this);
             UpdateExtraArgsHighlight();
@@ -171,8 +182,8 @@ namespace SuperPutty
             this.MaximizeBox = false;
             this.MinimizeBox = false;
             this.StartPosition = FormStartPosition.CenterParent;
-            this.MinimumSize = new Size(520, 410);
-            this.ClientSize = new Size(600, 468);
+            this.MinimumSize = new Size(520, 438);
+            this.ClientSize = new Size(600, 496);
             this.Font = new Font("Segoe UI", 9F);
 
             // Pinned Footer (ALWAYS visible — never scrolls off-screen)
@@ -225,7 +236,7 @@ namespace SuperPutty
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 4,
-                RowCount = 10,
+                RowCount = 11,
                 Margin = Padding.Empty
             };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));     // Label Col 1
@@ -263,11 +274,16 @@ namespace SuperPutty
             // Row 4: Vault Secret (full width)
             AddFullRow(grid, 4, "Vault Secret", comboVaultRef);
 
-            // Row 5: Extra Arguments (full width)
-            PrepField(this.textBoxExtraArgs);
-            AddFullRow(grid, 5, "Extra Args", this.textBoxExtraArgs);
+            // Row 5: Exclude from Server Dashboard (full width)
+            grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            grid.Controls.Add(checkExcludeDashboard, 1, 5);
+            grid.SetColumnSpan(checkExcludeDashboard, 3);
 
-            // Row 6: SPSL Script + Browse + Clear
+            // Row 6: Extra Arguments (full width)
+            PrepField(this.textBoxExtraArgs);
+            AddFullRow(grid, 6, "Extra Args", this.textBoxExtraArgs);
+
+            // Row 7: SPSL Script + Browse + Clear
             var spslHost = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Margin = Padding.Empty };
             spslHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             spslHost.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -282,9 +298,9 @@ namespace SuperPutty
             spslHost.Controls.Add(this.textBoxSPSLScriptFile, 0, 0);
             spslHost.Controls.Add(this.buttonBrowse, 1, 0);
             spslHost.Controls.Add(this.buttonClearSPSLFile, 2, 0);
-            AddFullRow(grid, 6, "SPSL Script", spslHost);
+            AddFullRow(grid, 7, "SPSL Script", spslHost);
 
-            // Row 7: SFTP Local Path + Browse
+            // Row 8: SFTP Local Path + Browse
             var localHost = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = Padding.Empty };
             localHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             localHost.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -294,20 +310,20 @@ namespace SuperPutty
             this.buttonBrowseLocalPath.Margin = new Padding(6, 1, 0, 1);
             localHost.Controls.Add(this.textBoxLocalPathSesion, 0, 0);
             localHost.Controls.Add(this.buttonBrowseLocalPath, 1, 0);
-            AddFullRow(grid, 7, "Local Path", localHost);
+            AddFullRow(grid, 8, "Local Path", localHost);
 
-            // Row 8: SFTP Remote Path
+            // Row 9: SFTP Remote Path
             PrepField(this.textBoxRemotePathSesion);
-            AddFullRow(grid, 8, "Remote Path", this.textBoxRemotePathSesion);
+            AddFullRow(grid, 9, "Remote Path", this.textBoxRemotePathSesion);
 
-            // Row 9: Note (compact 2-3 line multiline box)
+            // Row 10: Note (compact 2-3 line multiline box)
             this.textBoxNote.Dock = DockStyle.Fill;
             this.textBoxNote.Multiline = true;
             this.textBoxNote.ScrollBars = ScrollBars.Vertical;
             this.textBoxNote.MinimumSize = new Size(0, 56);
             this.textBoxNote.Height = 60;
             this.textBoxNote.Margin = new Padding(0, 4, 0, 2);
-            AddFullRow(grid, 9, "Note", this.textBoxNote, alignTop: true);
+            AddFullRow(grid, 10, "Note", this.textBoxNote, alignTop: true);
 
             scrollHost.Controls.Add(grid);
             this.Controls.Add(scrollHost);
@@ -424,6 +440,10 @@ namespace SuperPutty
             Session.VaultReferenceId = comboVaultRef != null && !string.IsNullOrWhiteSpace(comboVaultRef.Text)
                 ? comboVaultRef.Text.Trim()
                 : null;
+            if (checkExcludeDashboard != null)
+            {
+                Session.ExcludeFromDashboard = checkExcludeDashboard.Checked;
+            }
             if (comboEnvironment != null)
             {
                 Session.Tags = comboEnvironment.SelectedIndex switch

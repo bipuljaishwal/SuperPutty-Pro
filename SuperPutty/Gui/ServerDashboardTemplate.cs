@@ -290,7 +290,9 @@ namespace SuperPutty.Gui
       <select class='ctrl' id='intervalSelect'>
         <option value='5'>5s</option>
         <option value='10'>10s</option>
+        <option value='15' selected>15s</option>
         <option value='30'>30s</option>
+        <option value='60'>60s</option>
       </select>
     </div>
   </div>
@@ -302,7 +304,7 @@ namespace SuperPutty.Gui
 <script>
 (function() {
   const DEFAULT_COLORS = { cpu: '#38bdf8', ram: '#a78bfa', disk: '#34d399', rx: '#10b981', tx: '#60a5fa', ok: '#10b981', warn: '#f59e0b', crit: '#ef4444', off: '#64748b' };
-  let state = { servers: [], paused: false, intervalSeconds: 5, isDark: true, themeSig: '', colors: Object.assign({}, DEFAULT_COLORS) };
+  let state = { servers: [], paused: false, intervalSeconds: 15, isDark: true, themeSig: '', colors: Object.assign({}, DEFAULT_COLORS) };
   let activeFilter = 'all';
   let searchTerm = '';
   let sortBy = 'health';
@@ -937,7 +939,7 @@ namespace SuperPutty.Gui
   });
   document.getElementById('btnRefresh').addEventListener('click', () => post({ type: 'refresh' }));
   document.getElementById('intervalSelect').addEventListener('change', ev => {
-    state.intervalSeconds = parseInt(ev.target.value, 10) || 5;
+    state.intervalSeconds = parseInt(ev.target.value, 10) || 15;
     post({ type: 'interval', value: state.intervalSeconds });
   });
 

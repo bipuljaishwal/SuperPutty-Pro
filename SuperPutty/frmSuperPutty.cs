@@ -1390,10 +1390,23 @@ namespace SuperPutty
         private sealed class ServerPollState
         {
             public DateTimeOffset NextPollUtc = DateTimeOffset.MinValue;
+            public DateTimeOffset LastUsedUtc = DateTimeOffset.UtcNow;
             public int ConsecutiveFailures;
             public SuperPutty.Windows.Ssh.SshNetTelemetryCollector Collector;
             public string CollectorIdentity = string.Empty;
+            public SuperPutty.Windows.Ssh.PersistentPlinkTelemetryCollector PlinkCollector;
+            public string PlinkCollectorIdentity = string.Empty;
             public bool InFlight;
+
+            public void DisposeCollectors()
+            {
+                try { Collector?.Dispose(); } catch { }
+                Collector = null;
+                CollectorIdentity = string.Empty;
+                try { PlinkCollector?.Dispose(); } catch { }
+                PlinkCollector = null;
+                PlinkCollectorIdentity = string.Empty;
+            }
         }
 
         private void InitializeActivityAudit()
@@ -1527,6 +1540,18 @@ namespace SuperPutty
                 serverDashboardPanel.IntervalChanged += (s, secs) =>
                 {
                     foreach (var st in serverPollStates.Values) st.NextPollUtc = DateTimeOffset.MinValue;
+                };
+                serverDashboardPanel.PausedChanged += (s, paused) =>
+                {
+                    if (paused && !IsTelemetryBarVisible)
+                    {
+                        DisposeCachedTelemetryCollectors();
+                    }
+                    else if (!paused)
+                    {
+                        foreach (var st in serverPollStates.Values) st.NextPollUtc = DateTimeOffset.MinValue;
+                        UpdateTelemetryCoordinatorState();
+                    }
                 };
                 serverDashboardPanel.VisibleChanged += (s, e) =>
                 {
@@ -1797,6 +1822,49 @@ namespace SuperPutty
             return (host, port, user, profile, publicKeyFile);
         }
 
+        private readonly record struct PuttyProfileTelemetryMeta(
+            string Host,
+            int Port,
+            string Username,
+            string PublicKeyFile,
+            string PortForwardings,
+            int ProxyMethod);
+
+        private PuttyProfileTelemetryMeta ReadPuttyProfileTelemetryMetadata(string profile)
+        {
+            if (string.IsNullOrWhiteSpace(profile))
+                return new PuttyProfileTelemetryMeta(string.Empty, 22, string.Empty, string.Empty, string.Empty, 0);
+
+            try
+            {
+                Microsoft.Win32.RegistryKey key =
+                    Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\SimonTatham\PuTTY\Sessions\" + profile)
+                    ?? Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\SimonTatham\PuTTY\Sessions\" + Uri.EscapeDataString(profile));
+                using (key)
+                {
+                    if (key != null)
+                    {
+                        string host = Convert.ToString(key.GetValue("HostName")) ?? string.Empty;
+                        int port = 22;
+                        object regPort = key.GetValue("PortNumber");
+                        if (regPort != null && int.TryParse(regPort.ToString(), out int parsedPort) && parsedPort > 0 && parsedPort <= 65535)
+                            port = parsedPort;
+                        string user = Convert.ToString(key.GetValue("UserName")) ?? string.Empty;
+                        string keyFile = Convert.ToString(key.GetValue("PublicKeyFile")) ?? string.Empty;
+                        string portForwardings = Convert.ToString(key.GetValue("PortForwardings")) ?? string.Empty;
+                        int proxyMethod = 0;
+                        object regProxy = key.GetValue("ProxyMethod");
+                        if (regProxy != null && int.TryParse(regProxy.ToString(), out int parsedProxy))
+                            proxyMethod = parsedProxy;
+                        return new PuttyProfileTelemetryMeta(host, port, user, keyFile, portForwardings, proxyMethod);
+                    }
+                }
+            }
+            catch { }
+
+            return new PuttyProfileTelemetryMeta(string.Empty, 22, string.Empty, string.Empty, string.Empty, 0);
+        }
+
         private string FindPlinkExecutable()
         {
             string puttyExe = SuperPuTTY.Settings.PuttyExe;
@@ -1810,114 +1878,6 @@ namespace SuperPutty
                 }
             }
             return null;
-        }
-
-        private async System.Threading.Tasks.Task<(SuperPutty.Core.Models.TelemetrySnapshot Snapshot, string ErrorHint)> ProbeViaPlinkAsync(
-            string plinkExe,
-            string puttyProfile,
-            string overrideHost = null,
-            int overridePort = 0,
-            string overrideUser = null)
-        {
-            return await System.Threading.Tasks.Task.Run(async () =>
-            {
-                try
-                {
-                    var psi = new ProcessStartInfo
-                    {
-                        FileName = plinkExe,
-                        RedirectStandardInput = true,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true,
-                        StandardOutputEncoding = Encoding.UTF8,
-                        StandardErrorEncoding = Encoding.UTF8
-                    };
-                    // Use ArgumentList + stdin script to eliminate Windows quote-escaping bugs.
-                    psi.ArgumentList.Add("-batch");
-                    psi.ArgumentList.Add("-load");
-                    psi.ArgumentList.Add(puttyProfile);
-
-                    // Support tunneled / key-only PuTTY profiles where HostName is empty in the registry
-                    // and the real endpoint (e.g. localhost:2223) lives in Sessions.XML.
-                    if (!string.IsNullOrWhiteSpace(overrideHost))
-                    {
-                        if (overridePort > 0 && overridePort <= 65535)
-                        {
-                            psi.ArgumentList.Add("-P");
-                            psi.ArgumentList.Add(overridePort.ToString());
-                        }
-                        if (!string.IsNullOrWhiteSpace(overrideUser))
-                        {
-                            psi.ArgumentList.Add("-l");
-                            psi.ArgumentList.Add(overrideUser.Trim());
-                        }
-                        psi.ArgumentList.Add(overrideHost.Trim());
-                    }
-
-                    psi.ArgumentList.Add("sh");
-
-                    using var proc = new Process { StartInfo = psi };
-                    if (!proc.Start())
-                    {
-                        return ((SuperPutty.Core.Models.TelemetrySnapshot)null, "failed to launch plink.exe");
-                    }
-
-                    // Write probe script with Unix LF endings and close stdin immediately.
-                    using (var sw = new StreamWriter(proc.StandardInput.BaseStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)))
-                    {
-                        sw.NewLine = "\n";
-                        await sw.WriteAsync(SuperPutty.Core.Telemetry.LinuxTelemetryParser.ProbeScript).ConfigureAwait(false);
-                        await sw.FlushAsync().ConfigureAwait(false);
-                    }
-
-                    // Read stdout and stderr concurrently to avoid pipe buffer deadlocks.
-                    System.Threading.Tasks.Task<string> outTask = proc.StandardOutput.ReadToEndAsync();
-                    System.Threading.Tasks.Task<string> errTask = proc.StandardError.ReadToEndAsync();
-
-                    bool exited = await System.Threading.Tasks.Task.Run(() => proc.WaitForExit(6000)).ConfigureAwait(false);
-                    if (!exited)
-                    {
-                        try { proc.Kill(entireProcessTree: true); } catch { }
-                        return ((SuperPutty.Core.Models.TelemetrySnapshot)null, "timed out");
-                    }
-
-                    string output = await outTask.ConfigureAwait(false);
-                    string error = await errTask.ConfigureAwait(false);
-
-                    if (proc.ExitCode != 0)
-                    {
-                        string hint;
-                        if (!string.IsNullOrWhiteSpace(error))
-                        {
-                            string joined = string.Join(" ", error
-                                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                                .Select(l => l.Trim())
-                                .Where(l => l.Length > 0));
-                            hint = SensitiveDataRedactor.Redact(joined);
-                        }
-                        else
-                        {
-                            hint = $"exit code {proc.ExitCode}";
-                        }
-                        if (hint.Length > 140) hint = hint.Substring(0, 137) + "...";
-                        return ((SuperPutty.Core.Models.TelemetrySnapshot)null, hint);
-                    }
-
-                    SuperPutty.Core.Models.TelemetrySnapshot parsed = SuperPutty.Core.Telemetry.LinuxTelemetryParser.Parse(output);
-                    if (parsed == null || !parsed.HasAnyMetric)
-                    {
-                        return ((SuperPutty.Core.Models.TelemetrySnapshot)null, "no metrics returned");
-                    }
-
-                    return (parsed, null);
-                }
-                catch (Exception ex)
-                {
-                    return ((SuperPutty.Core.Models.TelemetrySnapshot)null, SensitiveDataRedactor.Redact(ex.Message));
-                }
-            });
         }
 
         private void ToggleTelemetryBar()
@@ -1954,8 +1914,14 @@ namespace SuperPutty
         private bool IsDashboardVisible =>
             serverDashboardPanel != null && !serverDashboardPanel.IsDisposed && !serverDashboardPanel.IsHidden;
 
+        private bool IsDashboardActivelyViewed =>
+            IsDashboardVisible && serverDashboardPanel.IsActiveDashboardTab;
+
         private bool IsTelemetryBarVisible =>
             telemetryBar != null && !telemetryBar.IsDisposed && telemetryBar.Visible;
+
+        private bool HasOpenTelemetryCollectors =>
+            serverPollStates.Values.Any(st => st.Collector != null || st.PlinkCollector != null);
 
         private void UpdateTelemetryCoordinatorState()
         {
@@ -1965,23 +1931,42 @@ namespace SuperPutty
                 return;
             }
 
-            if (telemetryTimer == null)
+            if (IsDashboardActivelyViewed || IsTelemetryBarVisible)
             {
-                telemetryTimer = new System.Windows.Forms.Timer { Interval = 2000 };
-                telemetryTimer.Tick += async (s, e) => await PollAllConnectedServersAsync(force: false);
-                telemetryTimer.Start();
-            }
+                if (telemetryTimer == null)
+                {
+                    telemetryTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+                    telemetryTimer.Tick += async (s, e) => await PollAllConnectedServersAsync(force: false);
+                    telemetryTimer.Start();
+                }
 
-            _ = PollAllConnectedServersAsync(force: true);
+                _ = PollAllConnectedServersAsync(force: false);
+            }
+            else if (!HasOpenTelemetryCollectors)
+            {
+                StopTelemetryPolling();
+            }
+            // Otherwise keep the lightweight timer ticking ONLY to gracefully close idle persistent
+            // SSH telemetry sessions after IdleCloseSeconds (zero probes sent while in background).
+        }
+
+        private void CloseIdleTelemetryCollectors()
+        {
+            DateTimeOffset cutoff = DateTimeOffset.UtcNow.AddSeconds(-SuperPutty.Core.Telemetry.PlinkTelemetryHelpers.IdleCloseSeconds);
+            foreach (ServerPollState st in serverPollStates.Values)
+            {
+                if (!st.InFlight && st.LastUsedUtc < cutoff && (st.Collector != null || st.PlinkCollector != null))
+                {
+                    st.DisposeCollectors();
+                }
+            }
         }
 
         private void DisposeCachedTelemetryCollectors()
         {
             foreach (ServerPollState st in serverPollStates.Values)
             {
-                try { st.Collector?.Dispose(); } catch { }
-                st.Collector = null;
-                st.CollectorIdentity = string.Empty;
+                st.DisposeCollectors();
             }
         }
 
@@ -2028,14 +2013,36 @@ namespace SuperPutty
         private async System.Threading.Tasks.Task PollAllConnectedServersAsync(bool force)
         {
             if (this.IsDisposed || this.DockPanel == null) return;
-            if (!IsDashboardVisible && !IsTelemetryBarVisible) return;
-            if (!force && IsDashboardVisible && serverDashboardPanel.IsPaused && !IsTelemetryBarVisible) return;
+            if (!IsDashboardVisible && !IsTelemetryBarVisible)
+            {
+                StopTelemetryPolling();
+                return;
+            }
+
+            // Suspend ALL background SSH polling when the user is working in a terminal tab
+            // (unless the bottom Telemetry Bar is explicitly enabled). Gracefully close idle
+            // persistent telemetry sessions after IdleCloseSeconds so switching tabs briefly
+            // does not cause reconnect churn.
+            bool dashboardActive = IsDashboardActivelyViewed;
+            if (!force && !dashboardActive && !IsTelemetryBarVisible)
+            {
+                CloseIdleTelemetryCollectors();
+                if (!HasOpenTelemetryCollectors)
+                {
+                    StopTelemetryPolling();
+                }
+                return;
+            }
+            if (!force && dashboardActive && serverDashboardPanel.IsPaused && !IsTelemetryBarVisible)
+            {
+                return;
+            }
 
             string plinkExe = FindPlinkExecutable();
             var vault = GetActiveVault();
             int baseIntervalSec = (serverDashboardPanel != null && !serverDashboardPanel.IsDisposed)
                 ? serverDashboardPanel.PollingIntervalSeconds
-                : 5;
+                : SuperPutty.Core.Telemetry.PlinkTelemetryHelpers.DefaultPollingIntervalSeconds;
 
             var openPanels = new List<ctlPuttyPanel>();
             var activeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -2043,8 +2050,19 @@ namespace SuperPutty
             {
                 if (doc is ctlPuttyPanel panel && panel.Session != null)
                 {
+                    string key = GetServerPollKey(panel.Session);
+                    if (panel.Session.ExcludeFromDashboard)
+                    {
+                        if (serverPollStates.TryGetValue(key, out ServerPollState excludedState))
+                        {
+                            excludedState.DisposeCollectors();
+                            serverPollStates.Remove(key);
+                        }
+                        telemetryHistory.RemoveServer(key);
+                        continue;
+                    }
                     openPanels.Add(panel);
-                    activeKeys.Add(GetServerPollKey(panel.Session));
+                    activeKeys.Add(key);
                 }
             }
 
@@ -2052,7 +2070,7 @@ namespace SuperPutty
             {
                 if (serverPollStates.TryGetValue(staleKey, out ServerPollState stale))
                 {
-                    try { stale.Collector?.Dispose(); } catch { }
+                    stale.DisposeCollectors();
                     serverPollStates.Remove(staleKey);
                 }
                 telemetryHistory.RemoveServer(staleKey);
@@ -2072,16 +2090,45 @@ namespace SuperPutty
                 }
 
                 var resolved = ResolveEffectiveEndpoint(session);
+                var profileMeta = ReadPuttyProfileTelemetryMetadata(resolved.PuttyProfile);
                 string endpoint = !string.IsNullOrWhiteSpace(resolved.Host)
                     ? $"{resolved.Host}:{resolved.Port}"
                     : (resolved.PuttyProfile ?? session.SessionName);
                 string env = EnvironmentVisuals.GetBadgeText(EnvironmentVisuals.GetEnvironment(session));
-                bool canUsePlink = !string.IsNullOrEmpty(plinkExe) &&
-                                   !string.IsNullOrWhiteSpace(resolved.PuttyProfile) &&
-                                   !string.Equals(resolved.PuttyProfile, PuttyDataHelper.SessionDefaultSettings, StringComparison.OrdinalIgnoreCase);
 
-                telemetryHistory.RegisterServer(key, session.SessionName, env, endpoint,
-                    canUsePlink ? $"plink:{resolved.PuttyProfile}" : $"SSH.NET:{endpoint}");
+                bool hasPlinkProfile = !string.IsNullOrEmpty(plinkExe) &&
+                                       !string.IsNullOrWhiteSpace(resolved.PuttyProfile) &&
+                                       !string.Equals(resolved.PuttyProfile, PuttyDataHelper.SessionDefaultSettings, StringComparison.OrdinalIgnoreCase);
+
+                string safeProfileKey = !string.IsNullOrWhiteSpace(profileMeta.PublicKeyFile) && File.Exists(profileMeta.PublicKeyFile)
+                    ? profileMeta.PublicKeyFile
+                    : null;
+
+                SuperPutty.Core.Telemetry.PlinkLaunchPlan plinkPlan = null;
+                bool canUsePlink = false;
+                if (hasPlinkProfile)
+                {
+                    plinkPlan = SuperPutty.Core.Telemetry.PlinkTelemetryHelpers.BuildLaunchPlan(
+                        puttyProfile: resolved.PuttyProfile,
+                        profilePortForwardings: profileMeta.PortForwardings,
+                        profileHost: profileMeta.Host,
+                        profilePort: profileMeta.Port,
+                        profileUser: profileMeta.Username,
+                        profileKeyFile: safeProfileKey,
+                        profileProxyMethod: profileMeta.ProxyMethod,
+                        sessionHost: session.Host,
+                        sessionPort: session.Port,
+                        sessionUser: session.Username);
+                    canUsePlink = plinkPlan.CanLaunch;
+                }
+
+                string regSourceLabel = canUsePlink
+                    ? plinkPlan.SourceLabel
+                    : (plinkPlan != null && !string.IsNullOrWhiteSpace(plinkPlan.SkipReason)
+                        ? plinkPlan.SourceLabel
+                        : $"SSH.NET:{endpoint}");
+
+                telemetryHistory.RegisterServer(key, session.SessionName, env, endpoint, regSourceLabel);
 
                 if (state.InFlight) continue;
                 if (!force && now < state.NextPollUtc) continue;
@@ -2115,31 +2162,35 @@ namespace SuperPutty
                 }
 
                 string effectiveKeyPath = !string.IsNullOrWhiteSpace(vaultKeyPath) ? vaultKeyPath : resolved.PublicKeyFile;
-                bool hasAuth = canUsePlink ||
-                               (!string.IsNullOrWhiteSpace(resolved.Host) &&
-                                ((vaultKeyBytes != null && vaultKeyBytes.Length > 0) ||
-                                 !string.IsNullOrEmpty(vaultSecret) ||
-                                 (!string.IsNullOrWhiteSpace(effectiveKeyPath) && File.Exists(effectiveKeyPath) && !effectiveKeyPath.EndsWith(".ppk", StringComparison.OrdinalIgnoreCase))));
+                bool hasSshNetAuth = !string.IsNullOrWhiteSpace(resolved.Host) &&
+                                     ((vaultKeyBytes != null && vaultKeyBytes.Length > 0) ||
+                                      !string.IsNullOrEmpty(vaultSecret) ||
+                                      (!string.IsNullOrWhiteSpace(effectiveKeyPath) && File.Exists(effectiveKeyPath) && !effectiveKeyPath.EndsWith(".ppk", StringComparison.OrdinalIgnoreCase)));
 
-                if (!hasAuth)
+                if (!canUsePlink && !hasSshNetAuth)
                 {
                     if (vaultKeyBytes != null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(vaultKeyBytes);
-                    telemetryHistory.RecordError(key, session.SessionName, env, endpoint, "unconfigured",
-                        "Install plink.exe or bind a Vault Secret", markCritical: false);
-                    state.NextPollUtc = now.AddSeconds(Math.Max(15, baseIntervalSec * 3));
+                    state.DisposeCollectors();
+                    string reason = plinkPlan != null && !string.IsNullOrWhiteSpace(plinkPlan.SkipReason)
+                        ? plinkPlan.SkipReason
+                        : "Install plink.exe or bind a Vault Secret";
+                    telemetryHistory.RecordError(key, session.SessionName, env, endpoint,
+                        plinkPlan != null ? plinkPlan.SourceLabel : "unconfigured",
+                        reason, markCritical: false);
+                    state.NextPollUtc = now.AddSeconds(Math.Max(30, baseIntervalSec * 3));
                     continue;
                 }
 
                 string sourceLabel = canUsePlink
-                    ? $"[plink: {resolved.PuttyProfile}]"
+                    ? $"[{plinkPlan.SourceLabel}]"
                     : $"[SSH.NET: {endpoint}]";
 
                 state.InFlight = true;
-                bool hasSessionHostOverride = !string.IsNullOrWhiteSpace(session.Host);
-                pollTasks.Add(PollSingleServerAsync(key, session.SessionName, env, endpoint, sourceLabel, canUsePlink, plinkExe, resolved, hasSessionHostOverride, effectiveKeyPath, vaultSecret, vaultKeyBytes, state, baseIntervalSec));
+                state.LastUsedUtc = now;
+                pollTasks.Add(PollSingleServerAsync(key, session.SessionName, env, endpoint, sourceLabel, canUsePlink, plinkExe, plinkPlan, resolved, effectiveKeyPath, vaultSecret, vaultKeyBytes, state, baseIntervalSec));
             }
 
-            if (IsDashboardVisible)
+            if (IsDashboardActivelyViewed)
             {
                 serverDashboardPanel.UpdateServers(telemetryHistory.GetAllServers());
             }
@@ -2149,7 +2200,7 @@ namespace SuperPutty
                 await System.Threading.Tasks.Task.WhenAll(pollTasks);
                 if (!this.IsDisposed)
                 {
-                    if (IsDashboardVisible)
+                    if (IsDashboardActivelyViewed)
                     {
                         serverDashboardPanel.UpdateServers(telemetryHistory.GetAllServers());
                     }
@@ -2170,8 +2221,8 @@ namespace SuperPutty
             string sourceLabel,
             bool canUsePlink,
             string plinkExe,
+            SuperPutty.Core.Telemetry.PlinkLaunchPlan plinkPlan,
             (string Host, int Port, string Username, string PuttyProfile, string PublicKeyFile) resolved,
-            bool hasSessionHostOverride,
             string effectiveKeyPath,
             string vaultSecret,
             byte[] vaultKeyBytes,
@@ -2183,14 +2234,16 @@ namespace SuperPutty
             {
                 SuperPutty.Core.Models.TelemetrySnapshot snap = null;
                 string errorHint = null;
-                if (canUsePlink)
+                if (canUsePlink && plinkPlan != null)
                 {
-                    var probe = await ProbeViaPlinkAsync(
-                        plinkExe,
-                        resolved.PuttyProfile,
-                        hasSessionHostOverride ? resolved.Host : null,
-                        hasSessionHostOverride ? resolved.Port : 0,
-                        hasSessionHostOverride ? resolved.Username : null).ConfigureAwait(false);
+                    string planId = plinkPlan.BuildIdentity(plinkExe);
+                    if (state.PlinkCollector == null || state.PlinkCollectorIdentity != planId)
+                    {
+                        try { state.PlinkCollector?.Dispose(); } catch { }
+                        state.PlinkCollector = new SuperPutty.Windows.Ssh.PersistentPlinkTelemetryCollector(plinkExe, plinkPlan);
+                        state.PlinkCollectorIdentity = planId;
+                    }
+                    var probe = await state.PlinkCollector.CollectAsync().ConfigureAwait(false);
                     snap = probe.Snapshot;
                     errorHint = probe.ErrorHint;
                 }
@@ -2224,12 +2277,20 @@ namespace SuperPutty
                 {
                     telemetryHistory.RecordSnapshot(key, displayName, env, endpoint, sourceLabel, snap);
                     state.ConsecutiveFailures = 0;
-                    state.NextPollUtc = DateTimeOffset.UtcNow.AddSeconds(baseIntervalSec);
+                    var latest = telemetryHistory.GetServer(key)?.Latest;
+                    int nextSec = SuperPutty.Core.Telemetry.PlinkTelemetryHelpers.ComputeRetryBackoffSeconds(
+                        consecutiveFailures: 0,
+                        baseIntervalSeconds: baseIntervalSec,
+                        cpuUsagePercent: latest?.CpuUsagePercent,
+                        load1m: latest?.Load1m ?? snap.Load1m);
+                    state.NextPollUtc = DateTimeOffset.UtcNow.AddSeconds(nextSec);
                 }
                 else
                 {
                     state.ConsecutiveFailures++;
-                    int backoff = state.ConsecutiveFailures >= 3 ? 60 : state.ConsecutiveFailures == 2 ? 15 : baseIntervalSec;
+                    int backoff = SuperPutty.Core.Telemetry.PlinkTelemetryHelpers.ComputeRetryBackoffSeconds(
+                        consecutiveFailures: state.ConsecutiveFailures,
+                        baseIntervalSeconds: baseIntervalSec);
                     state.NextPollUtc = DateTimeOffset.UtcNow.AddSeconds(backoff);
                     telemetryHistory.RecordError(key, displayName, env, endpoint, sourceLabel, errorHint ?? "no response");
                 }
@@ -2237,13 +2298,16 @@ namespace SuperPutty
             catch (Exception ex)
             {
                 state.ConsecutiveFailures++;
-                int backoff = state.ConsecutiveFailures >= 3 ? 60 : 15;
+                int backoff = SuperPutty.Core.Telemetry.PlinkTelemetryHelpers.ComputeRetryBackoffSeconds(
+                    consecutiveFailures: state.ConsecutiveFailures,
+                    baseIntervalSeconds: baseIntervalSec);
                 state.NextPollUtc = DateTimeOffset.UtcNow.AddSeconds(backoff);
                 telemetryHistory.RecordError(key, displayName, env, endpoint, sourceLabel, SensitiveDataRedactor.Redact(ex.Message));
             }
             finally
             {
                 if (vaultKeyBytes != null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(vaultKeyBytes);
+                state.LastUsedUtc = DateTimeOffset.UtcNow;
                 state.InFlight = false;
                 telemetryConcurrency.Release();
             }
@@ -2914,6 +2978,7 @@ namespace SuperPutty
         private void dockPanel1_ActiveDocumentChanged(object sender, EventArgs e)
         {            
             FocusActiveDocument("ActiveDocumentChanged");
+            UpdateTelemetryCoordinatorState();
             if (telemetryBar != null && !telemetryBar.IsDisposed && telemetryBar.Visible)
             {
                 StartTelemetryPollingIfConfigured();

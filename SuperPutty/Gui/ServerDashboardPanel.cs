@@ -36,7 +36,8 @@ namespace SuperPutty.Gui
         private IReadOnlyList<ServerHealthSnapshot> _lastSnapshots = Array.Empty<ServerHealthSnapshot>();
 
         public bool IsPaused { get; private set; }
-        public int PollingIntervalSeconds { get; private set; } = 5;
+        public int PollingIntervalSeconds { get; private set; } = PlinkTelemetryHelpers.DefaultPollingIntervalSeconds;
+        public bool IsActiveDashboardTab => !IsDisposed && !IsHidden && (DockPanel == null || DockPanel.ActiveDocument == this);
 
         public event EventHandler<string>? FocusServerRequested;
         public event EventHandler<string>? OpenSftpRequested;
@@ -192,7 +193,7 @@ namespace SuperPutty.Gui
                         if (doc.RootElement.TryGetProperty("value", out var iv))
                         {
                             int secs = iv.GetInt32();
-                            if (secs == 5 || secs == 10 || secs == 30)
+                            if (secs == 5 || secs == 10 || secs == 15 || secs == 30 || secs == 60)
                             {
                                 PollingIntervalSeconds = secs;
                                 IntervalChanged?.Invoke(this, secs);
