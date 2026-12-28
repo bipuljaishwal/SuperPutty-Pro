@@ -79,6 +79,7 @@ namespace SuperPutty
 
             CreatePanel();
             AdjustMenu();
+            this.acceptCommandsToolStripMenuItem.CheckedChanged += (s, e) => BroadcastStateChanged?.Invoke(this, EventArgs.Empty);
         }
 
         /// <summary>Gets or sets the text displayed on a tab.</summary>
@@ -814,7 +815,46 @@ namespace SuperPutty
         public bool AcceptCommands
         {
             get { return this.acceptCommandsToolStripMenuItem.Checked;  }
-            set { this.acceptCommandsToolStripMenuItem.Checked = value; }
+            set
+            {
+                if (this.acceptCommandsToolStripMenuItem.Checked != value)
+                {
+                    this.acceptCommandsToolStripMenuItem.Checked = value;
+                    BroadcastStateChanged?.Invoke(this, EventArgs.Empty);
+                }
+            }
+        }
+
+        public bool AcceptBroadcast
+        {
+            get => AcceptCommands;
+            set => AcceptCommands = value;
+        }
+
+        public event EventHandler BroadcastStateChanged;
+
+        public System.Threading.Tasks.Task<bool> SendCommandAsync(string payload, System.Threading.CancellationToken cancellationToken = default)
+        {
+            if (IsDisposed || IsDisconnected || AppPanel == null || AppPanel.AppWindowHandle == IntPtr.Zero || string.IsNullOrEmpty(payload))
+            {
+                return System.Threading.Tasks.Task.FromResult(false);
+            }
+
+            try
+            {
+                var cmd = new CommandData(payload, new KeyEventArgs(Keys.None));
+                if (payload.EndsWith("\r") || payload.EndsWith("\n"))
+                {
+                    string trimmed = payload.TrimEnd('\r', '\n');
+                    cmd = new CommandData(trimmed, new KeyEventArgs(Keys.Enter));
+                }
+                cmd.SendToTerminal(AppPanel.AppWindowHandle);
+                return System.Threading.Tasks.Task.FromResult(true);
+            }
+            catch
+            {
+                return System.Threading.Tasks.Task.FromResult(false);
+            }
         }
 
         public string TextOverride { get; set; }

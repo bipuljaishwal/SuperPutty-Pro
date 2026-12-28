@@ -134,7 +134,9 @@ namespace SuperPutty.Config
                 ReconnectMaxAttempts = 5,
                 ReconnectBaseDelayMs = 1000,
                 ReconnectMaxDelayMs = 30000,
-                ConfirmMultiLinePasteToProd = true
+                ConfirmMultiLinePasteToProd = true,
+                CrashRecoveryEnabled = true,
+                CrashRecoveryIntervalSeconds = 30
             };
         }
 
@@ -155,6 +157,10 @@ namespace SuperPutty.Config
             if (config.ReconnectMaxDelayMs < config.ReconnectBaseDelayMs)
             {
                 config.ReconnectMaxDelayMs = Math.Max(config.ReconnectBaseDelayMs, 30000);
+            }
+            if (config.CrashRecoveryIntervalSeconds < 5)
+            {
+                config.CrashRecoveryIntervalSeconds = 30;
             }
             if (config.Preferences == null)
             {

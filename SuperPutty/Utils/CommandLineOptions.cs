@@ -130,6 +130,9 @@ namespace SuperPutty.Utils
                     case "--help":
                         this.Help = true;
                         return;
+                    case "--recover":
+                        this.RecoverWorkspace = true;
+                        break;
                     default:
                         // unflagged arg must be the host...
                         this.Host = arg;
@@ -307,6 +310,7 @@ namespace SuperPutty.Utils
 
         public string Host { get; private set; }
         public bool Help { get; private set; }
+        public bool RecoverWorkspace { get; private set; }
 
     }
 }

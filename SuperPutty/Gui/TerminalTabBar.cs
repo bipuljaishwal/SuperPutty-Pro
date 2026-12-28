@@ -26,7 +26,23 @@ namespace SuperPutty.Gui
             public ToolWindowDocument Document { get; set; }
             public Rectangle Bounds { get; set; }
             public Rectangle CloseBounds { get; set; }
+            public Rectangle BroadcastBounds { get; set; }
         }
+
+        private bool showBroadcastToggles;
+        public bool ShowBroadcastToggles
+        {
+            get => showBroadcastToggles;
+            set
+            {
+                if (showBroadcastToggles == value) return;
+                showBroadcastToggles = value;
+                RecalcLayout();
+                Invalidate();
+            }
+        }
+
+        public event EventHandler<ToolWindowDocument> BroadcastToggleClicked;
 
         private readonly DockPanel dockPanel;
         private readonly List<TabItem> tabs = new List<TabItem>();
@@ -169,6 +185,9 @@ namespace SuperPutty.Gui
                 Rectangle r = new Rectangle(x, topPad, tabW - 2, tabH);
                 tabs[i].Bounds = r;
                 tabs[i].CloseBounds = new Rectangle(r.Right - 26, r.Y + (r.Height - 20) / 2, 20, 20);
+                tabs[i].BroadcastBounds = showBroadcastToggles
+                    ? new Rectangle(r.X + 8, r.Y + (r.Height - 16) / 2, 16, 16)
+                    : Rectangle.Empty;
                 x += tabW;
             }
 
@@ -272,8 +291,32 @@ namespace SuperPutty.Gui
                     }
                 }
 
-                // Cached terminal icon inside tab
-                g.DrawImage(isActive ? cachedTermActive : cachedTermInactive, r.X + 10, r.Y + (r.Height - 14) / 2, 14, 14);
+                // Cached terminal icon OR clickable Broadcast ON/OFF dot
+                if (showBroadcastToggles && (item.Document is ctlPuttyPanel || item.Document is ConPtyTerminalPanel))
+                {
+                    bool accepted = item.Document is ctlPuttyPanel pp
+                        ? pp.AcceptBroadcast
+                        : ((ConPtyTerminalPanel)item.Document).AcceptBroadcast;
+                    Rectangle br = item.BroadcastBounds;
+                    if (accepted)
+                    {
+                        using (SolidBrush dotBrush = new SolidBrush(Color.FromArgb(34, 197, 94)))
+                        {
+                            g.FillEllipse(dotBrush, br.X + 3, br.Y + 3, 10, 10);
+                        }
+                    }
+                    else
+                    {
+                        using (Pen ringPen = new Pen(p.TextMuted, 1.5f))
+                        {
+                            g.DrawEllipse(ringPen, br.X + 3, br.Y + 3, 10, 10);
+                        }
+                    }
+                }
+                else
+                {
+                    g.DrawImage(isActive ? cachedTermActive : cachedTermInactive, r.X + 10, r.Y + (r.Height - 14) / 2, 14, 14);
+                }
 
                 // Tab text using cached font
                 string title = item.Document.Text ?? "Terminal";
@@ -433,6 +476,24 @@ namespace SuperPutty.Gui
             for (int i = 0; i < tabs.Count; i++)
             {
                 if (!tabs[i].Bounds.Contains(e.Location)) continue;
+
+                if (showBroadcastToggles && e.Button == MouseButtons.Left &&
+                    !tabs[i].BroadcastBounds.IsEmpty && tabs[i].BroadcastBounds.Contains(e.Location))
+                {
+                    ToolWindowDocument doc = tabs[i].Document;
+                    if (doc is ctlPuttyPanel pp)
+                    {
+                        pp.AcceptBroadcast = !pp.AcceptBroadcast;
+                        BroadcastToggleClicked?.Invoke(this, doc);
+                    }
+                    else if (doc is ConPtyTerminalPanel cp)
+                    {
+                        cp.AcceptBroadcast = !cp.AcceptBroadcast;
+                        BroadcastToggleClicked?.Invoke(this, doc);
+                    }
+                    Invalidate();
+                    return;
+                }
 
                 if (e.Button == MouseButtons.Middle ||
                     (e.Button == MouseButtons.Left && tabs[i].CloseBounds.Contains(e.Location)))

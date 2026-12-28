@@ -86,6 +86,7 @@ namespace SuperPutty
             {
 
                 Log.Info("Starting");
+                SuperPutty.Windows.Recovery.RestartManagerInterop.RegisterForRecovery("--recover");
                 SuperPuTTY.Initialize(args);
 
                 AppDomain.CurrentDomain.UnhandledException += new UnhandledExceptionEventHandler(CurrentDomain_UnhandledException);
@@ -94,6 +95,7 @@ namespace SuperPutty
                 frmSuperPutty mainForm = new frmSuperPutty();
                 SetDefaultIcon(mainForm);
                 Application.Run(SuperPuTTY.MainForm = mainForm);
+                SuperPutty.Windows.Recovery.RestartManagerInterop.Unregister();
                 SuperPuTTY.Shutdown();
             }
             catch (Exception ex)

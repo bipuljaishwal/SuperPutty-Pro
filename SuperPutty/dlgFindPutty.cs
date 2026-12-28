@@ -50,6 +50,8 @@ namespace SuperPutty
         private Label lblTerminalBgHex;
         private Label lblTerminalFgHex;
         private GroupBox groupTerminalColors;
+        private CheckBox chkCrashRecovery;
+        private NumericUpDown numRecoveryInterval;
 
         public dlgFindPutty()
         {
@@ -57,6 +59,7 @@ namespace SuperPutty
 
             InitializeComponent();
             InitTerminalColorsGroup();
+            InitCrashRecoveryGroup();
             SuperPutty.Gui.ModernTheme.ApplyTheme(this);
             RefreshColorSwatches();
 
@@ -420,6 +423,12 @@ namespace SuperPutty
 
                 SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg = this.checkBoxAllowPuttyPWArg.Checked;
                 SuperPuTTY.Settings.PuttyDefaultParameters = this.textBoxPuttyDefaultParameters.Text;
+                if (SuperPuTTY.AppConfig != null && chkCrashRecovery != null)
+                {
+                    SuperPuTTY.AppConfig.CrashRecoveryEnabled = chkCrashRecovery.Checked;
+                    SuperPuTTY.AppConfig.CrashRecoveryIntervalSeconds = (int)numRecoveryInterval.Value;
+                    SuperPuTTY.SaveAppConfig();
+                }
                 ModernTheme.SetTerminalColors(pendingTerminalBg, pendingTerminalFg, persist: true);
 
                 if (terminalColorsChanged)
@@ -664,6 +673,55 @@ namespace SuperPutty
                 this.checkBoxAllowPuttyPWArg.Checked = false;
                 suppressPwWarning = false;
             }
+        }
+
+        private void InitCrashRecoveryGroup()
+        {
+            var groupRecovery = new GroupBox
+            {
+                Text = "Crash Recovery",
+                Location = new Point(3, 276),
+                Size = new Size(610, 68),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Padding = new Padding(10, 6, 10, 6)
+            };
+
+            var flow = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = true
+            };
+
+            chkCrashRecovery = new CheckBox
+            {
+                Text = "Enable Crash Recovery journal (reopen tabs after crash / OS restart)",
+                AutoSize = true,
+                Checked = SuperPuTTY.AppConfig?.CrashRecoveryEnabled ?? true,
+                Margin = new Padding(2, 6, 16, 2)
+            };
+
+            var lblInterval = new Label
+            {
+                Text = "Heartbeat (sec):",
+                AutoSize = true,
+                Margin = new Padding(2, 8, 4, 2)
+            };
+
+            numRecoveryInterval = new NumericUpDown
+            {
+                Minimum = 10,
+                Maximum = 300,
+                Value = Math.Clamp(SuperPuTTY.AppConfig?.CrashRecoveryIntervalSeconds ?? 30, 10, 300),
+                Width = 60,
+                Margin = new Padding(0, 4, 2, 2)
+            };
+
+            flow.Controls.Add(chkCrashRecovery);
+            flow.Controls.Add(lblInterval);
+            flow.Controls.Add(numRecoveryInterval);
+            groupRecovery.Controls.Add(flow);
+            this.tabPageAdvanced.Controls.Add(groupRecovery);
         }
 
         private bool terminalColorsPositioned;

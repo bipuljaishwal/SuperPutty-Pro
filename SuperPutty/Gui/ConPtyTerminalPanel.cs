@@ -31,6 +31,41 @@ namespace SuperPutty.Gui
         private readonly Panel _envAccentBar;
         private readonly Label _fallbackLabel;
         private bool _webViewReady;
+        private bool _acceptBroadcast = true;
+
+        public SessionRecord SessionRecord => _sessionRecord;
+        public string CustomTitle { get; set; } = string.Empty;
+        public bool IsDisconnected { get; private set; }
+        public event EventHandler? BroadcastStateChanged;
+
+        public bool AcceptBroadcast
+        {
+            get => _acceptBroadcast;
+            set
+            {
+                if (_acceptBroadcast != value)
+                {
+                    _acceptBroadcast = value;
+                    BroadcastStateChanged?.Invoke(this, EventArgs.Empty);
+                }
+            }
+        }
+
+        public async Task<bool> SendCommandAsync(string payload, System.Threading.CancellationToken cancellationToken = default)
+        {
+            if (IsDisposed || IsDisconnected || string.IsNullOrEmpty(payload)) return false;
+            try
+            {
+                await _terminalSession.SendTextAsync(payload, cancellationToken).ConfigureAwait(false);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public event EventHandler? SnippetPaletteRequested;
 
         public ConPtyTerminalPanel(SessionRecord sessionRecord, TerminalBackendKind backendKind)
         {
@@ -151,6 +186,10 @@ namespace SuperPutty.Gui
                 {
                     await _terminalSession.ResizeAsync(cols.GetInt32(), rows.GetInt32());
                 }
+                else if (type == "snippet_palette")
+                {
+                    SnippetPaletteRequested?.Invoke(this, EventArgs.Empty);
+                }
             }
             catch
             {
@@ -181,6 +220,7 @@ namespace SuperPutty.Gui
 
         private void OnTerminalExited(object? sender, TerminalExitedEventArgs e)
         {
+            IsDisconnected = true;
             string notice = $"\r\n[Process exited (code {e.ExitCode?.ToString() ?? "?"}). Press Enter to reconnect.]\r\n";
             OnTerminalOutput(sender, Encoding.UTF8.GetBytes(notice));
         }
@@ -220,6 +260,11 @@ namespace SuperPutty.Gui
       }}
     }});
     term.addEventListener('keydown', e => {{
+      if (e.ctrlKey && e.code === 'Space') {{
+        e.preventDefault();
+        window.chrome.webview.postMessage({{ type: 'snippet_palette' }});
+        return;
+      }}
       if (e.ctrlKey && e.key.toLowerCase() === 'v') return;
       if (e.ctrlKey && e.key.toLowerCase() === 'c' && window.getSelection().toString()) return;
       let data = null;

@@ -236,6 +236,11 @@ namespace SuperPutty
 
             this.tsCommands.ImageList = SuperPuTTY.ImagesWithStop;
             this.toolStripButtonChooseIconGroup.ImageKey = "stop";
+
+            // Phase 1: Wire 2-char snippet autocomplete onto legacy Send Commands toolbar combo as well.
+            InitializeToolbarSnippetAutocomplete();
+            // Phase 1: Initialize crash recovery journal (checked cleanly right after splash layout load).
+            InitializeCrashRecovery();
         }
 
         private TerminalTabBar terminalTabBar;
@@ -262,6 +267,26 @@ namespace SuperPutty
             };
             this.toolStripContainer1.ContentPanel.Controls.Add(terminalTabBar);
             terminalTabBar.BringToFront();
+
+            // Phase 1: Modern Broadcast Command Bar (hidden by default; toggle with Ctrl+Shift+B or View menu).
+            broadcastBar = new BroadcastBarControl();
+            broadcastBar.ArmedChanged += (s, e) =>
+            {
+                terminalTabBar.ShowBroadcastToggles = broadcastBar.Visible;
+                RefreshBroadcastTargetCounts();
+            };
+            broadcastBar.ScopeChanged += (s, e) => RefreshBroadcastTargetCounts();
+            broadcastBar.EnableAllRequested += (s, e) => SetAllTabsBroadcast(true);
+            broadcastBar.DisableAllRequested += (s, e) => SetAllTabsBroadcast(false);
+            broadcastBar.InvertRequested += (s, e) => InvertAllTabsBroadcast();
+            broadcastBar.SendCommandRequested += async (s, cmd) => await ExecuteBroadcastCommandAsync(cmd, appendNewline: true);
+            broadcastBar.SnippetExecuteRequested += async (s, snippet) => await ExecuteSnippetAsync(snippet, broadcast: true);
+            terminalTabBar.BroadcastToggleClicked += (s, doc) =>
+            {
+                RefreshBroadcastTargetCounts();
+                MarkWorkspaceDirty();
+            };
+            this.toolStripContainer1.ContentPanel.Controls.Add(broadcastBar);
             this.DockPanel.BringToFront();
 
             // Add Session Manager & Import from PuTTY to File menu
@@ -442,10 +467,20 @@ namespace SuperPutty
             };
             telemetryMenuItem.Click += (s, e) => ToggleTelemetryBar();
             this.viewToolStripMenuItem.DropDownItems.Add(telemetryMenuItem);
+
+            broadcastMenuItem = new ToolStripMenuItem("Broadcast Command Bar")
+            {
+                ShortcutKeyDisplayString = "Ctrl+Shift+B"
+            };
+            broadcastMenuItem.Click += (s, e) => ToggleBroadcastBar();
+            this.viewToolStripMenuItem.DropDownItems.Add(broadcastMenuItem);
+
+            this.viewToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("Snippets Panel", null, (s, e) => OpenSnippetsPanel()));
             this.viewToolStripMenuItem.DropDownItems.Add(themeMenuRoot);
 
             // Wire all SuperPutty Pro panels and sync/plugin workflows under Tools menu.
             this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripSeparator());
+            this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("Manage S&nippets...", null, (s, e) => OpenSnippetManager()));
             this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("Credential &Vault...", null, (s, e) => OpenVaultManager()));
             this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("SSH &Tunnel Manager...", null, (s, e) => OpenTunnelManager()));
             this.toolsToolStripMenuItem.DropDownItems.Add(new ToolStripMenuItem("&SFTP Browser...", null, (s, e) => OpenSftpPanel()));
@@ -625,6 +660,30 @@ namespace SuperPutty
             });
             items.Add(new CommandPaletteItem
             {
+                Category = "ACTION",
+                Title = "Toggle Broadcast Command Bar",
+                Subtitle = "Type once and run across targeted PuTTY & ConPTY tabs (Ctrl+Shift+B)",
+                PriorityBonus = 97,
+                Execute = () => ToggleBroadcastBar()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "SNIPPET",
+                Title = "Manage Saved Commands & Snippets...",
+                Subtitle = "Create, edit, delete, import, or export reusable commands",
+                PriorityBonus = 95,
+                Execute = () => OpenSnippetManager()
+            });
+            items.Add(new CommandPaletteItem
+            {
+                Category = "VIEW",
+                Title = "Open Snippets Panel",
+                Subtitle = "Dockable sidebar with 1-click saved command execution",
+                PriorityBonus = 92,
+                Execute = () => OpenSnippetsPanel()
+            });
+            items.Add(new CommandPaletteItem
+            {
                 Category = "SYNC",
                 Title = "Import OpenSSH Config (~/.ssh/config)",
                 Subtitle = "Import host aliases, IdentityFile, and ProxyJump rules",
@@ -735,36 +794,467 @@ namespace SuperPutty
             palette.Show(this);
         }
 
-        private void ExecuteSnippetOnActiveSession(SuperPutty.Config.SavedSnippet snippet)
+        private async void ExecuteSnippetOnActiveSession(SuperPutty.Config.SavedSnippet snippet)
         {
-            ctlPuttyPanel activePanel = this.DockPanel.ActiveDocument as ctlPuttyPanel;
-            if (activePanel == null || activePanel.AppPanel == null || snippet == null || string.IsNullOrEmpty(snippet.CommandText))
+            if (snippet == null) return;
+            await ExecuteSnippetAsync(snippet.ToDefinition(), broadcast: false);
+        }
+
+        private async System.Threading.Tasks.Task ExecuteSnippetAsync(SuperPutty.Core.Snippets.SnippetDefinition snippet, bool broadcast)
+        {
+            if (snippet == null || string.IsNullOrEmpty(snippet.CommandText)) return;
+
+            string commandText = snippet.CommandText;
+            var vars = SuperPutty.Core.Snippets.SnippetSuggestionEngine.ExtractVariables(commandText);
+            if (vars.Count > 0)
+            {
+                using var varDlg = new SnippetVariablesDialog(snippet.Name, commandText, vars);
+                if (ShowModalSafely(varDlg) != DialogResult.OK) return;
+                commandText = SuperPutty.Core.Snippets.SnippetSuggestionEngine.RenderCommand(commandText, varDlg.Values);
+            }
+
+            if (broadcast)
+            {
+                if (broadcastBar != null && !broadcastBar.IsDisposed)
+                {
+                    if (!broadcastBar.Visible) ToggleBroadcastBar();
+                    broadcastBar.IsArmed = true;
+                }
+                await ExecuteBroadcastCommandAsync(commandText, snippet.AppendNewLine);
+                RecordSnippetUsage(snippet);
+                return;
+            }
+
+            // Active tab execution (supports BOTH PuTTY and ConPTY tabs!)
+            IDockContent activeDoc = this.DockPanel.ActiveDocument;
+            bool isProd = activeDoc is ctlPuttyPanel pp && pp.Session != null && pp.Session.IsProductionTagged();
+            if (activeDoc is ConPtyTerminalPanel cp && cp.SessionRecord.Environment == SuperPutty.Core.Models.EnvironmentTag.Prod)
+            {
+                isProd = true;
+            }
+
+            if (snippet.IsDangerous || FuzzyMatcher.RequiresProductionConfirmation(isProd, commandText))
+            {
+                string title = snippet.IsDangerous ? "Confirm Dangerous Snippet" : "Confirm Multi-Line Snippet — Production";
+                string targetName = activeDoc is ToolWindowDocument twd ? twd.Text : "active tab";
+                string msg = $"Run snippet '{snippet.Name}' on '{targetName}'?\n\n{commandText}";
+                DialogResult confirm = MessageBox.Show(this, msg, title,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (confirm != DialogResult.Yes) return;
+            }
+
+            string payload = snippet.AppendNewLine && !commandText.EndsWith("\n") && !commandText.EndsWith("\r")
+                ? commandText + "\r"
+                : commandText;
+
+            bool ok = false;
+            if (activeDoc is ctlPuttyPanel activePutty)
+            {
+                ok = await activePutty.SendCommandAsync(payload);
+            }
+            else if (activeDoc is ConPtyTerminalPanel activeConPty)
+            {
+                ok = await activeConPty.SendCommandAsync(payload);
+            }
+
+            if (ok)
+            {
+                RecordSnippetUsage(snippet);
+                SuperPuTTY.ReportStatus($"Executed snippet: {snippet.Name}");
+            }
+        }
+
+        private void RecordSnippetUsage(SuperPutty.Core.Snippets.SnippetDefinition snippet)
+        {
+            try
+            {
+                var match = SuperPuTTY.AppConfig?.Snippets?.FirstOrDefault(s =>
+                    string.Equals(s.Name, snippet.Name, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(s.CommandText, snippet.CommandText, StringComparison.Ordinal));
+                if (match != null)
+                {
+                    match.UseCount++;
+                    match.LastUsedUtc = DateTimeOffset.UtcNow;
+                    SuperPuTTY.SaveAppConfig();
+                    snippetsPanel?.RefreshSnippets();
+                }
+            }
+            catch { }
+        }
+
+        private void OpenSnippetManager()
+        {
+            using var dlg = new SnippetManagerDialog();
+            dlg.SnippetsChanged += (s, e) => snippetsPanel?.RefreshSnippets();
+            ShowModalSafely(dlg);
+        }
+
+        private void OpenSnippetsPanel()
+        {
+            if (snippetsPanel == null || snippetsPanel.IsDisposed)
+            {
+                snippetsPanel = new SnippetsPanel();
+                snippetsPanel.RunSnippetRequested += async (s, d) => await ExecuteSnippetAsync(d, broadcast: false);
+                snippetsPanel.BroadcastSnippetRequested += async (s, d) => await ExecuteSnippetAsync(d, broadcast: true);
+                snippetsPanel.ManageSnippetsRequested += (s, e) => OpenSnippetManager();
+            }
+            snippetsPanel.RefreshSnippets();
+            snippetsPanel.Show(this.DockPanel, DockState.DockRight);
+        }
+
+        private void ToggleBroadcastBar()
+        {
+            if (broadcastBar == null || broadcastBar.IsDisposed) return;
+            bool show = !broadcastBar.Visible;
+            broadcastBar.Visible = show;
+            if (broadcastMenuItem != null) broadcastMenuItem.Checked = show;
+            if (terminalTabBar != null) terminalTabBar.ShowBroadcastToggles = show;
+            if (show)
+            {
+                broadcastBar.BringToFront();
+                terminalTabBar?.BringToFront();
+                this.DockPanel.BringToFront();
+                RefreshBroadcastTargetCounts();
+                broadcastBar.FocusCommandInput();
+            }
+        }
+
+        private List<SuperPutty.Core.Productivity.BroadcastTargetDescriptor> BuildBroadcastCandidates()
+        {
+            var list = new List<SuperPutty.Core.Productivity.BroadcastTargetDescriptor>();
+            if (this.DockPanel == null) return list;
+
+            foreach (IDockContent doc in VisualOrderTabSwitchStrategy.GetDocuments(this.DockPanel))
+            {
+                if (doc is ctlPuttyPanel pp && !pp.IsDisposed)
+                {
+                    var captured = pp;
+                    list.Add(new SuperPutty.Core.Productivity.BroadcastTargetDescriptor(
+                        Id: captured.Session?.SessionId ?? captured.Text,
+                        DisplayName: captured.Text,
+                        Environment: EnvironmentVisuals.GetEnvironment(captured.Session),
+                        AcceptBroadcast: captured.AcceptBroadcast,
+                        IsConnected: !captured.IsDisconnected && captured.AppPanel != null && captured.AppPanel.AppWindowHandle != IntPtr.Zero,
+                        SendAsync: (payload, ct) => captured.SendCommandAsync(payload, ct)));
+                }
+                else if (doc is ConPtyTerminalPanel cp && !cp.IsDisposed)
+                {
+                    var captured = cp;
+                    list.Add(new SuperPutty.Core.Productivity.BroadcastTargetDescriptor(
+                        Id: captured.SessionRecord.SessionId,
+                        DisplayName: captured.Text,
+                        Environment: captured.SessionRecord.Environment,
+                        AcceptBroadcast: captured.AcceptBroadcast,
+                        IsConnected: !captured.IsDisconnected,
+                        SendAsync: (payload, ct) => captured.SendCommandAsync(payload, ct)));
+                }
+            }
+            return list;
+        }
+
+        private void RefreshBroadcastTargetCounts()
+        {
+            if (broadcastBar == null || broadcastBar.IsDisposed) return;
+            var all = BuildBroadcastCandidates();
+            var targeted = SuperPutty.Core.Productivity.BroadcastDispatcher.SelectTargets(all, broadcastBar.SelectedScope);
+            int prodCount = targeted.Count(t => t.Environment == SuperPutty.Core.Models.EnvironmentTag.Prod);
+            broadcastBar.UpdateTargetSummary(targeted.Count, all.Count(c => c.IsConnected), prodCount);
+        }
+
+        private void SetAllTabsBroadcast(bool enabled)
+        {
+            foreach (IDockContent doc in this.DockPanel.Documents)
+            {
+                if (doc is ctlPuttyPanel pp) pp.AcceptBroadcast = enabled;
+                else if (doc is ConPtyTerminalPanel cp) cp.AcceptBroadcast = enabled;
+            }
+            terminalTabBar?.Invalidate();
+            RefreshBroadcastTargetCounts();
+            MarkWorkspaceDirty();
+        }
+
+        private void InvertAllTabsBroadcast()
+        {
+            foreach (IDockContent doc in this.DockPanel.Documents)
+            {
+                if (doc is ctlPuttyPanel pp) pp.AcceptBroadcast = !pp.AcceptBroadcast;
+                else if (doc is ConPtyTerminalPanel cp) cp.AcceptBroadcast = !cp.AcceptBroadcast;
+            }
+            terminalTabBar?.Invalidate();
+            RefreshBroadcastTargetCounts();
+            MarkWorkspaceDirty();
+        }
+
+        private async System.Threading.Tasks.Task ExecuteBroadcastCommandAsync(string commandText, bool appendNewline)
+        {
+            if (string.IsNullOrEmpty(commandText)) return;
+
+            var all = BuildBroadcastCandidates();
+            var scope = broadcastBar != null ? broadcastBar.SelectedScope : SuperPutty.Core.Productivity.BroadcastFilterScope.All;
+            var targets = SuperPutty.Core.Productivity.BroadcastDispatcher.SelectTargets(all, scope);
+
+            if (targets.Count == 0)
+            {
+                broadcastBar?.SetLastResultText("No enabled targets");
+                SuperPuTTY.ReportStatus("Broadcast skipped: no connected tabs have Broadcast ON for this filter.");
+                return;
+            }
+
+            var safety = SuperPutty.Core.Productivity.BroadcastDispatcher.EvaluateSafety(targets, commandText);
+            if (!EnvironmentVisuals.ConfirmIfRequired(this, safety, "Confirm Broadcast Command — PROD"))
             {
                 return;
             }
 
-            bool isProd = activePanel.Session != null && activePanel.Session.IsProductionTagged();
-            if (FuzzyMatcher.RequiresProductionConfirmation(isProd, snippet.CommandText))
+            string payload = appendNewline && !commandText.EndsWith("\r") && !commandText.EndsWith("\n")
+                ? commandText + "\r"
+                : commandText;
+
+            var result = await SuperPutty.Core.Productivity.BroadcastDispatcher.DispatchAsync(all, targets, payload, maxConcurrency: 10);
+            string summary = result.Failed > 0
+                ? $"Last: {result.Succeeded} OK, {result.Failed} failed"
+                : $"Last: {result.Succeeded} OK";
+            broadcastBar?.SetLastResultText(summary);
+            broadcastBar?.ClearCommandInput();
+            SuperPuTTY.ReportStatus($"Broadcast completed: {result.Succeeded}/{result.Attempted} succeeded ({result.Skipped} skipped).");
+        }
+
+        private void InitializeToolbarSnippetAutocomplete()
+        {
+            toolbarSnippetPopup = new SnippetPopupControl();
+            toolbarSnippetPopup.SnippetAccepted += (s, snippet) =>
             {
-                DialogResult confirm = MessageBox.Show(
-                    this,
-                    $"You are about to run a multi-line snippet on production-tagged session '{activePanel.Text}'.\n\nContinue?",
-                    "Confirm Multi-Line Snippet — Production",
-                    MessageBoxButtons.YesNo,
-                    MessageBoxIcon.Warning,
-                    MessageBoxDefaultButton.Button2);
-                if (confirm != DialogResult.Yes)
+                suppressToolbarAutocomplete = true;
+                tsSendCommandCombo.Text = snippet.CommandText ?? string.Empty;
+                tsSendCommandCombo.SelectionStart = tsSendCommandCombo.Text.Length;
+                suppressToolbarAutocomplete = false;
+                tsSendCommandCombo.Focus();
+            };
+            toolbarSnippetPopup.SnippetRunRequested += async (s, snippet) =>
+            {
+                suppressToolbarAutocomplete = true;
+                tsSendCommandCombo.Text = string.Empty;
+                suppressToolbarAutocomplete = false;
+                await ExecuteSnippetAsync(snippet, broadcast: true);
+            };
+
+            if (tsSendCommandCombo.ComboBox != null)
+            {
+                tsSendCommandCombo.ComboBox.TextUpdate += (s, e) =>
                 {
-                    return;
-                }
+                    if (suppressToolbarAutocomplete) return;
+                    var list = (SuperPuTTY.AppConfig?.Snippets ?? new List<SuperPutty.Config.SavedSnippet>())
+                        .Select(x => x.ToDefinition()).ToList();
+                    var matches = SuperPutty.Core.Snippets.SnippetSuggestionEngine.Suggest(list, tsSendCommandCombo.Text, forceAll: false, maxResults: 8);
+                    if (matches.Count > 0)
+                        toolbarSnippetPopup.ShowSuggestions(tsSendCommandCombo.ComboBox, matches);
+                    else
+                        toolbarSnippetPopup.Hide();
+                };
+                tsSendCommandCombo.ComboBox.LostFocus += (s, e) =>
+                {
+                    var t = new System.Windows.Forms.Timer { Interval = 160 };
+                    t.Tick += (ts, te) =>
+                    {
+                        t.Stop();
+                        t.Dispose();
+                        if (!tsSendCommandCombo.ComboBox.Focused && !toolbarSnippetPopup.Focused)
+                            toolbarSnippetPopup.Hide();
+                    };
+                    t.Start();
+                };
+            }
+        }
+
+        // ============================================================
+        // Phase 1: Crash Recovery Journal
+        // ============================================================
+        private SuperPutty.Core.Storage.WorkspaceSnapshotJournal recoveryJournal;
+        private SuperPutty.Core.Storage.RecoveryCandidate pendingRecoveryCandidate;
+        private System.Windows.Forms.Timer recoveryDebounceTimer;
+        private System.Windows.Forms.Timer recoveryHeartbeatTimer;
+        private bool recoveryDirty;
+        private bool recoveryActive;
+        private readonly string instanceId = Guid.NewGuid().ToString("N");
+
+        private void InitializeCrashRecovery()
+        {
+            if (!(SuperPuTTY.AppConfig?.CrashRecoveryEnabled ?? true))
+            {
+                return;
             }
 
-            string payload = snippet.AppendNewLine && !snippet.CommandText.EndsWith("\n")
-                ? snippet.CommandText + "\r"
-                : snippet.CommandText;
-            var cmd = new CommandData(payload);
-            cmd.SendToTerminal(activePanel.AppPanel.AppWindowHandle);
+            try
+            {
+                recoveryJournal = new SuperPutty.Core.Storage.WorkspaceSnapshotJournal(
+                    SuperPutty.Core.Storage.WorkspaceSnapshotJournal.GetDefaultRecoveryDirectory());
+
+                pendingRecoveryCandidate = recoveryJournal.DetectRecoveryCandidate(Environment.ProcessId);
+                recoveryJournal.WriteLockFile(Environment.ProcessId, instanceId);
+
+                recoveryDebounceTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+                recoveryDebounceTimer.Tick += (s, e) =>
+                {
+                    recoveryDebounceTimer.Stop();
+                    if (recoveryDirty && recoveryActive) SaveRecoverySnapshotNow();
+                };
+
+                int heartbeatMs = Math.Clamp(SuperPuTTY.AppConfig?.CrashRecoveryIntervalSeconds ?? 30, 10, 300) * 1000;
+                recoveryHeartbeatTimer = new System.Windows.Forms.Timer { Interval = heartbeatMs };
+                recoveryHeartbeatTimer.Tick += (s, e) =>
+                {
+                    if (recoveryDirty && recoveryActive) SaveRecoverySnapshotNow();
+                };
+                recoveryHeartbeatTimer.Start();
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Crash recovery init failed: " + SensitiveDataRedactor.Redact(ex.Message));
+            }
         }
+
+        private void MarkWorkspaceDirty()
+        {
+            if (!recoveryActive || recoveryJournal == null) return;
+            recoveryDirty = true;
+            if (recoveryDebounceTimer != null)
+            {
+                recoveryDebounceTimer.Stop();
+                recoveryDebounceTimer.Start();
+            }
+        }
+
+        private void SaveRecoverySnapshotNow()
+        {
+            if (recoveryJournal == null || this.DockPanel == null || IsDisposed) return;
+            try
+            {
+                var model = new SuperPutty.Core.Storage.WorkspaceSnapshotModel
+                {
+                    InstanceId = instanceId,
+                    ProcessId = Environment.ProcessId,
+                    CleanShutdown = false
+                };
+
+                IDockContent activeDoc = this.DockPanel.ActiveDocument;
+                int order = 0;
+                foreach (IDockContent doc in VisualOrderTabSwitchStrategy.GetDocuments(this.DockPanel))
+                {
+                    if (doc is ctlPuttyPanel pp && pp.Session != null && !pp.IsDisposed)
+                    {
+                        bool isActive = doc == activeDoc;
+                        model.Tabs.Add(new SuperPutty.Core.Storage.WorkspaceTabSnapshot
+                        {
+                            SessionId = pp.Session.SessionId,
+                            SessionName = pp.Session.SessionName,
+                            Host = pp.Session.Host,
+                            Port = pp.Session.Port,
+                            Backend = "PuttySetParent",
+                            CustomTitle = pp.TextOverride,
+                            AcceptsBroadcast = pp.AcceptBroadcast,
+                            IsActive = isActive,
+                            OrderIndex = order++,
+                            Environment = EnvironmentVisuals.GetEnvironment(pp.Session).ToString()
+                        });
+                        if (isActive) model.ActiveSessionId = pp.Session.SessionId;
+                    }
+                    else if (doc is ConPtyTerminalPanel cp && !cp.IsDisposed)
+                    {
+                        bool isActive = doc == activeDoc;
+                        model.Tabs.Add(new SuperPutty.Core.Storage.WorkspaceTabSnapshot
+                        {
+                            SessionId = cp.SessionRecord.SessionId,
+                            SessionName = cp.SessionRecord.SessionName,
+                            Host = cp.SessionRecord.Host,
+                            Port = cp.SessionRecord.Port,
+                            Backend = cp.TerminalSession.BackendKind.ToString(),
+                            CustomTitle = string.IsNullOrWhiteSpace(cp.CustomTitle) ? cp.Text : cp.CustomTitle,
+                            AcceptsBroadcast = cp.AcceptBroadcast,
+                            IsActive = isActive,
+                            OrderIndex = order++,
+                            Environment = cp.SessionRecord.Environment.ToString()
+                        });
+                        if (isActive) model.ActiveSessionId = cp.SessionRecord.SessionId;
+                    }
+                }
+
+                recoveryJournal.SaveSnapshot(model);
+                recoveryDirty = false;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Crash recovery snapshot save failed: " + SensitiveDataRedactor.Redact(ex.Message));
+            }
+        }
+
+        private void OfferCrashRecoveryIfPending()
+        {
+            var candidate = pendingRecoveryCandidate;
+            pendingRecoveryCandidate = null;
+            if (candidate == null || IsDisposed)
+            {
+                recoveryActive = true;
+                return;
+            }
+
+            using var dlg = new CrashRecoveryDialog(candidate);
+            DialogResult res = ShowModalSafely(dlg);
+            if (res == DialogResult.OK && dlg.Choice == CrashRecoveryChoice.RestoreSelected && dlg.SelectedOrderIndices.Count > 0)
+            {
+                var tabsToRestore = SuperPutty.Core.Storage.WorkspaceSnapshotJournal.FilterSelectableTabs(
+                    candidate.Snapshot, dlg.SelectedOrderIndices);
+
+                ToolWindowDocument activeToFocus = null;
+                foreach (var tab in tabsToRestore)
+                {
+                    if (tab.Backend != null && tab.Backend.StartsWith("ConPty", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (Enum.TryParse<SuperPutty.Core.Models.TerminalBackendKind>(tab.Backend, true, out var kind))
+                        {
+                            OpenConPtyProfile(string.IsNullOrWhiteSpace(tab.CustomTitle) ? tab.SessionName : tab.CustomTitle, kind, tab.Host);
+                            if (this.DockPanel.ActiveDocument is ConPtyTerminalPanel opened)
+                            {
+                                opened.AcceptBroadcast = tab.AcceptsBroadcast;
+                                if (tab.IsActive) activeToFocus = opened;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        SessionData sd = SuperPuTTY.GetSessionById(tab.SessionId);
+                        if (sd != null)
+                        {
+                            SuperPuTTY.OpenSession(new SessionDataStartInfo { Session = sd });
+                            if (this.DockPanel.ActiveDocument is ctlPuttyPanel opened)
+                            {
+                                if (!string.IsNullOrWhiteSpace(tab.CustomTitle))
+                                {
+                                    opened.Text = tab.CustomTitle;
+                                    opened.TextOverride = tab.CustomTitle;
+                                }
+                                opened.AcceptBroadcast = tab.AcceptsBroadcast;
+                                if (tab.IsActive) activeToFocus = opened;
+                            }
+                        }
+                    }
+                }
+                activeToFocus?.Activate();
+                SuperPuTTY.ReportStatus($"Recovered {tabsToRestore.Count} tab(s) from previous workspace snapshot.");
+            }
+            else
+            {
+                recoveryJournal?.DiscardPendingRecovery();
+            }
+
+            recoveryActive = true;
+            MarkWorkspaceDirty();
+        }
+
+        private BroadcastBarControl broadcastBar;
+        private ToolStripMenuItem broadcastMenuItem;
+        private SnippetsPanel snippetsPanel;
+        private SnippetPopupControl toolbarSnippetPopup;
+        private bool suppressToolbarAutocomplete;
 
         private TunnelManagerPanel tunnelManagerPanel;
         private DynamicInventoryPanel dynamicInventoryPanel;
@@ -1341,6 +1831,12 @@ namespace SuperPutty
                 Tunnels: Array.Empty<SuperPutty.Core.Models.TunnelDefinition>());
 
             var panel = new ConPtyTerminalPanel(record, backend);
+            panel.BroadcastStateChanged += (s, e) =>
+            {
+                RefreshBroadcastTargetCounts();
+                MarkWorkspaceDirty();
+            };
+            panel.SnippetPaletteRequested += (s, e) => OpenCommandPalette();
             SuperPuTTY.ApplyDockRestrictions(panel);
             panel.Show(this.DockPanel, DockState.Document);
             SuperPuTTY.ReportStatus($"Opened ConPTY profile: {title}");
@@ -1453,6 +1949,7 @@ namespace SuperPutty
 
             ModernTheme.ApplyTheme(this);
             ApplyModernToolbarIcons();
+            broadcastBar?.ApplyPalette();
             foreach (IDockContent doc in this.DockPanel.Documents)
             {
                 if (doc is ctlPuttyPanel pp && !pp.IsDisposed)
@@ -1513,7 +2010,10 @@ namespace SuperPutty
             if (p != null)
             {
                 p.TextChanged += puttyPanel_TextChanged;
+                p.BroadcastStateChanged += puttyPanel_BroadcastStateChanged;
             }
+            RefreshBroadcastTargetCounts();
+            MarkWorkspaceDirty();
         }
 
         void DockPanel_ContentRemoved(object sender, DockContentEventArgs e)
@@ -1522,7 +2022,17 @@ namespace SuperPutty
             if (p != null)
             {
                 p.TextChanged -= puttyPanel_TextChanged;
+                p.BroadcastStateChanged -= puttyPanel_BroadcastStateChanged;
             }
+            RefreshBroadcastTargetCounts();
+            MarkWorkspaceDirty();
+        }
+
+        void puttyPanel_BroadcastStateChanged(object sender, EventArgs e)
+        {
+            terminalTabBar?.Invalidate();
+            RefreshBroadcastTargetCounts();
+            MarkWorkspaceDirty();
         }
 
         void puttyPanel_TextChanged(object sender, EventArgs e)
@@ -1532,6 +2042,7 @@ namespace SuperPutty
             {
                 UpdateWindowText(p.Text);
             }
+            MarkWorkspaceDirty();
         }
 
         void UpdateWindowText(string text)
@@ -1595,6 +2106,7 @@ namespace SuperPutty
                     if (!this.IsDisposed)
                     {
                         this.Activate();
+                        this.OfferCrashRecoveryIfPending();
                     }
                 };
                 revealTimer.Start();
@@ -1628,6 +2140,15 @@ namespace SuperPutty
             }
 
             StopTelemetryPolling();
+            recoveryDebounceTimer?.Stop();
+            recoveryDebounceTimer?.Dispose();
+            recoveryHeartbeatTimer?.Stop();
+            recoveryHeartbeatTimer?.Dispose();
+            toolbarSnippetPopup?.Dispose();
+            if (e.CloseReason != CloseReason.TaskManagerClosing && e.CloseReason != CloseReason.WindowsShutDown)
+            {
+                recoveryJournal?.MarkCleanShutdown(Environment.ProcessId);
+            }
             if (activeVault != null)
             {
                 activeVault.Dispose();
@@ -2486,6 +3007,14 @@ namespace SuperPutty
             {
                 Log.DebugFormat("Keys={0}, control={1}, shift={2}, keyData={3}", e.KeyCode, e.Control, e.Shift, e.KeyData);
             }
+            if (toolbarSnippetPopup != null && toolbarSnippetPopup.HasSuggestions && tsSendCommandCombo.Focused)
+            {
+                if (e.KeyCode == Keys.Down) { toolbarSnippetPopup.MoveSelection(1); e.Handled = true; e.SuppressKeyPress = true; return; }
+                if (e.KeyCode == Keys.Up) { toolbarSnippetPopup.MoveSelection(-1); e.Handled = true; e.SuppressKeyPress = true; return; }
+                if (e.KeyCode == Keys.Tab) { toolbarSnippetPopup.AcceptCurrent(runImmediately: false); e.Handled = true; e.SuppressKeyPress = true; return; }
+                if (e.KeyCode == Keys.Escape) { toolbarSnippetPopup.Hide(); e.Handled = true; e.SuppressKeyPress = true; return; }
+                if (e.KeyCode == Keys.Enter && e.Shift) { toolbarSnippetPopup.AcceptCurrent(runImmediately: true); e.Handled = true; e.SuppressKeyPress = true; return; }
+            }
             if (e.KeyCode == Keys.Down)
             {
                 if (tsSendCommandCombo.Items.Count > 0)
@@ -3006,6 +3535,11 @@ namespace SuperPutty
             if (keyData == (Keys.Control | Keys.K))
             {
                 OpenCommandPalette();
+                return true;
+            }
+            if (keyData == (Keys.Control | Keys.Shift | Keys.B))
+            {
+                ToggleBroadcastBar();
                 return true;
             }
 

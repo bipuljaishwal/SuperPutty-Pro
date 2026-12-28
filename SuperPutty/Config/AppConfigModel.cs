@@ -23,6 +23,8 @@ namespace SuperPutty.Config
         public int ReconnectBaseDelayMs { get; set; } = 1000;
         public int ReconnectMaxDelayMs { get; set; } = 30000;
         public bool ConfirmMultiLinePasteToProd { get; set; } = true;
+        public bool CrashRecoveryEnabled { get; set; } = true;
+        public int CrashRecoveryIntervalSeconds { get; set; } = 30;
         public bool LegacyImportCompleted { get; set; } = false;
         public DateTimeOffset? LegacyImportTimestampUtc { get; set; }
         public string LegacyImportSource { get; set; }
@@ -34,10 +36,49 @@ namespace SuperPutty.Config
     public sealed class SavedSnippet
     {
         public string Name { get; set; } = string.Empty;
+        public string Alias { get; set; } = string.Empty;
+        public string Category { get; set; } = "General";
         public string Description { get; set; } = string.Empty;
         public string CommandText { get; set; } = string.Empty;
         public string Tags { get; set; } = string.Empty;
         public bool AppendNewLine { get; set; } = true;
+        public bool IsDangerous { get; set; }
+        public int UseCount { get; set; }
+        public DateTimeOffset? LastUsedUtc { get; set; }
+
+        public SuperPutty.Core.Snippets.SnippetDefinition ToDefinition()
+        {
+            return new SuperPutty.Core.Snippets.SnippetDefinition
+            {
+                Name = Name ?? string.Empty,
+                Alias = Alias ?? string.Empty,
+                Category = string.IsNullOrWhiteSpace(Category) ? "General" : Category,
+                Description = Description ?? string.Empty,
+                CommandText = CommandText ?? string.Empty,
+                Tags = Tags ?? string.Empty,
+                AppendNewLine = AppendNewLine,
+                IsDangerous = IsDangerous,
+                UseCount = UseCount,
+                LastUsedUtc = LastUsedUtc
+            };
+        }
+
+        public static SavedSnippet FromDefinition(SuperPutty.Core.Snippets.SnippetDefinition d)
+        {
+            return new SavedSnippet
+            {
+                Name = d.Name ?? string.Empty,
+                Alias = d.Alias ?? string.Empty,
+                Category = string.IsNullOrWhiteSpace(d.Category) ? "General" : d.Category,
+                Description = d.Description ?? string.Empty,
+                CommandText = d.CommandText ?? string.Empty,
+                Tags = d.Tags ?? string.Empty,
+                AppendNewLine = d.AppendNewLine,
+                IsDangerous = d.IsDangerous,
+                UseCount = d.UseCount,
+                LastUsedUtc = d.LastUsedUtc
+            };
+        }
     }
 
     public sealed class SessionConfigEntry

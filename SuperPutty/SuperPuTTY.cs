@@ -121,13 +121,42 @@ namespace SuperPutty
         public static JsonSettingsStore ConfigStore { get; private set; }
         public static AppConfigModel AppConfig { get; private set; } = JsonSettingsStore.CreateDefaultConfig();
 
+        public static void SaveAppConfig()
+        {
+            try
+            {
+                if (ConfigStore == null)
+                {
+                    string configPath = JsonSettingsStore.GetDefaultConfigPath(Settings.SettingsFolder);
+                    ConfigStore = new JsonSettingsStore(configPath);
+                }
+                if (AppConfig != null)
+                {
+                    ConfigStore.Save(AppConfig);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Failed to save app config: " + SensitiveDataRedactor.Redact(ex.Message));
+            }
+        }
+
         private static void InitializeJsonConfig()
         {
             try
             {
                 string configPath = JsonSettingsStore.GetDefaultConfigPath(Settings.SettingsFolder);
+                bool isNewConfig = !File.Exists(configPath);
                 ConfigStore = new JsonSettingsStore(configPath);
                 AppConfig = ConfigStore.LoadOrCreate();
+
+                if (isNewConfig && AppConfig.Snippets.Count == 0)
+                {
+                    foreach (var d in SuperPutty.Core.Snippets.SnippetSuggestionEngine.CreateDefaultSnippets())
+                    {
+                        AppConfig.Snippets.Add(SavedSnippet.FromDefinition(d));
+                    }
+                }
 
                 bool imported = LegacyConfigImporter.ImportIfNeeded(
                     AppConfig,
@@ -135,7 +164,7 @@ namespace SuperPutty
                     Settings.SettingsFilePath,
                     readRegistryTheme: true);
 
-                if (imported || !File.Exists(configPath))
+                if (imported || isNewConfig)
                 {
                     ConfigStore.Save(AppConfig);
                 }
