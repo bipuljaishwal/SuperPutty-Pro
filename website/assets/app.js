@@ -98,11 +98,15 @@ document.querySelectorAll("[data-yt-id]").forEach((facade) => {
     const id = facade.dataset.ytId;
     if (!id) return;
     const iframe = document.createElement("iframe");
-    iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0`;
+    iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    iframe.referrerPolicy = "strict-origin-when-cross-origin";
     iframe.title = facade.dataset.ytTitle || "YouTube video player";
     iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
-    iframe.referrerPolicy = "strict-origin-when-cross-origin";
     iframe.allowFullscreen = true;
+    const originParam = /^https?:$/i.test(window.location.protocol)
+      ? `&origin=${encodeURIComponent(window.location.origin)}`
+      : "";
+    iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0${originParam}`;
     facade.replaceChildren(iframe);
   });
 });
